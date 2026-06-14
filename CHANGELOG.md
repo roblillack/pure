@@ -51,6 +51,9 @@ While pre-1.0, the minor version is bumped for breaking changes.
 - Headings of level 4 to 6 are kept, shown, and available as paragraph types. (#118)
 - The columns of tables in Markdown files are shown with their alignment, and Ctrl+L in the
   table dialog switches it. (#121)
+- Dropping a file onto the window opens it, in terminals that paste the path of a dropped
+  file. Pasting nothing but absolute paths or `file://` URIs of existing files does the
+  same. If there are several, the first one is opened. (#47)
 
 ### Changed
 
@@ -73,6 +76,9 @@ While pre-1.0, the minor version is bumped for breaking changes.
 - **Saving an HTML file only rewrites the text that was edited**, too. It used to
   replace the whole page, including its head, scripts, styles and attributes. Images
   show up in the text now, and are kept when it is edited. (#85)
+
+- New and Open ask whether to save unsaved changes, like Quit does. They used to
+  discard them when repeating the command or pressing Enter again. (#47)
 
 ### Fixed
 

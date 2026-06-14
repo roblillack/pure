@@ -53,6 +53,7 @@ use tdoc::{
 use unicode_width::UnicodeWidthStr;
 
 use crate::config::Config;
+use crate::dropped_files;
 use crate::file_dialog::{FileDialogKind, FileDialogResult, FileDialogState};
 use crate::find::{self, FindBar, TextField};
 use crate::footnotes::{self, Footnote, Labels};
@@ -1106,6 +1107,27 @@ fn split_at_blank_lines(text: &str) -> Vec<&str> {
     paragraphs
 }
 
+/// A command that closes the current document.
+enum PendingCommand {
+    Quit,
+    New,
+    Open(PathBuf),
+}
+
+impl PendingCommand {
+    /// What the prompt about unsaved changes calls it.
+    fn description(&self) -> String {
+        match self {
+            Self::Quit => "quitting".to_string(),
+            Self::New => "starting a new document".to_string(),
+            Self::Open(path) => {
+                let name = path.file_name().unwrap_or(path.as_os_str());
+                format!("opening {}", name.to_string_lossy())
+            }
+        }
+    }
+}
+
 /// What a cut or copy leaves on the internal clipboard.
 struct ClipboardContents {
     /// Plain-text rendering — offered to the system clipboard via OSC 52.
@@ -1203,11 +1225,8 @@ pub struct App {
     /// What was last searched for, and what it was replaced with.
     last_find: (String, String),
     prompt: Option<PromptState>,
-    /// Whether to quit as soon as the document is saved.
-    quit_after_save: bool,
-    /// Whether the next New command may discard unsaved changes: only while the
-    /// warning about them is shown.
-    confirm_new: bool,
+    /// What to do as soon as the unsaved changes are saved or discarded.
+    pending_command: Option<PendingCommand>,
     /// Whether the viewport should keep the cursor visible (false after a
     /// manual scroll via wheel/Ctrl+arrows/scrollbar).
     follow_cursor: bool,
@@ -1294,8 +1313,7 @@ impl App {
             find_bar: None,
             last_find: Default::default(),
             prompt: None,
-            quit_after_save: false,
-            confirm_new: false,
+            pending_command: None,
             follow_cursor: true,
             line_scroll: None,
             last_click_instant: None,
@@ -1433,19 +1451,16 @@ impl App {
             && at.elapsed() >= STATUS_TIMEOUT
         {
             self.status_message = None;
-            self.confirm_new = false;
         }
     }
 
     fn status(&mut self, message: impl Into<String>) {
         self.status_message = Some((message.into(), Instant::now()));
-        self.confirm_new = false;
     }
 
     /// Call after everything that may have changed the document.
     fn update_dirty(&mut self) {
         self.dirty = *self.display.editor().document() != self.saved_document;
-        self.confirm_new = false;
     }
 
     fn has_selection(&self) -> bool {
@@ -3184,12 +3199,12 @@ impl App {
 
     fn execute_app_action(&mut self, action: AppAction) -> Result<()> {
         match action {
-            AppAction::New => self.new_document(),
+            AppAction::New => self.close_document(PendingCommand::New),
             AppAction::Open => self.open_file_dialog(FileDialogKind::Open),
             AppAction::Save => self.save()?,
             AppAction::SaveAs => self.open_file_dialog(FileDialogKind::SaveAs),
             AppAction::Properties => self.open_properties_dialog(),
-            AppAction::Quit => self.quit(),
+            AppAction::Quit => self.close_document(PendingCommand::Quit),
             AppAction::Undo => self.undo(),
             AppAction::Redo => self.redo(),
             AppAction::Cut => {
@@ -3330,26 +3345,40 @@ impl App {
 
     // ----- file I/O --------------------------------------------------------
 
-    /// Quit, but ask first if there are unsaved changes.
-    fn quit(&mut self) {
+    /// Run a command that closes the document, but ask first if there are unsaved
+    /// changes.
+    fn close_document(&mut self, command: PendingCommand) {
         if self.dirty {
-            self.prompt = Some(PromptState::quit(&self.file_name()));
+            let description = command.description();
+            self.prompt = Some(PromptState::unsaved(&self.file_name(), &description));
+            self.pending_command = Some(command);
         } else {
-            self.should_quit = true;
+            self.run_command(command);
+        }
+    }
+
+    fn run_command(&mut self, command: PendingCommand) {
+        match command {
+            PendingCommand::Quit => self.should_quit = true,
+            PendingCommand::New => self.new_document(),
+            PendingCommand::Open(path) => self.open_file(path),
+        }
+    }
+
+    fn run_pending_command(&mut self) {
+        if let Some(command) = self.pending_command.take() {
+            self.run_command(command);
         }
     }
 
     fn run_prompt_action(&mut self, action: PromptAction) -> Result<()> {
         self.prompt = None;
         match action {
-            PromptAction::SaveAndQuit => {
-                self.quit_after_save = true;
-                self.save()?;
-            }
+            PromptAction::Save => self.save()?,
             PromptAction::Overwrite => {
                 self.write_file();
             }
-            PromptAction::DiscardAndQuit => self.should_quit = true,
+            PromptAction::Discard => self.run_pending_command(),
             PromptAction::Recover => self.recover(),
             PromptAction::DiscardRecovery => {
                 if let Some(leftover) = self.leftover.take() {
@@ -3360,7 +3389,7 @@ impl App {
             }
             PromptAction::Cancel => {
                 self.leftover = None;
-                self.quit_after_save = false;
+                self.pending_command = None;
             }
         }
         Ok(())
@@ -3385,12 +3414,6 @@ impl App {
     }
 
     fn new_document(&mut self) {
-        self.prune_status_message();
-        if self.dirty && !self.confirm_new {
-            self.status("Unsaved changes — select New again to discard them");
-            self.confirm_new = true;
-            return;
-        }
         self.replace_document(Document::new(), None, DocumentFormat::Ftml, None, None);
         self.status("New document");
     }
@@ -3412,7 +3435,6 @@ impl App {
         self.set_source(source);
         self.set_file_content(content);
         self.mark_saved();
-        self.confirm_new = false;
         self.follow_cursor = true;
     }
 
@@ -3534,12 +3556,12 @@ impl App {
                     .and_then(|(_, source)| source);
                 self.set_source(source);
                 self.mark_saved();
-                self.should_quit |= self.quit_after_save;
                 self.status(format!("Saved {}", path.display()));
+                self.run_pending_command();
                 true
             }
             Err(err) => {
-                self.quit_after_save = false;
+                self.pending_command = None;
                 self.status(format!("Save failed: {err}"));
                 false
             }
@@ -3550,7 +3572,7 @@ impl App {
         let format = match DocumentFormat::from_path(&path) {
             Ok(format) => format,
             Err(err) => {
-                self.quit_after_save = false;
+                self.pending_command = None;
                 self.status(format!("Save failed: {err}"));
                 return;
             }
@@ -3593,10 +3615,10 @@ impl App {
             return;
         };
         let kind = dialog.kind();
-        // Destructive actions warn once: the first Enter records a pending
+        // Overwriting a file warns once: the first Enter records a pending
         // confirmation, a second Enter on the same path goes through.
         let needs_confirmation = match kind {
-            FileDialogKind::Open => self.dirty,
+            FileDialogKind::Open => false,
             FileDialogKind::SaveAs => {
                 self.file_path.as_deref() != Some(path.as_path()) && path.exists()
             }
@@ -3608,7 +3630,7 @@ impl App {
 
         self.file_dialog = None;
         match kind {
-            FileDialogKind::Open => self.open_file(path),
+            FileDialogKind::Open => self.close_document(PendingCommand::Open(path)),
             FileDialogKind::SaveAs => self.save_as(path),
         }
     }
@@ -4086,10 +4108,7 @@ impl App {
 
         let footer_area = Rect::new(inner.x + 1, inner.y + inner.height - 1, inner.width - 2, 1);
         let footer = if dialog.pending_confirm().is_some() {
-            let warning = match dialog.kind() {
-                FileDialogKind::Open => "Unsaved changes — press Enter again to discard them",
-                FileDialogKind::SaveAs => "File exists — press Enter again to overwrite",
-            };
+            let warning = "File exists — press Enter again to overwrite";
             Span::styled(warning, Style::default().fg(Color::LightYellow))
         } else {
             let action = match dialog.kind() {
@@ -4839,6 +4858,9 @@ impl App {
                     || self.find_bar.is_some()
                 {
                     self.handle_dialog_paste(&text);
+                } else if let Some(path) = dropped_files::parse(&text).into_iter().next() {
+                    // There is only room for one document.
+                    self.close_document(PendingCommand::Open(path));
                 } else {
                     self.paste_text(&text);
                 }
@@ -4956,10 +4978,10 @@ impl App {
 
         match (code, ctrl, alt) {
             // File / app
-            (KeyCode::Char('q'), true, _) => self.quit(),
+            (KeyCode::Char('q'), true, _) => self.close_document(PendingCommand::Quit),
             (KeyCode::Char('s'), true, _) => self.save()?,
             (KeyCode::Char('o'), true, _) => self.open_file_dialog(FileDialogKind::Open),
-            (KeyCode::Char('n'), true, _) => self.new_document(),
+            (KeyCode::Char('n'), true, _) => self.close_document(PendingCommand::New),
             // Terminals disagree on whether Shift changes the letter.
             (KeyCode::Char('z' | 'Z'), true, _) if shift => self.redo(),
             (KeyCode::Char('a' | 'A'), true, _) if shift => self.select_all(),
@@ -5187,7 +5209,7 @@ impl App {
         match (code, ctrl) {
             (KeyCode::Esc, _) => {
                 self.file_dialog = None;
-                self.quit_after_save = false;
+                self.pending_command = None;
             }
             (KeyCode::Enter, _) => {
                 let result = self.file_dialog.as_mut().map(|d| d.enter());
