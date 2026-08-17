@@ -18,6 +18,8 @@ pub mod prompt;
 pub mod properties;
 pub mod ratatui_draw_context;
 pub mod recovery;
+pub mod spell;
+pub mod spell_dialog;
 pub mod table_dialog;
 pub mod theme;
 
