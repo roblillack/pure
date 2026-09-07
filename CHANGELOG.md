@@ -89,6 +89,9 @@ While pre-1.0, the minor version is bumped for breaking changes.
   terminal. (#123)
 
 - Moving the cursor is much faster in long documents, especially with Left and Right. (#124)
+- The Format menu lists **Nest…** (`Esc >`) and **Unnest** (`Esc <`) below the paragraph types.
+  They replace Wrap inside… (`Esc .`), Select parent (`Esc ,`), Indent more (`Esc ]`), and
+  Unnest (`Esc [`). Tab and Shift+Tab work as before. (#44)
 
 ### Fixed
 
