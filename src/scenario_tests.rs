@@ -608,13 +608,22 @@ fn typing_over_a_multi_paragraph_selection_undoes_in_one_step() {
 }
 
 #[test]
-#[ignore = "#64: Left after selecting does not return to the selection start"]
 fn left_collapses_a_selection_to_its_start() {
     let mut app = app("one two\n");
     app.key_with(KeyCode::Right, CTRL_SHIFT);
     app.key(KeyCode::Left);
     app.type_text("X");
     assert_eq!(text(&app), "Xone two\n");
+}
+
+#[test]
+fn right_collapses_a_selection_to_its_end() {
+    let mut app = app("one two\n");
+    app.key(KeyCode::End);
+    app.key_with(KeyCode::Left, CTRL_SHIFT);
+    app.key(KeyCode::Right);
+    app.type_text("X");
+    assert_eq!(text(&app), "one twoX\n");
 }
 
 #[test]
