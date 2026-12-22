@@ -1421,6 +1421,18 @@ When saving as `.md`, Pure converts the document structure to Markdown syntax.
 **Links**
 `[text](url)` → Hyperlink
 
+#### To add a footnote:
+
+Press **F4** where the reference belongs, and type the text of the footnote at the end of the document. With the cursor at a reference, **F4** goes to its footnote, and from there back to the reference.
+
+#### To make an alert:
+
+Choose **Alert...** from the Format menu to turn the current paragraph or quote into a note, tip, important note, warning, or caution. The same menu changes the kind of an alert, or turns it into an ordinary quote again.
+
+#### To edit other markup:
+
+HTML and footnotes with several paragraphs are shown in gray and can only be selected as a whole. To change one, move the cursor next to it and choose **Edit Markup...** from the Format menu. **Ctrl+S** applies the changes, **Esc** discards them.
+
 #### Limitations:
 
 Some Pure features may not have exact Markdown equivalents:
@@ -2017,6 +2029,8 @@ definition
 **Ctrl+B** / **Ctrl+I** / **Ctrl+U** - Bold/italic/underline (where the terminal reports Ctrl+I as Tab, use **Esc**, then **i**)
 
 **F2** - Edit the table, or insert one
+
+**F4** - Insert a footnote, or go to it and back
 
 **Ctrl+Z** - Undo last change
 

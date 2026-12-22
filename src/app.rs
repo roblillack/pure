@@ -53,6 +53,8 @@ use crate::file_dialog::{FileDialogKind, FileDialogResult, FileDialogState};
 use crate::find::{self, FindBar, TextField};
 use crate::link_dialog::{LinkDialogState, LinkField};
 use crate::links::{Anchors, LinkResolver, find_links};
+use crate::markup::{self, Unit};
+use crate::markup_dialog::MarkupDialog;
 use crate::menu_bar::{
     AppAction, MENU_BAR, MenuBarEntry, MenuBarState, menu_at_column, menu_title_offset,
     menu_with_accel,
@@ -236,6 +238,7 @@ enum MenuAction {
     ToggleChecklistItem,
     ApplyInlineStyle(InlineStyle),
     EditTable,
+    SetAlert(Option<&'static str>),
     EditLink,
     IndentMore,
     IndentLess,
@@ -1059,6 +1062,9 @@ pub struct App {
     picker: Option<PickerState>,
     properties_dialog: Option<PropertiesDialog>,
     table_dialog: Option<TableDialog>,
+    /// What the front matter dialog edits instead, if set.
+    markup_edit: Option<(TreePath, Unit)>,
+    markup_dialog: Option<MarkupDialog>,
     /// Keeps unsaved changes, if set.
     recovery: Option<Recovery>,
     /// Changes the prompt asks about.
@@ -1144,6 +1150,8 @@ impl App {
             picker: None,
             properties_dialog: None,
             table_dialog: None,
+            markup_edit: None,
+            markup_dialog: None,
             recovery: None,
             leftover: None,
             find_bar: None,
@@ -2285,6 +2293,90 @@ impl App {
         }
     }
 
+    // ----- footnotes, alerts, and other markup -----------------------------
+
+    fn apply_markup(&mut self) {
+        if let (Some(dialog), Some((path, unit))) =
+            (self.markup_dialog.take(), self.markup_edit.take())
+        {
+            markup::set_source(self.display.editor_mut(), &path, &unit, &dialog.text());
+            self.after_edit(UndoKind::Other);
+        }
+    }
+
+    /// Whether the document can contain Markdown source. Explains it, if not.
+    fn check_markdown(&mut self) -> bool {
+        let is_markdown = self.document_format == DocumentFormat::Markdown;
+        if !is_markdown {
+            self.status("This is only possible in Markdown files");
+        }
+        is_markdown
+    }
+
+    fn go_to_or_insert_footnote(&mut self) {
+        if !self.check_markdown() {
+            return;
+        }
+        if !markup::accepts_units(self.display.editor()) {
+            self.status("There can be no footnote here");
+            return;
+        }
+        markup::go_to_or_insert_footnote(self.display.editor_mut());
+        self.after_edit(UndoKind::Other);
+    }
+
+    fn open_alert_menu(&mut self) {
+        if !self.check_markdown() {
+            return;
+        }
+        if !markup::accepts_units(self.display.editor()) {
+            self.status("There can be no alert here");
+            return;
+        }
+        let current = markup::alert_at_cursor(self.display.editor_mut()).flatten();
+        let mut entries = vec![MenuEntry::Section("Alert")];
+        let key = |label: &str| {
+            MenuShortcut::new(label.to_ascii_lowercase().chars().next().unwrap_or(' '))
+        };
+        for kind in markup::ALERTS {
+            let is_current = current.as_deref() == Some(&*kind.to_uppercase());
+            entries.push(MenuEntry::Item(if is_current {
+                MenuItem::disabled_with_shortcut(kind, key(kind))
+            } else {
+                MenuItem::enabled_with_shortcut(kind, MenuAction::SetAlert(Some(kind)), key(kind))
+            }));
+        }
+        if current.is_some() {
+            entries.push(MenuEntry::Separator);
+            entries.push(MenuEntry::Item(MenuItem::enabled_with_shortcut(
+                "Quote",
+                MenuAction::SetAlert(None),
+                key("Quote"),
+            )));
+        }
+        self.context_menu = Some(ContextMenuState::new(entries));
+    }
+
+    fn set_alert(&mut self, kind: Option<&'static str>) {
+        let editor = self.display.editor_mut();
+        if markup::alert_at_cursor(editor).is_none() {
+            let _ = editor.wrap_selection(ContainerKind::Quote);
+        }
+        markup::set_alert(editor, kind);
+        self.after_edit(UndoKind::Other);
+    }
+
+    /// Edit the source of the markup at the cursor.
+    fn edit_markup(&mut self) {
+        let editor = self.display.editor();
+        let Some(unit) = markup::unit_at_cursor(editor) else {
+            self.status("There is no markup at the cursor");
+            return;
+        };
+        self.markup_dialog = Some(MarkupDialog::new(&unit.source));
+        self.markup_edit = Some((editor.cursor().path, unit));
+    }
+
     // ----- tables ----------------------------------------------------------
 
     /// Edit the table at the cursor, or insert a new one.
@@ -2619,6 +2711,7 @@ impl App {
             MenuAction::SetParagraphType(pt) => self.set_paragraph_type(pt),
             MenuAction::ToggleChecklistItem => self.toggle_checklist_item(),
             MenuAction::ApplyInlineStyle(style) => self.apply_inline_style(style),
+            MenuAction::SetAlert(kind) => self.set_alert(kind),
             MenuAction::EditTable => self.open_table_dialog(),
             MenuAction::EditLink => {
                 // keep dialog open
@@ -2670,6 +2763,9 @@ impl App {
             AppAction::InsertLineBreak => self.insert_line_break(),
             AppAction::InsertSiblingParagraph => self.insert_continuation(),
             AppAction::InsertHorizontalRule => self.insert_horizontal_rule(),
+            AppAction::Footnote => self.go_to_or_insert_footnote(),
+            AppAction::Alert => self.open_alert_menu(),
+            AppAction::EditMarkup => self.edit_markup(),
             AppAction::Table => self.open_table_dialog(),
             AppAction::FormattingMenu => self.open_context_menu(),
             AppAction::Bold => self.apply_inline_style(InlineStyle::Bold),
@@ -3145,6 +3241,7 @@ impl App {
             || self.link_dialog.is_some()
             || self.picker.is_some()
             || self.properties_dialog.is_some()
+            || self.markup_dialog.is_some()
             || self.table_dialog.is_some()
             || self.find_bar.is_some()
             || self.prompt.is_some();
@@ -3192,6 +3289,9 @@ impl App {
         }
         if self.properties_dialog.is_some() {
             self.render_properties_dialog(frame, area);
+        }
+        if self.markup_dialog.is_some() {
+            self.render_markup_dialog(frame, area);
         }
         if self.prompt.is_some() {
             self.render_prompt(frame, area);
@@ -3266,7 +3366,12 @@ impl App {
                 crumbs.extend(inline.first().filter(|label| **label == "Link"));
                 crumbs.extend(style_labels(style));
             }
-            None => crumbs.extend(inline),
+            None => {
+                let unit = markup::unit_at_cursor(self.display.editor());
+                let markup = unit.map_or("Markup", |unit| unit.label());
+                let label = |label| if label == "Markup" { markup } else { label };
+                crumbs.extend(inline.into_iter().map(label));
+            }
         }
         let block_part = if crumbs.is_empty() {
             String::new()
@@ -3795,6 +3900,59 @@ impl App {
         );
     }
 
+    fn render_markup_dialog(&self, frame: &mut Frame, area: Rect) {
+        let Some(dialog) = &self.markup_dialog else {
+            return;
+        };
+        let width = 72.min(area.width);
+        let height = (area.height * 2 / 3).max(5).min(area.height);
+        let popup_area = Rect::new(
+            area.x + (area.width - width) / 2,
+            area.y + (area.height - height) / 2,
+            width,
+            height,
+        );
+        let popup_style = self.theme.menu_style();
+        let block = Block::default()
+            .title("Edit Markup")
+            .borders(Borders::ALL)
+            .style(popup_style)
+            .border_style(Style::default().fg(Color::Gray));
+        let inner = block.inner(popup_area);
+        frame.render_widget(Clear, popup_area);
+        frame.render_widget(block, popup_area);
+        if inner.height < 2 || inner.width < 2 {
+            return;
+        }
+
+        let text_area = Rect::new(inner.x, inner.y, inner.width, inner.height - 1);
+        let (row, column) = dialog.cursor();
+        let caret = Line::from(dialog.lines()[row].chars().take(column).collect::<String>());
+        let caret = caret.width() as u16;
+        let scroll_x = (caret + 1).saturating_sub(text_area.width);
+        let scroll_y = (row as u16 + 1).saturating_sub(text_area.height);
+        let lines: Vec<Line> = dialog.lines().iter().map(|line| (&**line).into()).collect();
+        frame.render_widget(
+            Paragraph::new(lines)
+                .style(popup_style)
+                .scroll((scroll_y, scroll_x)),
+            text_area,
+        );
+        frame.set_cursor_position(Position::new(
+            text_area.x + caret - scroll_x,
+            text_area.y + row as u16 - scroll_y,
+        ));
+
+        let footer = Span::styled(
+            "Ctrl+S: apply   Esc: cancel",
+            self.theme.menu_disabled_style(),
+        );
+        frame.render_widget(
+            Paragraph::new(footer).style(popup_style),
+            Rect::new(inner.x, inner.bottom() - 1, inner.width, 1),
+        );
+    }
+
     fn render_prompt(&self, frame: &mut Frame, area: Rect) {
         let Some(prompt) = &self.prompt else {
             return;
@@ -4133,6 +4291,7 @@ impl App {
                     || self.link_dialog.is_some()
                     || self.picker.is_some()
                     || self.properties_dialog.is_some()
+                    || self.markup_dialog.is_some()
                     || self.table_dialog.is_some()
                     || self.find_bar.is_some()
                 {
@@ -4151,6 +4310,11 @@ impl App {
     }
 
     fn handle_dialog_paste(&mut self, text: &str) {
+        // The only one that has several lines.
+        if let Some(dialog) = &mut self.markup_dialog {
+            dialog.insert_str(text);
+            return;
+        }
         let clean: String = text.chars().filter(|c| !c.is_control()).collect();
         if let Some(dialog) = &mut self.file_dialog {
             dialog.insert_str(&clean);
@@ -4194,6 +4358,10 @@ impl App {
         }
         if self.properties_dialog.is_some() {
             self.handle_properties_key(key);
+            return Ok(());
+        }
+        if self.markup_dialog.is_some() {
+            self.handle_markup_key(key);
             return Ok(());
         }
         if self.table_dialog.is_some() {
@@ -4256,6 +4424,7 @@ impl App {
             (KeyCode::Char('k'), true, _) => self.open_link_dialog(),
             (KeyCode::Char('f'), true, _) => self.open_find_bar(),
             (KeyCode::F(2), _, _) => self.open_table_dialog(),
+            (KeyCode::F(4), _, _) => self.go_to_or_insert_footnote(),
             (KeyCode::F(3), _, _) => self.find_again(!shift),
             (KeyCode::Char('g'), true, _) => self.open_outline(),
             // Reveal codes (the View menu lists F9 as the accelerator).
@@ -4586,6 +4755,37 @@ impl App {
         }
     }
 
+    fn handle_markup_key(&mut self, key: KeyEvent) {
+        let Some(dialog) = &mut self.markup_dialog else {
+            return;
+        };
+        let ctrl = key.modifiers.contains(KeyModifiers::CONTROL);
+        let page = (self.last_viewport_height / 2).max(1) as i32;
+        match key.code {
+            KeyCode::Esc => {
+                self.markup_dialog = None;
+                self.markup_edit = None;
+            }
+            KeyCode::Char('s') if ctrl => self.apply_markup(),
+            KeyCode::Char('a') if ctrl => dialog.move_line_start(),
+            KeyCode::Char('e') if ctrl => dialog.move_line_end(),
+            KeyCode::Char(ch) if !ctrl => dialog.insert_char(ch),
+            KeyCode::Enter => dialog.insert_newline(),
+            KeyCode::Tab => dialog.indent(),
+            KeyCode::Backspace => dialog.backspace(),
+            KeyCode::Delete => dialog.delete(),
+            KeyCode::Left => dialog.move_horizontal(-1),
+            KeyCode::Right => dialog.move_horizontal(1),
+            KeyCode::Up => dialog.move_vertical(-1),
+            KeyCode::Down => dialog.move_vertical(1),
+            KeyCode::PageUp => dialog.move_vertical(-page),
+            KeyCode::PageDown => dialog.move_vertical(page),
+            KeyCode::Home => dialog.move_line_start(),
+            KeyCode::End => dialog.move_line_end(),
+            _ => {}
+        }
+    }
+
     fn handle_link_dialog_key(&mut self, key: KeyEvent) {
         let target = |app: &Self| app.link_dialog.as_ref().map(|d| d.target().to_string());
         let before = target(self);
@@ -4713,6 +4913,7 @@ impl App {
             || self.link_dialog.is_some()
             || self.picker.is_some()
             || self.properties_dialog.is_some()
+            || self.markup_dialog.is_some()
             || self.table_dialog.is_some()
             || self.find_bar.is_some()
         {

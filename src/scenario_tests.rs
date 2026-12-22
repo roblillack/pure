@@ -1694,3 +1694,66 @@ fn changes_that_are_discarded_are_not_offered_again() {
     drop(app);
     let _ = std::fs::remove_dir_all(path.with_extension("recovery"));
 }
+
+// ----- footnotes, alerts, and other markup ---------------------------------
+
+/// Like [`app`], but the document is a Markdown file.
+fn markdown_app(source: &str) -> TestApp {
+    let path = temp_file("md");
+    std::fs::write(&path, source).expect("write fixture");
+    let app = TestApp::with_app(80, 24, open(&path));
+    let _ = std::fs::remove_file(&path);
+    app
+}
+
+#[test]
+fn footnotes_can_be_inserted_and_visited() {
+    let mut app = markdown_app("One two.\n\nlast\n");
+    app.key(KeyCode::End);
+    app.key(KeyCode::F(4));
+    app.type_text("Source.");
+    assert_eq!(text(&app), "One two.[^1]\n\nlast\n\n[^1]: Source.\n");
+    app.key(KeyCode::F(4));
+    assert!(status(&app).starts_with("1:13"), "{}", status(&app));
+    assert!(status(&app).contains("Footnote"));
+    app.type_text("!");
+    app.key(KeyCode::Left);
+    app.key(KeyCode::F(4));
+    app.type_text("!");
+    assert_eq!(text(&app), "One two.[^1]!\n\nlast\n\n[^1]: Source.!\n");
+}
+
+#[test]
+fn text_can_be_turned_into_an_alert() {
+    let mut app = markdown_app("Careful.\n");
+    choose(&mut app, 'o', "Alert...");
+    app.key(KeyCode::Char('w'));
+    assert_eq!(text(&app), "> [!WARNING]\n> Careful.\n");
+    choose(&mut app, 'o', "Alert...");
+    app.key(KeyCode::Char('q'));
+    assert_eq!(text(&app), "> Careful.\n");
+    app.ctrl('z');
+    app.ctrl('z');
+    assert!(!app.app.is_dirty());
+}
+
+#[test]
+fn the_source_of_markup_can_be_edited() {
+    let mut app = markdown_app("a\n\n[^1]: One\n\n    Two\n");
+    app.key(KeyCode::Down);
+    choose(&mut app, 'o', "Edit Markup...");
+    app.key(KeyCode::End);
+    app.type_text("!");
+    app.ctrl('s');
+    assert_eq!(text(&app), "a\n\n[^1]: One!\n\n    Two\n");
+    app.ctrl('z');
+    assert!(!app.app.is_dirty());
+}
+
+#[test]
+fn footnotes_need_a_markdown_file() {
+    let mut app = app("text\n");
+    app.key(KeyCode::F(4));
+    assert!(status(&app).contains("only possible in Markdown files"));
+    assert_eq!(text(&app), "text\n");
+}

@@ -13,6 +13,7 @@ use tdoc::metadata::{self, Metadata, Value};
 use tdoc::{Document, SourceDocument, markdown};
 
 use crate::app::DocumentFormat;
+use crate::markup::separate_alert_markers;
 
 /// Whether files of this format have a place for properties.
 pub fn are_supported(format: DocumentFormat) -> bool {
@@ -132,14 +133,16 @@ pub fn write_markdown(
     document: &Document,
     source: Option<&SourceDocument>,
 ) -> tdoc::Result<Vec<u8>> {
+    let mut document = document.clone();
+    separate_alert_markers(&mut document.paragraphs);
     let mut out = Vec::new();
     let Some(source) = source else {
-        markdown::write(&mut out, document)?;
+        markdown::write(&mut out, &document)?;
         return Ok(out);
     };
     let old = &source.document().metadata;
     if document.metadata == *old {
-        markdown::write_spliced(&mut out, source, document)?;
+        markdown::write_spliced(&mut out, source, &document)?;
         return Ok(out);
     }
 
