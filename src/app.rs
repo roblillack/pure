@@ -42,7 +42,11 @@ use rutle::{
     UndoKind, tree_walk,
 };
 use tdoc::ftml::{Writer, parse};
-use tdoc::{Document, InlineStyle, ParagraphType, SourceDocument, gemini, html, markdown};
+use tdoc::metadata::Metadata;
+use tdoc::{
+    Document, InlineStyle, ParagraphType, SourceDocument, asciidoc, gemini, html, markdown,
+};
+use unicode_width::UnicodeWidthStr;
 
 use crate::config::Config;
 use crate::file_dialog::{FileDialogKind, FileDialogResult, FileDialogState};
@@ -54,6 +58,7 @@ use crate::menu_bar::{
 };
 use crate::picker::{PickerItem, PickerState};
 use crate::prompt::{PromptAction, PromptState};
+use crate::properties::{self, PropertiesDialog};
 use crate::ratatui_draw_context::{RatatuiDrawContext, terminal_theme};
 use crate::theme::Theme;
 
@@ -67,6 +72,7 @@ pub enum DocumentFormat {
     Markdown,
     Html,
     Gemini,
+    AsciiDoc,
 }
 
 impl DocumentFormat {
@@ -84,12 +90,15 @@ impl DocumentFormat {
             }
             Some("html") | Some("htm") | Some("xhtml") => Ok(DocumentFormat::Html),
             Some("gmi") | Some("gemini") => Ok(DocumentFormat::Gemini),
+            Some("adoc") | Some("asciidoc") | Some("asc") => Ok(DocumentFormat::AsciiDoc),
             Some("ftml") => Ok(DocumentFormat::Ftml),
             Some(ext) => {
-                anyhow::bail!("unsupported file extension .{ext} (use .ftml, .md, .html, or .gmi)")
+                anyhow::bail!(
+                    "unsupported file extension .{ext} (use .ftml, .md, .adoc, .html, or .gmi)"
+                )
             }
             None => anyhow::bail!(
-                "{} has no file extension (use .ftml, .md, .html, or .gmi)",
+                "{} has no file extension (use .ftml, .md, .adoc, .html, or .gmi)",
                 path.display()
             ),
         }
@@ -149,9 +158,15 @@ fn parse_document(
             let source = markdown::parse_with_source(content)?;
             return Ok((source.document().clone(), Some(source)));
         }
+        DocumentFormat::AsciiDoc => {
+            let source = asciidoc::parse_with_source(content)?;
+            return Ok((source.document().clone(), Some(source)));
+        }
         DocumentFormat::Html => {
             let source = html::parse_with_source(content)?;
-            return Ok((source.document().clone(), Some(source)));
+            let mut document = source.document().clone();
+            document.metadata = properties::read_html(source.source());
+            return Ok((document, Some(source)));
         }
         DocumentFormat::Gemini => gemini::parse(content)?,
     };
@@ -168,14 +183,14 @@ fn serialize_document(
     let mut out = Vec::new();
     match (format, source) {
         (DocumentFormat::Ftml, _) => out = Writer::new().write_to_string(document)?.into_bytes(),
-        (DocumentFormat::Markdown, Some(source)) => {
-            markdown::write_spliced(&mut out, source, document)?;
+        (DocumentFormat::Markdown, source) => {
+            out = properties::write_markdown(document, source)?;
         }
-        (DocumentFormat::Markdown, None) => markdown::write(&mut out, document)?,
-        (DocumentFormat::Html, Some(source)) => {
-            html::write_spliced(&mut out, source, document)?;
+        (DocumentFormat::AsciiDoc, Some(source)) => {
+            asciidoc::write_spliced(&mut out, source, document)?;
         }
-        (DocumentFormat::Html, None) => html::write_document(&mut out, document)?,
+        (DocumentFormat::AsciiDoc, None) => asciidoc::write(&mut out, document)?,
+        (DocumentFormat::Html, source) => out = properties::write_html(document, source)?,
         (DocumentFormat::Gemini, _) => gemini::write(&mut out, document)?,
     }
     Ok(out)
@@ -945,6 +960,7 @@ pub struct App {
     /// Checks and completes targets while the link dialog is open.
     link_resolver: Option<LinkResolver>,
     picker: Option<PickerState>,
+    properties_dialog: Option<PropertiesDialog>,
     prompt: Option<PromptState>,
     /// Whether to quit as soon as the document is saved.
     quit_after_save: bool,
@@ -1015,6 +1031,7 @@ impl App {
             link_edit: None,
             link_resolver: None,
             picker: None,
+            properties_dialog: None,
             prompt: None,
             quit_after_save: false,
             confirm_new: false,
@@ -1280,6 +1297,9 @@ impl App {
             ParagraphType::Header1 => BlockType::Heading { level: 1 },
             ParagraphType::Header2 => BlockType::Heading { level: 2 },
             ParagraphType::Header3 => BlockType::Heading { level: 3 },
+            ParagraphType::Header4 => BlockType::Heading { level: 4 },
+            ParagraphType::Header5 => BlockType::Heading { level: 5 },
+            ParagraphType::Header6 => BlockType::Heading { level: 6 },
             ParagraphType::Quote => BlockType::BlockQuote,
             ParagraphType::CodeBlock => BlockType::CodeBlock { language: None },
             ParagraphType::OrderedList => BlockType::ListItem {
@@ -1739,6 +1759,44 @@ impl App {
         self.link_edit = None;
     }
 
+    // ----- document properties ---------------------------------------------
+
+    fn open_properties_dialog(&mut self) {
+        let format = self.document_format;
+        if !properties::are_supported(format) {
+            self.status("Only .md, .adoc, and .html files have properties — use Save As first");
+            return;
+        }
+        let metadata = self.display.editor().document().metadata.as_ref();
+        self.properties_dialog = Some(PropertiesDialog::new(metadata, format));
+    }
+
+    fn apply_properties(&mut self) {
+        let Some(dialog) = &self.properties_dialog else {
+            return;
+        };
+        let mut document = self.display.editor().document().clone();
+        let result = dialog.metadata().and_then(|metadata| {
+            document.metadata = metadata;
+            // Complain now rather than when the document is saved.
+            serialize_document(self.document_format, &document, self.current_source())
+                .map_err(|error| error.to_string())
+        });
+        if let Err(error) = result {
+            if let Some(dialog) = &mut self.properties_dialog {
+                dialog.error = Some(error);
+            }
+            return;
+        }
+        self.properties_dialog = None;
+        let current = &mut self.display.editor_mut().document_mut().metadata;
+        let is_empty = |metadata: &Option<_>| metadata.as_ref().is_none_or(Metadata::is_empty);
+        if *current != document.metadata && !(is_empty(current) && is_empty(&document.metadata)) {
+            *current = document.metadata;
+            self.after_edit(UndoKind::Other);
+        }
+    }
+
     // ----- context menu ----------------------------------------------------
 
     fn open_context_menu(&mut self) {
@@ -1859,6 +1917,7 @@ impl App {
             AppAction::Open => self.open_file_dialog(FileDialogKind::Open),
             AppAction::Save => self.save()?,
             AppAction::SaveAs => self.open_file_dialog(FileDialogKind::SaveAs),
+            AppAction::Properties => self.open_properties_dialog(),
             AppAction::Quit => self.quit(),
             AppAction::Undo => self.undo(),
             AppAction::Redo => self.redo(),
@@ -2198,6 +2257,7 @@ impl App {
             || self.file_dialog.is_some()
             || self.link_dialog.is_some()
             || self.picker.is_some()
+            || self.properties_dialog.is_some()
             || self.prompt.is_some();
 
         if !overlay_active
@@ -2235,6 +2295,9 @@ impl App {
         }
         if self.picker.is_some() {
             self.render_picker(frame, area);
+        }
+        if self.properties_dialog.is_some() {
+            self.render_properties_dialog(frame, area);
         }
         if self.prompt.is_some() {
             self.render_prompt(frame, area);
@@ -2737,6 +2800,100 @@ impl App {
         frame.render_widget(hint, row(inner.bottom() - 1));
     }
 
+    fn render_properties_dialog(&self, frame: &mut Frame, area: Rect) {
+        let Some(dialog) = &self.properties_dialog else {
+            return;
+        };
+        let count = dialog.rows().count();
+        let width = 72.min(area.width);
+        let height = (count.min(100) as u16 + 5)
+            .clamp(8, (area.height * 2 / 3).max(8))
+            .min(area.height);
+        let popup_area = Rect::new(
+            area.x + (area.width - width) / 2,
+            area.y + (area.height - height) / 2,
+            width,
+            height,
+        );
+        let popup_style = self.theme.menu_style();
+        let block = Block::default()
+            .title("Document Properties")
+            .borders(Borders::ALL)
+            .style(popup_style)
+            .border_style(Style::default().fg(Color::Gray));
+        let inner = block.inner(popup_area);
+        frame.render_widget(Clear, popup_area);
+        frame.render_widget(block, popup_area);
+        if inner.height < 4 || inner.width < 10 {
+            return;
+        }
+
+        let dim = popup_style.patch(self.theme.menu_disabled_style());
+        let names = dialog
+            .rows()
+            .map(|(name, _)| UnicodeWidthStr::width(name.text()));
+        let name_width = names.max().unwrap_or(0).clamp(12, 24) as u16 + 1;
+        let name_width = name_width.min(inner.width / 2);
+        let value_x = inner.x + name_width + 1;
+        let value_width = inner.right() - value_x;
+        frame.render_widget(
+            Paragraph::new("Name").style(dim),
+            Rect::new(inner.x, inner.y, name_width, 1),
+        );
+        frame.render_widget(
+            Paragraph::new("Value").style(dim),
+            Rect::new(value_x, inner.y, value_width, 1),
+        );
+
+        let (focused_row, in_value) = dialog.focus();
+        let visible = inner.height as usize - 3;
+        let first = (focused_row + 1).saturating_sub(visible);
+        for (index, (name, value)) in dialog.rows().enumerate().skip(first).take(visible) {
+            let y = inner.y + 1 + (index - first) as u16;
+            let fields = [
+                (name, inner.x, name_width, !in_value),
+                (value, value_x, value_width, in_value),
+            ];
+            for (field, x, width, has_focus) in fields {
+                // Values from a file can have several lines.
+                let shown = |text: &str| text.replace('\n', "↵");
+                let caret = UnicodeWidthStr::width(&*shown(field.before_cursor())) as u16;
+                let has_focus = has_focus && index == focused_row;
+                let scroll = match has_focus {
+                    true => (caret + 1).saturating_sub(width),
+                    false => 0,
+                };
+                frame.render_widget(
+                    Paragraph::new(shown(field.text()))
+                        .style(popup_style)
+                        .scroll((0, scroll)),
+                    Rect::new(x, y, width, 1),
+                );
+                if has_focus {
+                    frame.set_cursor_position(Position::new(x + caret - scroll, y));
+                }
+            }
+            if index + 1 == count && index != focused_row {
+                frame.render_widget(
+                    Paragraph::new("(new)").style(dim),
+                    Rect::new(inner.x, y, name_width, 1),
+                );
+            }
+        }
+
+        let footer = match &dialog.error {
+            Some(error) => Span::styled(&**error, Style::default().fg(Color::LightYellow)),
+            None => Span::styled(
+                "Enter: apply   Esc: cancel   Tab: next   Ctrl+D: remove",
+                self.theme.menu_disabled_style(),
+            ),
+        };
+        frame.render_widget(
+            Paragraph::new(footer).style(popup_style),
+            Rect::new(inner.x, inner.bottom() - 1, inner.width, 1),
+        );
+    }
+
     fn render_prompt(&self, frame: &mut Frame, area: Rect) {
         let Some(prompt) = &self.prompt else {
             return;
@@ -3070,6 +3227,7 @@ impl App {
                 } else if self.file_dialog.is_some()
                     || self.link_dialog.is_some()
                     || self.picker.is_some()
+                    || self.properties_dialog.is_some()
                 {
                     self.handle_dialog_paste(&text);
                 } else {
@@ -3090,6 +3248,8 @@ impl App {
             self.update_link_suggestions();
         } else if let Some(picker) = &mut self.picker {
             picker.insert_str(&clean);
+        } else if let Some(dialog) = &mut self.properties_dialog {
+            dialog.insert_str(&clean);
         }
     }
 
@@ -3111,6 +3271,10 @@ impl App {
         }
         if self.picker.is_some() {
             self.handle_picker_key(key);
+            return Ok(());
+        }
+        if self.properties_dialog.is_some() {
+            self.handle_properties_key(key);
             return Ok(());
         }
         if self.context_menu.is_some() {
@@ -3461,6 +3625,33 @@ impl App {
         }
     }
 
+    fn handle_properties_key(&mut self, key: KeyEvent) {
+        let Some(dialog) = &mut self.properties_dialog else {
+            return;
+        };
+        let ctrl = key.modifiers.contains(KeyModifiers::CONTROL);
+        match key.code {
+            KeyCode::Esc => self.properties_dialog = None,
+            KeyCode::Enter => self.apply_properties(),
+            KeyCode::Char('s') if ctrl => self.apply_properties(),
+            KeyCode::Char('d') if ctrl => dialog.remove_row(),
+            KeyCode::Char('a') if ctrl => dialog.move_cursor(isize::MIN),
+            KeyCode::Char('e') if ctrl => dialog.move_cursor(isize::MAX),
+            KeyCode::Char(ch) if !ctrl => dialog.insert_str(ch.encode_utf8(&mut [0; 4])),
+            KeyCode::Tab => dialog.focus_next(),
+            KeyCode::BackTab => dialog.focus_previous(),
+            KeyCode::Backspace => dialog.backspace(),
+            KeyCode::Delete => dialog.delete(),
+            KeyCode::Left => dialog.move_cursor(-1),
+            KeyCode::Right => dialog.move_cursor(1),
+            KeyCode::Up => dialog.move_row(-1),
+            KeyCode::Down => dialog.move_row(1),
+            KeyCode::Home => dialog.move_cursor(isize::MIN),
+            KeyCode::End => dialog.move_cursor(isize::MAX),
+            _ => {}
+        }
+    }
+
     fn handle_link_dialog_key(&mut self, key: KeyEvent) {
         let target = |app: &Self| app.link_dialog.as_ref().map(|d| d.target().to_string());
         let before = target(self);
@@ -3587,6 +3778,7 @@ impl App {
             || self.file_dialog.is_some()
             || self.link_dialog.is_some()
             || self.picker.is_some()
+            || self.properties_dialog.is_some()
         {
             return Ok(());
         }
@@ -3770,7 +3962,10 @@ fn block_type_label(block: BlockType) -> &'static str {
         BlockType::Paragraph => "Text",
         BlockType::Heading { level: 1 } => "Header Lvl 1",
         BlockType::Heading { level: 2 } => "Header Lvl 2",
-        BlockType::Heading { .. } => "Header Lvl 3",
+        BlockType::Heading { level: 3 } => "Header Lvl 3",
+        BlockType::Heading { level: 4 } => "Header Lvl 4",
+        BlockType::Heading { level: 5 } => "Header Lvl 5",
+        BlockType::Heading { .. } => "Header Lvl 6",
         BlockType::CodeBlock { .. } => "Code Block",
         BlockType::BlockQuote => "Quote",
         BlockType::ListItem {
@@ -3796,7 +3991,10 @@ fn classic_block_margins(pt: ParagraphType) -> (i32, i32) {
     match pt {
         ParagraphType::Header1 => (3, 3),
         ParagraphType::Header2 => (3, 2),
-        ParagraphType::Header3 => (2, 1),
+        ParagraphType::Header3
+        | ParagraphType::Header4
+        | ParagraphType::Header5
+        | ParagraphType::Header6 => (2, 1),
         ParagraphType::HorizontalRule => (2, 2),
         _ => (0, 0),
     }

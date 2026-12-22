@@ -16,6 +16,12 @@ While pre-1.0, the minor version is bumped for breaking changes.
 - Links to files and headings are completed in the link dialog, and Check Links in the
   Edit menu finds those that are broken. (#107)
 - Ctrl+G shows an outline of the document and goes to the selected heading. (#108)
+- Document Properties in the File menu edits the metadata of a document, such as its
+  title or tags: the YAML front matter of Markdown files, the attributes in the header
+  of AsciiDoc files, and the title and `<meta>` elements of HTML files. They are kept
+  when a document is saved in another one of these formats. (#109)
+- AsciiDoc files (`.adoc`, `.asciidoc`, `.asc`) can be opened and saved. As with
+  Markdown, only what was edited is written anew. (#109)
 
 ### Changed
 

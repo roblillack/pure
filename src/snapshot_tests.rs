@@ -9,6 +9,7 @@ use crossterm::event::{Event, KeyCode, KeyModifiers};
 use tdoc::{Document, ftml};
 
 use super::TestApp;
+use crate::app::{App, DocumentFormat};
 use crate::config::Config;
 
 const WIDTH: u16 = 72;
@@ -631,6 +632,21 @@ fn alt_f_opens_file_menu() {
     let mut app = sample_app();
     app.key_with(KeyCode::Char('f'), KeyModifiers::ALT);
     assert_svg("menu_bar_file_menu", &mut app);
+}
+
+#[test]
+fn properties_dialog_lists_names_and_values() {
+    let source = "---\ntitle: Packing List\ntags: [travel, summer]\ndraft: true\n\
+                  summary: |\n  One\n  Two\n---\n\nText\n";
+    let document = tdoc::markdown::parse(std::io::Cursor::new(source)).expect("parse");
+    let inner = App::new(document, None, DocumentFormat::Markdown, None);
+    let mut app = TestApp::with_app(72, 18, inner);
+    app.key_with(KeyCode::Char('f'), KeyModifiers::ALT);
+    for _ in 0..4 {
+        app.key(KeyCode::Down);
+    }
+    app.key(KeyCode::Enter);
+    assert_svg("properties_dialog", &mut app);
 }
 
 #[test]

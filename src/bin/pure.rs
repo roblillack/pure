@@ -31,7 +31,7 @@ A modern terminal-based word processor
 Usage: pure [FILE]
 
 Opens FILE, or a new document if it does not exist. The extension picks the
-format: .ftml, .md, .html, or .gmi. Without FILE, starts an untitled document.
+format: .ftml, .md, .adoc, .html, or .gmi. Without FILE, starts an untitled document.
 
 Options:
   -h, --help     Show this help

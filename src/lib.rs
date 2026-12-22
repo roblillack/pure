@@ -9,6 +9,7 @@ pub mod links;
 pub mod menu_bar;
 pub mod picker;
 pub mod prompt;
+pub mod properties;
 pub mod ratatui_draw_context;
 pub mod theme;
 

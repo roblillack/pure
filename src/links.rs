@@ -23,14 +23,22 @@ impl Anchors {
             for info in tree_walk::enumerate_leaves(document) {
                 let block = tree_walk::leaf_block_type(document, &info);
                 if matches!(block, BlockType::Heading { .. }) {
-                    anchors.add_heading(&tree_walk::leaf_plain_text(document, &info.path));
+                    let heading = tree_walk::leaf_plain_text(document, &info.path);
+                    match format {
+                        DocumentFormat::AsciiDoc => anchors.add_section(&heading),
+                        _ => anchors.add_heading(&heading),
+                    }
                 }
             }
         }
-        if format == DocumentFormat::Markdown {
-            // Deeper headings are paragraphs in the document.
-            for line in text.lines().filter(|line| line.starts_with("####")) {
-                anchors.add_heading(line.trim_matches('#'));
+        if format == DocumentFormat::AsciiDoc {
+            for (start, end) in [("[[", ']'), ("[#", ']'), ("anchor:", '[')] {
+                for (at, _) in text.match_indices(start) {
+                    let id = text[at + start.len()..]
+                        .split([end, ',', '.', '%', '\n'])
+                        .next();
+                    anchors.0.extend(id.map(str::to_string));
+                }
             }
         }
         for attribute in [" id=", " name="] {
@@ -68,6 +76,23 @@ impl Anchors {
             Some(unique) if self.0.contains(&slug) => self.0.push(unique),
             _ => self.0.push(slug),
         }
+    }
+
+    /// Adds the anchor of a heading, the way Asciidoctor derives it.
+    fn add_section(&mut self, heading: &str) {
+        let words: String = heading
+            .to_lowercase()
+            .chars()
+            .filter(|ch| ch.is_alphanumeric() || " _-.".contains(*ch))
+            .map(|ch| if " -.".contains(ch) { '_' } else { ch })
+            .collect();
+        let words: Vec<_> = words.split('_').filter(|word| !word.is_empty()).collect();
+        let id = format!("_{}", words.join("_"));
+        let repeated = (2..).map(|count| format!("{id}_{count}"));
+        let unique = std::iter::once(id.clone())
+            .chain(repeated)
+            .find(|id| !self.0.contains(id));
+        self.0.extend(unique);
     }
 
     fn contains(&self, name: &str) -> bool {
@@ -301,6 +326,17 @@ mod tests {
                 "custom"
             ]
         );
+    }
+
+    #[test]
+    fn asciidoc_sections_have_the_ids_asciidoctor_gives_them() {
+        let source =
+            "= Title\n\n== What's new in v1.2?\n\n[#own,x]\n== Setup\n\n[[id]]\n== Setup\n";
+        let document = tdoc::asciidoc::parse(std::io::Cursor::new(source)).unwrap();
+        let anchors = Anchors::new(DocumentFormat::AsciiDoc, &document, source);
+        for id in ["_whats_new_in_v1_2", "_setup", "_setup_2", "own", "id"] {
+            assert!(anchors.contains(id), "{id} is not in {:?}", anchors.0);
+        }
     }
 
     #[test]
