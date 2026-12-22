@@ -1278,6 +1278,14 @@ fn ctrl_n_replaces_document_with_untitled_one() {
 }
 
 #[test]
+fn ctrl_q_asks_about_unsaved_changes() {
+    let mut app = sample_app();
+    app.type_text("Summer ");
+    app.ctrl('q');
+    assert_svg("quit_unsaved_warning", &mut app);
+}
+
+#[test]
 fn ctrl_n_asks_before_discarding_unsaved_changes() {
     let mut app = sample_app();
     app.type_text("Summer ");

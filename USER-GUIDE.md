@@ -947,10 +947,10 @@ Some Pure features may not have direct Markdown equivalents. When exporting to M
 
 1. Press **Ctrl+Q**.
 
-2. If you have unsaved changes, Pure prompts: "Save changes?"
+2. If you have unsaved changes, Pure asks whether to save them.
 
-3. Press **y** to save changes before exiting.
-   Or press **n** to exit without saving.
+3. Press **s** to save the changes before exiting, **d** to discard them,
+   or **Esc** to keep editing.
 
 If you choose to save, you may be prompted for a filename if the document hasn't been saved before.
 

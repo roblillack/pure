@@ -118,12 +118,65 @@ fn quitting_a_clean_document_is_immediate() {
 }
 
 #[test]
-#[ignore = "#52: Ctrl+Q discards unsaved changes without asking"]
 fn quitting_with_unsaved_changes_asks_first() {
     let mut app = app("text\n");
     app.type_text("x");
     app.ctrl('q');
     assert!(!app.app.should_quit(), "quit without asking");
+    assert!(screen_contains(&app, "Save changes to"));
+
+    app.key(KeyCode::Esc);
+    assert!(!app.app.should_quit());
+    assert_eq!(text(&app), "xtext\n");
+
+    app.ctrl('q');
+    app.key(KeyCode::Char('d'));
+    assert!(app.app.should_quit());
+}
+
+#[test]
+fn quitting_can_save_first() {
+    let path = temp_file("md");
+    let mut app = TestApp::with_path(72, 24, parse("text\n"), path.clone());
+    app.type_text("x");
+    app.ctrl('q');
+    app.key(KeyCode::Enter);
+    let saved = path.exists();
+    let _ = std::fs::remove_file(&path);
+    assert!(saved);
+    assert!(app.app.should_quit());
+}
+
+#[test]
+fn quitting_an_untitled_document_asks_for_a_name() {
+    let mut app = TestApp::untitled(72, 24, Document::new());
+    app.type_text("x");
+    app.ctrl('q');
+    app.key(KeyCode::Char('s'));
+    assert!(screen_contains(&app, "Save As"));
+    app.key(KeyCode::Esc);
+    assert!(!app.app.should_quit());
+
+    let path = temp_file("md");
+    app.ctrl('q');
+    app.key(KeyCode::Char('s'));
+    app.type_text(&path.display().to_string());
+    app.key(KeyCode::Enter);
+    let saved = path.exists();
+    let _ = std::fs::remove_file(&path);
+    assert!(saved);
+    assert!(app.app.should_quit());
+}
+
+#[test]
+fn a_failed_save_does_not_quit() {
+    let path = PathBuf::from("/nonexistent-pure-dir/x.md");
+    let mut app = TestApp::with_path(72, 24, parse("text\n"), path);
+    app.type_text("x");
+    app.ctrl('q');
+    app.key(KeyCode::Char('s'));
+    assert!(status(&app).contains("Save failed"));
+    assert!(!app.app.should_quit());
 }
 
 #[test]
