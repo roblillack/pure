@@ -49,6 +49,7 @@ pub fn terminal_theme() -> Theme {
         selection_color: TERMINAL_SELECTION,
         // Quote bars share the gray of the other structural marks.
         quote_bar_color: TERMINAL_GRAY,
+        alert_colors: Some(TERMINAL_ALERTS),
         // No page gutter: classic Pure had none, and a heading's top margin
         // (below) supplies the gap when the document opens with one.
         // `padding_horizontal` is a baseline; the app overrides it per-frame with
@@ -204,6 +205,18 @@ pub const TERMINAL_MATCH: u32 = 0x00FFFF01;
 /// Sentinel background of the match that is selected while searching: rendered as
 /// [`Color::LightYellow`] with bold [`Color::Black`] glyphs.
 pub const TERMINAL_CURRENT_MATCH: u32 = 0xFFFF0002;
+
+/// Sentinel colors of the kinds of alerts: rendered as [`ALERT_COLORS`].
+pub const TERMINAL_ALERTS: [u32; 5] = [0x0000FF03, 0x00FF0003, 0xFF00FF03, 0xFFFF0003, 0xFF000003];
+
+/// The same colors as in `tdoc`.
+const ALERT_COLORS: [Color; 5] = [
+    Color::Blue,
+    Color::Green,
+    Color::Magenta,
+    Color::Yellow,
+    Color::Red,
+];
 
 fn to_color(rgba: u32) -> Color {
     let r = ((rgba >> 24) & 0xFF) as u8;
@@ -371,6 +384,8 @@ impl<'a> RatatuiDrawContext<'a> {
             Color::Gray
         } else if self.color == self.default_fg {
             Color::Reset
+        } else if let Some(kind) = TERMINAL_ALERTS.iter().position(|&c| c == self.color) {
+            ALERT_COLORS[kind]
         } else {
             to_color(self.color)
         }

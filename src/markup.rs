@@ -3,7 +3,7 @@
 //!
 //! Each piece of such markup is a *unit*, a span with the source attached. The
 //! engine treats it like a single character. A footnote is a paragraph starting
-//! with the unit `[^1]: `, and an alert is a quote starting with `[!NOTE]`.
+//! with the unit `[^1]: `.
 
 use std::io::Cursor;
 use std::ops::Range;
@@ -11,7 +11,7 @@ use std::ops::Range;
 use rutle::tree_path::{PathSegment, TreePath};
 use rutle::{BlockType, DocumentPosition, Editor, InlineContent, TextRun, TextStyle, tree_walk};
 use tdoc::inline::SourceFormat;
-use tdoc::{Document, Paragraph, Span, markdown};
+use tdoc::{AlertKind, Document, Paragraph, Span, markdown};
 
 /// The kinds of alerts, as GitHub knows them.
 pub const ALERTS: [&str; 5] = ["Note", "Tip", "Important", "Warning", "Caution"];
@@ -45,8 +45,6 @@ impl Unit {
     pub fn label(&self) -> &'static str {
         if self.source.starts_with("[^") {
             "Footnote"
-        } else if self.source.starts_with("[!") {
-            "Alert"
         } else {
             "Markup"
         }
@@ -231,9 +229,10 @@ pub fn paragraph_mut<'a>(document: &'a mut Document, path: &TreePath) -> Option<
     let mut paragraph = document.paragraphs.get_mut(*index)?;
     for segment in segments {
         paragraph = match (paragraph, segment) {
-            (Paragraph::Quote { children }, PathSegment::QuoteChild(child)) => {
-                children.get_mut(*child)?
-            }
+            (
+                Paragraph::Quote { children } | Paragraph::Alert { children, .. },
+                PathSegment::QuoteChild(child),
+            ) => children.get_mut(*child)?,
             (
                 Paragraph::OrderedList { entries } | Paragraph::UnorderedList { entries },
                 PathSegment::ListEntry { entry, para },
@@ -300,110 +299,9 @@ fn go_to_footnote(editor: &mut Editor, name: &str) {
 
 // ----- alerts --------------------------------------------------------------------
 
-/// The source of the marker, if the content starts with one.
-fn alert_marker(content: &[Span]) -> Option<&str> {
-    let source = content.first()?.raw_source(SourceFormat::Markdown)?;
-    source.starts_with("[!").then_some(source)
-}
-
-/// The innermost quote around the cursor.
-fn quote_path(path: &TreePath) -> Option<TreePath> {
-    let segments = path.segments();
-    let is_child = |segment: &PathSegment| matches!(segment, PathSegment::QuoteChild(_));
-    let depth = segments.iter().rposition(is_child)?;
-    Some(TreePath(segments[..depth].to_vec()))
-}
-
-/// The kind of the alert at the cursor. `None` if it is not in a quote,
-/// `Some(None)` if that is not an alert.
-pub fn alert_at_cursor(editor: &mut Editor) -> Option<Option<String>> {
-    let path = quote_path(&editor.cursor().path)?;
-    let first = path.child(PathSegment::QuoteChild(0));
-    let content = tree_walk::leaf_spans(editor.document(), &first).unwrap_or_default();
-    Some(alert_marker(content).map(|marker| {
-        let name = marker.trim_start_matches("[!").trim_end();
-        name.trim_end_matches(']').to_string()
-    }))
-}
-
-/// Turns the quote at the cursor into an alert of this kind, or into an ordinary
-/// quote again.
+/// Turns what is at the cursor into an alert of this kind, or an alert into a quote.
 pub fn set_alert(editor: &mut Editor, kind: Option<&str>) {
-    let cursor = editor.cursor();
-    let Some(path) = quote_path(&cursor.path) else {
-        return;
-    };
-    let first = path.child(PathSegment::QuoteChild(0));
-    let len = |editor: &Editor| tree_walk::leaf_text_len(editor.document(), &first);
-    let old_len = len(editor);
-    let Some(Paragraph::Quote { children }) = paragraph_mut(editor.document_mut(), &path) else {
-        return;
-    };
-    let marker = kind.map(|kind| new_unit(&format!("[!{}]\n", kind.to_uppercase())));
-    let count = children.len();
-    let has_marker = matches!(
-        children.first(),
-        Some(Paragraph::Text { content }) if alert_marker(content).is_some()
-    );
-    match children.first_mut() {
-        // The marker is a paragraph of its own.
-        Some(Paragraph::Text { content }) if has_marker && content.len() == 1 && count > 1 => {
-            content.clear();
-            content.extend(marker);
-            if content.is_empty() {
-                children.remove(0);
-            }
-        }
-        Some(Paragraph::Text { content }) => {
-            content.splice(..usize::from(has_marker), marker);
-        }
-        _ => {
-            let paragraph = marker.map(|marker| Paragraph::new_text().with_content(vec![marker]));
-            children.splice(0..0, paragraph);
-        }
-    }
-    let shift = children.len() as isize - count as isize;
-    editor.after_external_change();
-    let mut position = cursor;
-    if shift != 0 {
-        let depth = path.segments().len();
-        if let PathSegment::QuoteChild(child) = &mut position.path.0[depth] {
-            *child = child.saturating_add_signed(shift);
-        }
-    } else if position.path == first {
-        position.offset = (position.offset + len(editor)).saturating_sub(old_len);
-    }
-    editor.set_cursor(position);
-}
-
-/// The first line of an alert has nothing but the marker on it. If text was added
-/// behind a marker that didn't have any, put a line break between them.
-pub fn separate_alert_markers(paragraphs: &mut [Paragraph]) {
-    for paragraph in paragraphs {
-        match paragraph {
-            Paragraph::Quote { children } => {
-                if let Some(Paragraph::Text { content }) = children.first_mut()
-                    && content.len() > 1
-                    && let Some(marker) = alert_marker(content)
-                    && !marker.ends_with('\n')
-                {
-                    content[0] = new_unit(&format!("{marker}\n"));
-                }
-                separate_alert_markers(children);
-            }
-            Paragraph::OrderedList { entries } | Paragraph::UnorderedList { entries } => {
-                entries
-                    .iter_mut()
-                    .for_each(|entry| separate_alert_markers(entry));
-            }
-            Paragraph::DefinitionList { items } => {
-                for item in items {
-                    separate_alert_markers(&mut item.definition);
-                }
-            }
-            _ => {}
-        }
-    }
+    let _ = editor.set_alert(kind.and_then(AlertKind::from_name));
 }
 
 #[cfg(test)]
@@ -472,13 +370,13 @@ mod tests {
         editor.set_cursor(DocumentPosition::at(editor.cursor().path, 2));
         set_alert(&mut editor, Some("Note"));
         assert_eq!(text(&editor), "> [!NOTE]\n> text\n");
-        assert_eq!(alert_at_cursor(&mut editor), Some(Some("NOTE".into())));
+        assert_eq!(editor.cursor_alert(), Some(&AlertKind::Note));
         set_alert(&mut editor, Some("Tip"));
         assert_eq!(text(&editor), "> [!TIP]\n> text\n");
         set_alert(&mut editor, None);
         assert_eq!(text(&editor), "> text\n");
         assert_eq!(editor.cursor().offset, 2);
-        assert_eq!(alert_at_cursor(&mut editor), Some(None));
+        assert_eq!(editor.cursor_alert(), None);
     }
 
     #[test]
@@ -493,22 +391,5 @@ mod tests {
         set_alert(&mut editor, None);
         assert_eq!(text(&editor), "> - one\n> - txwo\n");
         assert_eq!(editor.cursor(), DocumentPosition::at(last, 2));
-    }
-
-    #[test]
-    fn text_behind_a_marker_gets_its_own_line() {
-        let mut document = markdown::parse(Cursor::new("> [!NOTE]\n>\n> more\n")).unwrap();
-        let Paragraph::Quote { children } = &mut document.paragraphs[0] else {
-            panic!("no quote");
-        };
-        let Paragraph::Text { content } = &mut children[0] else {
-            panic!("no text");
-        };
-        content.push(Span::new_text("text"));
-        separate_alert_markers(&mut document.paragraphs);
-        assert_eq!(
-            text(&Editor::with_tdoc(document)),
-            "> [!NOTE]\n> text\n> \n> more\n"
-        );
     }
 }

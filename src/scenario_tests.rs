@@ -371,6 +371,17 @@ fn footnotes_survive() {
 fn github_alerts_survive() {
     let saved = resave("> [!NOTE]\n> Careful.\n");
     assert!(saved.starts_with("> [!NOTE]\n"), "{saved}");
+    for source in [
+        "> [!NOTE]\n> Careful.\n>\n> - a\n",
+        "> [!NOTE]\n>\n> Careful.\n",
+        "> [!NOTE]\n> - a\n",
+        "> [!NOTE]\n",
+        "- > [!TIP]\n  > a\n",
+        "> [!question]\n> a\n",
+        "> [!tip] A title\n> a\n",
+    ] {
+        assert_resave_keeps(source);
+    }
 }
 
 #[test]
@@ -1729,12 +1740,52 @@ fn text_can_be_turned_into_an_alert() {
     choose(&mut app, 'o', "Alert...");
     app.key(KeyCode::Char('w'));
     assert_eq!(text(&app), "> [!WARNING]\n> Careful.\n");
-    choose(&mut app, 'o', "Alert...");
-    app.key(KeyCode::Char('q'));
+    assert!(
+        status(&app).contains(" Alert (Warning), "),
+        "{}",
+        status(&app)
+    );
+    app.key(KeyCode::Esc);
+    app.key(KeyCode::Char('a'));
+    app.key(KeyCode::Char('t'));
+    assert_eq!(text(&app), "> [!TIP]\n> Careful.\n");
+    app.key(KeyCode::Esc);
+    app.key(KeyCode::Char('5'));
     assert_eq!(text(&app), "> Careful.\n");
     app.ctrl('z');
     app.ctrl('z');
+    app.ctrl('z');
     assert!(!app.app.is_dirty());
+}
+
+#[test]
+fn the_type_of_an_alert_is_not_text() {
+    let mut app = markdown_app("a\n\n> [!NOTE]\n> b\n");
+    app.key(KeyCode::Down);
+    app.key(KeyCode::Home);
+    assert!(status(&app).contains(" Alert (Note), "), "{}", status(&app));
+    app.type_text("x");
+    app.key(KeyCode::Up);
+    app.type_text("y");
+    assert_eq!(text(&app), "ya\n\n> [!NOTE]\n> xb\n");
+
+    // The title is shown, but the cursor can't get there.
+    let lines = app.buffer_lines();
+    assert!(
+        lines.iter().any(|line| line.trim() == "▌ Note"),
+        "{lines:?}"
+    );
+    assert!(!lines.iter().any(|line| line.contains("NOTE")));
+
+    let mut app = markdown_app("> [!NOTE]\n> b\n>\n> c\n");
+    assert!(
+        status(&app).contains(" Alert (Note) > Text, "),
+        "{}",
+        status(&app)
+    );
+    app.key(KeyCode::Backspace);
+    app.key(KeyCode::Left);
+    assert_eq!(text(&app), "> [!NOTE]\n> b\n> \n> c\n");
 }
 
 #[test]

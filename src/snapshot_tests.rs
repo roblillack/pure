@@ -2190,6 +2190,75 @@ Press <kbd>Ctrl</kbd> to **see <br> it**.<!-- TODO --> Or[^1] not.
 }
 
 #[test]
+fn list_items_can_start_with_quotes_and_alerts() {
+    let source = "\
+- > quote first
+  >
+  > second
+- plain
+
+  > quote after
+- > [!TIP]
+  > alert first
+  >
+  > - inner
+  >   > deep
+- # Heading
+
+---
+
+9. text
+10. > [!NOTE]
+    > ten
+11. > > double
+    >
+    > - > in a list
+
+    after
+";
+    let document = tdoc::markdown::parse(std::io::Cursor::new(source)).unwrap();
+    let mut app = TestApp::new(WIDTH, 56, document);
+    assert_svg("quotes_in_lists", &mut app);
+}
+
+#[test]
+fn alerts_have_a_title_and_a_colored_bar() {
+    let source = "\
+Text above, which is long enough to reach the right edge of the page and wrap.
+
+> [!NOTE]
+> A note that is long enough to wrap, to see that its bar is on every line.
+>
+> - A list with `code`
+> - and a [link](https://example.com)
+
+> [!TIP]
+> Tip.
+
+> [!IMPORTANT]
+> Important.
+
+> [!WARNING]
+> Warning.
+>
+> > A quote.
+
+> [!CAUTION]
+> ```
+> code
+> ```
+
+- > [!TIP]
+  > In a list.
+";
+    let document = tdoc::markdown::parse(std::io::Cursor::new(source)).unwrap();
+    let mut app = TestApp::new(WIDTH, 48, document);
+    app.key(KeyCode::Down);
+    app.key(KeyCode::Down);
+    assert_svg("alerts", &mut app);
+}
+
+#[test]
 fn table_dialog() {
     let source = "| Name | *Notes* |\n|---|---|\n| Pure | A [word processor](https://example.com) for the terminal |\n| tdoc | |\n";
     let document = tdoc::markdown::parse(std::io::Cursor::new(source)).unwrap();

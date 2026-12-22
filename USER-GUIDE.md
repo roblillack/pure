@@ -621,6 +621,7 @@ When the context menu is open, you can press a number key to quickly change the 
 - **8** - Bullet list
 - **9** - Checklist
 - **Definition List** - term/definition pairs (no number; select it with the arrow keys)
+- **a** - Alert (opens a menu with the kinds of alerts)
 
 #### Inline Styles (Current and Planned):
 
@@ -1427,7 +1428,7 @@ Press **F4** where the reference belongs, and type the text of the footnote at t
 
 #### To make an alert:
 
-Choose **Alert...** from the Format menu to turn the current paragraph or quote into a note, tip, important note, warning, or caution. The same menu changes the kind of an alert, or turns it into an ordinary quote again.
+Press **Esc**, then **a**, or choose **Alert...** from the Format menu, to turn the current paragraph or quote into a note, tip, important note, warning, or caution. The same menu changes the kind of an alert, or turns it into an ordinary quote again. Its kind is shown as a title above the text, which is not part of the text itself, and as the color of the bar on the left. The status line shows it, too.
 
 #### To edit other markup:
 

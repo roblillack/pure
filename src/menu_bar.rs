@@ -150,7 +150,7 @@ pub const MENU_BAR: &[MenuDef] = &[
             item("Italic", Some("^I"), AppAction::Italic),
             item("Underline", Some("^U"), AppAction::Underline),
             MenuBarEntry::Separator,
-            item("Alert...", None, AppAction::Alert),
+            item("Alert...", Some("Esc A"), AppAction::Alert),
             item("Edit Markup...", None, AppAction::EditMarkup),
         ],
     },

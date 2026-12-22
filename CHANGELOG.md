@@ -37,6 +37,7 @@ While pre-1.0, the minor version is bumped for breaking changes.
   crash. Saving never leaves an incomplete file behind. (#114)
 - F4 inserts footnotes in Markdown files and goes to them and back. The Format menu turns
   paragraphs into alerts and edits the source of other markup. (#115)
+- Alerts are shown with a title and a bar whose color depends on their kind. (#115)
 
 ### Changed
 
@@ -58,6 +59,7 @@ While pre-1.0, the minor version is bumped for breaking changes.
 
 ### Fixed
 
+- List items that start with a quote are shown with their bullet or number. (#115)
 - Quitting with unsaved changes asks whether to save them. (#52)
 - Saving asks before it overwrites changes another program made to the file. (#53)
 - A failed Save As no longer changes which file the document belongs to. (#54)

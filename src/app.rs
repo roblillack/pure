@@ -44,7 +44,8 @@ use rutle::{
 use tdoc::ftml::{Writer, parse};
 use tdoc::metadata::Metadata;
 use tdoc::{
-    Document, InlineStyle, ParagraphType, SourceDocument, asciidoc, gemini, html, markdown,
+    AlertKind, Document, InlineStyle, ParagraphType, SourceDocument, asciidoc, gemini, html,
+    markdown,
 };
 use unicode_width::UnicodeWidthStr;
 
@@ -239,6 +240,7 @@ enum MenuAction {
     ApplyInlineStyle(InlineStyle),
     EditTable,
     SetAlert(Option<&'static str>),
+    OpenAlertMenu,
     EditLink,
     IndentMore,
     IndentLess,
@@ -675,6 +677,11 @@ fn default_context_menu_entries(
         paragraph_type_item("Bullet List", ParagraphType::UnorderedList, '8', a),
         paragraph_type_item("Checklist", ParagraphType::Checklist, '9', a),
         paragraph_type_item_no_shortcut("Definition List", ParagraphType::DefinitionList, a),
+        MenuEntry::Item(MenuItem::enabled_with_shortcut(
+            "Alert...",
+            MenuAction::OpenAlertMenu,
+            MenuShortcut::new('a'),
+        )),
         MenuEntry::Separator,
         MenuEntry::Section("Inline style"),
         inline_style_item("Bold", InlineStyle::Bold, MenuShortcut::new('b'), can_style),
@@ -1511,6 +1518,9 @@ impl App {
             ParagraphType::Header5 => BlockType::Heading { level: 5 },
             ParagraphType::Header6 => BlockType::Heading { level: 6 },
             ParagraphType::Quote => BlockType::BlockQuote,
+            ParagraphType::Alert => BlockType::Alert {
+                kind: AlertKind::Note,
+            },
             ParagraphType::CodeBlock => BlockType::CodeBlock { language: None },
             ParagraphType::OrderedList => BlockType::ListItem {
                 ordered: true,
@@ -2333,13 +2343,15 @@ impl App {
             self.status("There can be no alert here");
             return;
         }
-        let current = markup::alert_at_cursor(self.display.editor_mut()).flatten();
+        let current = self.display.editor().cursor_alert().cloned();
         let mut entries = vec![MenuEntry::Section("Alert")];
         let key = |label: &str| {
             MenuShortcut::new(label.to_ascii_lowercase().chars().next().unwrap_or(' '))
         };
         for kind in markup::ALERTS {
-            let is_current = current.as_deref() == Some(&*kind.to_uppercase());
+            let is_current = current
+                .as_ref()
+                .is_some_and(|current| current.title() == kind);
             entries.push(MenuEntry::Item(if is_current {
                 MenuItem::disabled_with_shortcut(kind, key(kind))
             } else {
@@ -2359,9 +2371,6 @@ impl App {
 
     fn set_alert(&mut self, kind: Option<&'static str>) {
         let editor = self.display.editor_mut();
-        if markup::alert_at_cursor(editor).is_none() {
-            let _ = editor.wrap_selection(ContainerKind::Quote);
-        }
         markup::set_alert(editor, kind);
         self.after_edit(UndoKind::Other);
     }
@@ -2712,6 +2721,7 @@ impl App {
             MenuAction::ToggleChecklistItem => self.toggle_checklist_item(),
             MenuAction::ApplyInlineStyle(style) => self.apply_inline_style(style),
             MenuAction::SetAlert(kind) => self.set_alert(kind),
+            MenuAction::OpenAlertMenu => self.open_alert_menu(),
             MenuAction::EditTable => self.open_table_dialog(),
             MenuAction::EditLink => {
                 // keep dialog open
@@ -3353,9 +3363,13 @@ impl App {
         // (`Quote`, `Quote > Heading 2`, `Bullet List`, …) followed by the inline styles
         // under the cursor (`Bold`, `Link`, …), joined with ` > `. The rightmost block
         // crumb is the pseudo-leaf — the exact type the context menu's number keys change.
-        let mut crumbs: Vec<&str> = Vec::new();
-        for block in self.display.editor().cursor_block_breadcrumb() {
-            let label = block_type_label(block);
+        let mut crumbs: Vec<String> = Vec::new();
+        let editor = self.display.editor();
+        for block in editor.cursor_block_breadcrumb() {
+            let label = match block {
+                BlockType::Alert { kind } => format!("Alert ({kind})"),
+                block => block_type_label(block).to_string(),
+            };
             if !label.is_empty() {
                 crumbs.push(label);
             }
@@ -3363,14 +3377,20 @@ impl App {
         let inline = self.display.editor().cursor_inline_labels();
         match self.pending_style() {
             Some(style) => {
-                crumbs.extend(inline.first().filter(|label| **label == "Link"));
-                crumbs.extend(style_labels(style));
+                crumbs.extend(
+                    inline
+                        .iter()
+                        .take(1)
+                        .filter(|label| **label == "Link")
+                        .map(|label| label.to_string()),
+                );
+                crumbs.extend(style_labels(style).map(String::from));
             }
             None => {
                 let unit = markup::unit_at_cursor(self.display.editor());
                 let markup = unit.map_or("Markup", |unit| unit.label());
                 let label = |label| if label == "Markup" { markup } else { label };
-                crumbs.extend(inline.into_iter().map(label));
+                crumbs.extend(inline.into_iter().map(label).map(String::from));
             }
         }
         let block_part = if crumbs.is_empty() {
@@ -5147,6 +5167,7 @@ fn block_type_label(block: BlockType) -> &'static str {
         BlockType::Heading { .. } => "Header Lvl 6",
         BlockType::CodeBlock { .. } => "Code Block",
         BlockType::BlockQuote => "Quote",
+        BlockType::Alert { .. } => "Alert",
         BlockType::ListItem {
             checkbox: Some(_), ..
         } => "Checklist",

@@ -166,9 +166,10 @@ fn cell_mut<'a>(
     let mut paragraph = document.paragraphs.get_mut(*index)?;
     for segment in rest {
         paragraph = match (paragraph, segment) {
-            (Paragraph::Quote { children }, PathSegment::QuoteChild(child)) => {
-                children.get_mut(*child)?
-            }
+            (
+                Paragraph::Quote { children } | Paragraph::Alert { children, .. },
+                PathSegment::QuoteChild(child),
+            ) => children.get_mut(*child)?,
             (
                 Paragraph::OrderedList { entries } | Paragraph::UnorderedList { entries },
                 PathSegment::ListEntry { entry, para },
