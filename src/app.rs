@@ -744,7 +744,10 @@ pub struct App {
     /// The content of the file when it was last loaded or saved, to notice when
     /// another program changes it.
     file_content: Option<Vec<u8>>,
+    /// The document as it was last loaded or saved.
+    saved_document: Document,
     should_quit: bool,
+    /// Whether the document differs from `saved_document`.
     dirty: bool,
     status_message: Option<(String, Instant)>,
     clipboard: Option<ClipboardContents>,
@@ -800,6 +803,7 @@ impl App {
         // The terminal draws its own hardware caret; don't double-render.
         display.set_cursor_visible(false);
         display.editor_mut().set_document(document);
+        let saved_document = display.editor().document().clone();
 
         Self {
             display,
@@ -808,6 +812,7 @@ impl App {
             document_format: format,
             source: None,
             file_content: None,
+            saved_document,
             should_quit: false,
             dirty: false,
             status_message: initial_status.map(|msg| (msg, Instant::now())),
@@ -885,6 +890,12 @@ impl App {
         self.display.editor().document()
     }
 
+    /// Call when the document matches what is in the file.
+    fn mark_saved(&mut self) {
+        self.saved_document = self.display.editor().document().clone();
+        self.dirty = false;
+    }
+
     /// Whether the document counts as having unsaved changes.
     #[cfg(test)]
     pub(crate) fn is_dirty(&self) -> bool {
@@ -913,8 +924,9 @@ impl App {
         self.confirm_new = false;
     }
 
-    fn mark_dirty(&mut self) {
-        self.dirty = true;
+    /// Call after everything that may have changed the document.
+    fn update_dirty(&mut self) {
+        self.dirty = *self.display.editor().document() != self.saved_document;
         self.confirm_new = false;
     }
 
@@ -949,7 +961,7 @@ impl App {
         self.display
             .editor_mut()
             .commit_undo_step(kind, Instant::now());
-        self.mark_dirty();
+        self.update_dirty();
         self.follow_cursor = true;
     }
 
@@ -1096,7 +1108,7 @@ impl App {
     fn undo(&mut self) {
         if self.display.editor_mut().undo() {
             self.follow_cursor = true;
-            self.mark_dirty();
+            self.update_dirty();
         } else {
             self.status("Nothing to undo");
         }
@@ -1105,7 +1117,7 @@ impl App {
     fn redo(&mut self) {
         if self.display.editor_mut().redo() {
             self.follow_cursor = true;
-            self.mark_dirty();
+            self.update_dirty();
         } else {
             self.status("Nothing to redo");
         }
@@ -1544,7 +1556,7 @@ impl App {
         self.document_format = format;
         self.set_source(source);
         self.set_file_content(content);
-        self.dirty = false;
+        self.mark_saved();
         self.confirm_new = false;
         self.follow_cursor = true;
     }
@@ -1612,7 +1624,7 @@ impl App {
                     .and_then(|content| parse_document(format, content).ok())
                     .and_then(|(_, source)| source);
                 self.set_source(source);
-                self.dirty = false;
+                self.mark_saved();
                 self.should_quit |= self.quit_after_save;
                 self.status(format!("Saved {}", path.display()));
                 true

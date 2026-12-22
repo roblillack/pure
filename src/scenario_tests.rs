@@ -266,17 +266,17 @@ fn new_document_confirmation_expires_with_its_warning() {
 }
 
 #[test]
-#[ignore = "#56: undoing back to the saved state still counts as unsaved"]
 fn undoing_every_edit_makes_the_document_clean() {
     let mut app = app("text\n");
     app.type_text("x");
     app.ctrl('z');
     assert_eq!(text(&app), "text\n");
     assert!(!app.app.is_dirty());
+    app.ctrl('y');
+    assert!(app.app.is_dirty());
 }
 
 #[test]
-#[ignore = "#56: keys that change nothing mark the document unsaved"]
 fn keys_without_effect_do_not_mark_the_document_dirty() {
     let mut app = app("text\n");
     app.key(KeyCode::Backspace);
