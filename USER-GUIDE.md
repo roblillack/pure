@@ -983,21 +983,21 @@ Currently, Pure works with one document at a time. Future versions may support m
 
 #### To find text:
 
-1. Press **Ctrl+F** and type what you are looking for. Pure selects the first match after the cursor.
+1. Press **Ctrl+F** and type what you are looking for. Pure highlights all matches, and selects the first one after the cursor, which has a different color.
 
-2. Press **Enter** or **Down** for the next match, and **Up** for the previous one.
+2. Press **Ctrl+N**, **Enter** or **Down** for the next match, and **Ctrl+P** or **Up** for the previous one.
 
 3. Press **Esc** to continue editing. The match stays selected.
 
-**F3** and **Shift+F3** go to the next and previous match later on. Letter case only matters if you type capital letters.
+**Ctrl+G** or **F3** and **Ctrl+Shift+G** or **Shift+F3** go to the next and previous match, too. The F3 keys also work later on, when the find bar is closed. Letter case only matters if you type capital letters.
 
 #### To replace text:
 
 1. Press **Ctrl+F**, type the text to find, press **Tab**, and type the replacement.
 
-2. Press **Enter** to replace the selected match and go to the next one, **Down** to skip it, or **Ctrl+R** to replace all of them.
+2. Press **Enter** to replace the selected match and go to the next one, or **Ctrl+R** to replace all of them. **Ctrl+N** and **Ctrl+P** go to the next and previous match without replacing anything, and **Ctrl+Z** and **Ctrl+Y** undo and redo replacements.
 
-The new text gets the formatting of the old one. Text in tables and in markup that Pure does not understand is found, but not replaced.
+The new text gets the formatting of the old one. This works in tables, too. Text in markup that Pure does not understand is found, but not replaced.
 
 ---
 

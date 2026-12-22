@@ -4,9 +4,10 @@
 
 use std::ops::Range;
 
-use rutle::tree_path::TreePath;
+use rutle::renderer::SearchMatch;
+use rutle::tree_path::{PathSegment, TreePath};
 use rutle::{BlockType, Editor, InlineContent, TextRun, tree_walk};
-use tdoc::Document;
+use tdoc::{Document, Paragraph, Span};
 
 /// A place in the document that contains the search term.
 #[derive(Clone, Debug, PartialEq)]
@@ -14,8 +15,22 @@ pub struct Match {
     pub path: TreePath,
     /// The part of the text of the paragraph. Empty in tables.
     pub range: Range<usize>,
-    /// `false` in tables and in markup that can only be edited as a whole.
+    /// `false` in markup that can only be edited as a whole.
     pub replaceable: bool,
+    /// What to highlight on the screen.
+    pub highlight: SearchMatch,
+}
+
+/// Where something is in the document: the paragraph, the row and column of the
+/// cell if that is a table, and the position in the text of either. Ordered like
+/// the document.
+pub type Place = (TreePath, Option<(usize, usize)>, usize);
+
+impl Match {
+    pub fn place(&self) -> Place {
+        let highlight = &self.highlight;
+        (self.path.clone(), highlight.cell, highlight.start_offset)
+    }
 }
 
 /// Where the term is in the text, without overlaps.
@@ -65,17 +80,36 @@ fn raw_ranges(content: &[InlineContent], mut offset: usize) -> Vec<Range<usize>>
     ranges
 }
 
+fn overlaps(ranges: &[Range<usize>], range: &Range<usize>) -> bool {
+    ranges
+        .iter()
+        .any(|other| other.start < range.end && range.start < other.end)
+}
+
 pub fn find(document: &Document, term: &str) -> Vec<Match> {
     let mut matches = Vec::new();
-    for info in tree_walk::enumerate_leaves(document) {
+    let leaves = tree_walk::enumerate_leaves(document);
+    for (block_index, info) in leaves.into_iter().enumerate() {
+        let highlight = |range: &Range<usize>, cell| SearchMatch {
+            block_index,
+            start_offset: range.start,
+            end_offset: range.end,
+            cell,
+        };
         let path = info.path.clone();
         if let BlockType::Table { rows } = tree_walk::leaf_block_type(document, &info) {
-            for cell in rows.iter().flat_map(|row| &row.cells) {
-                for _ in find_in_text(&cell.to_plain_text(), term) {
+            let cells = rows.iter().enumerate().flat_map(|(y, row)| {
+                let cells = row.cells.iter().enumerate();
+                cells.map(move |(x, cell)| ((y, x), cell))
+            });
+            for (at, cell) in cells {
+                let raw = raw_ranges(&cell.content, 0);
+                for range in find_in_text(&cell.to_plain_text(), term) {
                     matches.push(Match {
                         path: path.clone(),
                         range: 0..0,
-                        replaceable: false,
+                        replaceable: !overlaps(&raw, &range),
+                        highlight: highlight(&range, Some(at)),
                     });
                 }
             }
@@ -86,14 +120,11 @@ pub fn find(document: &Document, term: &str) -> Vec<Match> {
             continue;
         }
         let raw = raw_ranges(&tree_walk::leaf_inline(document, &path), 0);
-        matches.extend(found.into_iter().map(|range| {
-            Match {
-                path: path.clone(),
-                replaceable: !raw
-                    .iter()
-                    .any(|raw| raw.start < range.end && range.start < raw.end),
-                range,
-            }
+        matches.extend(found.into_iter().map(|range| Match {
+            path: path.clone(),
+            replaceable: !overlaps(&raw, &range),
+            highlight: highlight(&range, None),
+            range,
         }));
     }
     matches
@@ -122,14 +153,66 @@ fn replace_range(content: &mut Vec<InlineContent>, range: &Range<usize>, text: &
     });
 }
 
+/// The content of a table cell.
+fn cell_mut<'a>(
+    document: &'a mut Document,
+    path: &TreePath,
+    (row, column): (usize, usize),
+) -> Option<&'a mut Vec<Span>> {
+    let (first, rest) = path.segments().split_first()?;
+    let PathSegment::Paragraph(index) = first else {
+        return None;
+    };
+    let mut paragraph = document.paragraphs.get_mut(*index)?;
+    for segment in rest {
+        paragraph = match (paragraph, segment) {
+            (Paragraph::Quote { children }, PathSegment::QuoteChild(child)) => {
+                children.get_mut(*child)?
+            }
+            (
+                Paragraph::OrderedList { entries } | Paragraph::UnorderedList { entries },
+                PathSegment::ListEntry { entry, para },
+            ) => entries.get_mut(*entry)?.get_mut(*para)?,
+            (Paragraph::DefinitionList { items }, PathSegment::DefinitionPara { item, para }) => {
+                items.get_mut(*item)?.definition.get_mut(*para)?
+            }
+            _ => return None,
+        };
+    }
+    let Paragraph::Table { rows } = paragraph else {
+        return None;
+    };
+    Some(&mut rows.get_mut(row)?.cells.get_mut(column)?.content)
+}
+
+fn replace_in_leaf(document: &mut Document, path: &TreePath, range: &Range<usize>, text: &str) {
+    let mut content = tree_walk::leaf_inline(document, path);
+    replace_range(&mut content, range, &mut Some(text));
+    tree_walk::set_leaf_inline(document, path, &content);
+}
+
 /// Replaces some of the matches of the document. The other ones become outdated.
 pub fn replace(editor: &mut Editor, matches: &[Match], text: &str) -> usize {
     let mut count = 0;
     // From the end, so that the remaining ranges stay valid.
     for found in matches.iter().rev().filter(|found| found.replaceable) {
-        let mut content = tree_walk::leaf_inline(editor.document(), &found.path);
-        replace_range(&mut content, &found.range, &mut Some(text));
-        tree_walk::set_leaf_inline(editor.document_mut(), &found.path, &content);
+        let document = editor.document_mut();
+        let range = found.highlight.start_offset..found.highlight.end_offset;
+        if let Some(cell) = found.highlight.cell {
+            let Some(content) = cell_mut(document, &found.path, cell) else {
+                continue;
+            };
+            // Cells can't be edited in place, so treat it as a paragraph meanwhile.
+            let paragraph = Paragraph::new_text().with_content(std::mem::take(content));
+            let mut single = Document::new().with_paragraphs(vec![paragraph]);
+            let path = TreePath::root(0);
+            replace_in_leaf(&mut single, &path, &range, text);
+            if let Some(changed) = tree_walk::leaf_spans_mut(&mut single, &path) {
+                *content = std::mem::take(changed);
+            }
+        } else {
+            replace_in_leaf(document, &found.path, &range, text);
+        }
         count += 1;
     }
     editor.after_external_change();
@@ -280,12 +363,29 @@ mod tests {
     }
 
     #[test]
-    fn markup_and_tables_are_found_but_not_replaced() {
-        let source = "x ![x](x.png)\n\n| x |\n| --- |\n| x |\n";
+    fn markup_is_found_but_not_replaced() {
+        let source = "x ![x](x.png)\n\n| x |\n| --- |\n| ![x](x.png) x |\n";
         let matches = find(&parse(source), "x");
         let replaceable: Vec<_> = matches.iter().map(|found| found.replaceable).collect();
-        assert_eq!(replaceable, [true, false, false, false]);
-        assert!(replaced(source, "x", "y").starts_with("y ![x](x.png)\n"));
+        assert_eq!(replaceable, [true, false, true, false, true]);
+        let text = replaced(source, "x", "y");
+        assert!(text.starts_with("y ![x](x.png)\n"), "{text}");
+        assert!(text.contains("| ![x](x.png) y |"), "{text}");
+    }
+
+    #[test]
+    fn tables_keep_their_formatting() {
+        let table = "| a | b |\n| :-: | --- |\n| **a** [a b](u) | a |\n";
+        for (before, indent) in [("", ""), ("", "> "), ("- list\n\n", "  ")] {
+            let lines = table.lines().map(|line| format!("{indent}{line}\n"));
+            let source = before.to_string() + &lines.collect::<String>();
+            let text = replaced(&source, "a", "x|y");
+            let mut editor = Editor::with_tdoc(parse(&text));
+            assert_eq!(find(editor.document(), "x|y").len(), 4, "{text}");
+            let matches = find(editor.document(), "x|y");
+            replace(&mut editor, &matches, "a");
+            assert_eq!(*editor.document(), parse(&source), "{text}");
+        }
     }
 
     #[test]
