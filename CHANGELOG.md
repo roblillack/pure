@@ -31,6 +31,7 @@ While pre-1.0, the minor version is bumped for breaking changes.
 ### Fixed
 
 - Quitting with unsaved changes asks whether to save them. (#52)
+- Saving asks before it overwrites changes another program made to the file. (#53)
 - Checklists in HTML files are read as such. They used to turn into bullet lists.
   (#85)
 - A file that cannot be parsed (for example, Markdown with invalid YAML front

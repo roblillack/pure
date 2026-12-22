@@ -11,7 +11,9 @@ use std::io::Cursor;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
-use crossterm::event::{Event, KeyCode, KeyModifiers, MouseButton, MouseEvent, MouseEventKind};
+use crossterm::event::{
+    Event, KeyCode, KeyEvent, KeyModifiers, MouseButton, MouseEvent, MouseEventKind,
+};
 use tdoc::{Document, ParagraphType, markdown};
 
 use super::TestApp;
@@ -79,6 +81,7 @@ fn open(path: &PathBuf) -> App {
         loaded.message,
     );
     app.set_source(loaded.source);
+    app.set_file_content(loaded.content);
     app.set_interactive(false);
     app
 }
@@ -191,7 +194,6 @@ fn a_file_that_fails_to_parse_is_not_opened() {
 }
 
 #[test]
-#[ignore = "#53: saving overwrites changes made by other programs"]
 fn saving_does_not_silently_overwrite_external_changes() {
     let path = temp_file("md");
     std::fs::write(&path, "original\n").expect("write fixture");
@@ -199,8 +201,32 @@ fn saving_does_not_silently_overwrite_external_changes() {
     std::fs::write(&path, "pulled from git, longer than before\n").expect("external edit");
     let _ = app.save();
     let after = std::fs::read_to_string(&path).expect("read back");
-    let _ = std::fs::remove_file(&path);
     assert_eq!(after, "pulled from git, longer than before\n");
+
+    // Only an explicit answer overwrites the file; later saves don't ask again.
+    let press = |app: &mut App, ch| {
+        let key = KeyEvent::new(KeyCode::Char(ch), KeyModifiers::NONE);
+        app.handle_event(Event::Key(key)).expect("handle key");
+    };
+    press(&mut app, 'o');
+    let after = std::fs::read_to_string(&path).expect("read back");
+    assert_eq!(after, "original\n");
+    press(&mut app, 'x');
+    app.save().expect("save again");
+    let after = std::fs::read_to_string(&path).expect("read back");
+    let _ = std::fs::remove_file(&path);
+    assert_eq!(after, "xoriginal\n");
+}
+
+#[test]
+fn saving_a_new_document_does_not_replace_a_file_created_meanwhile() {
+    let path = temp_file("md");
+    let mut app = open(&path);
+    std::fs::write(&path, "created meanwhile\n").expect("external edit");
+    app.save().expect("save");
+    let after = std::fs::read_to_string(&path).expect("read back");
+    let _ = std::fs::remove_file(&path);
+    assert_eq!(after, "created meanwhile\n");
 }
 
 #[test]

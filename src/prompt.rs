@@ -8,6 +8,7 @@
 pub enum PromptAction {
     SaveAndQuit,
     DiscardAndQuit,
+    Overwrite,
     Cancel,
 }
 
@@ -26,6 +27,11 @@ const QUIT_BUTTONS: &[PromptButton] = &[
     button("Cancel", PromptAction::Cancel),
 ];
 
+const OVERWRITE_BUTTONS: &[PromptButton] = &[
+    button("Overwrite", PromptAction::Overwrite),
+    button("Cancel", PromptAction::Cancel),
+];
+
 pub struct PromptState {
     pub title: &'static str,
     pub message: String,
@@ -41,6 +47,17 @@ impl PromptState {
             message: format!("Save changes to {document} before quitting?"),
             buttons: QUIT_BUTTONS,
             focus: 0,
+        }
+    }
+
+    /// Ask before overwriting a file that another program has changed.
+    pub fn overwrite(document: &str) -> Self {
+        Self {
+            title: "File Changed",
+            message: format!("{document} was changed by another program. Overwrite it?"),
+            buttons: OVERWRITE_BUTTONS,
+            // Pressing Enter without looking must not lose anything.
+            focus: 1,
         }
     }
 

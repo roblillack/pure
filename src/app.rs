@@ -97,6 +97,9 @@ pub struct LoadedDocument {
     /// The text of the file, for formats that can be saved without reformatting
     /// what wasn't edited. Pass it on to [`App::set_source`].
     pub source: Option<SourceDocument>,
+    /// What is in the file, `None` if it does not exist yet. Pass it on to
+    /// [`App::set_file_content`].
+    pub content: Option<String>,
     /// Something to tell the user, if there is anything unusual.
     pub message: Option<String>,
 }
@@ -108,6 +111,7 @@ pub fn load_document(path: &PathBuf) -> Result<LoadedDocument> {
             document: Document::new(),
             format,
             source: None,
+            content: None,
             message: Some("New document".to_string()),
         });
     }
@@ -116,12 +120,13 @@ pub fn load_document(path: &PathBuf) -> Result<LoadedDocument> {
         fs::read_to_string(path).with_context(|| format!("failed to read {}", path.display()))?;
     // Never fall back to an empty document here: it would keep the file's path,
     // so the next save would overwrite the file with nothing.
-    let (document, source) = parse_document(format, content)
+    let (document, source) = parse_document(format, content.clone())
         .map_err(|err| anyhow::anyhow!("failed to parse {}: {err}", path.display()))?;
     Ok(LoadedDocument {
         document,
         format,
         source,
+        content: Some(content),
         message: None,
     })
 }
@@ -736,6 +741,9 @@ pub struct App {
     /// What the file looked like when it was last loaded or saved, along with
     /// the format it is in. Saving copies everything that wasn't edited.
     source: Option<(DocumentFormat, SourceDocument)>,
+    /// The content of the file when it was last loaded or saved, to notice when
+    /// another program changes it.
+    file_content: Option<Vec<u8>>,
     should_quit: bool,
     dirty: bool,
     status_message: Option<(String, Instant)>,
@@ -798,6 +806,7 @@ impl App {
             file_path: path,
             document_format: format,
             source: None,
+            file_content: None,
             should_quit: false,
             dirty: false,
             status_message: initial_status.map(|msg| (msg, Instant::now())),
@@ -839,6 +848,12 @@ impl App {
     /// [`App::new`]; without it, saving writes the whole document anew.
     pub fn set_source(&mut self, source: Option<SourceDocument>) {
         self.source = source.map(|source| (self.document_format, source));
+    }
+
+    /// Hand over the content of the file the document was loaded from. Call once
+    /// after [`App::new`]; without it, saving asks before it replaces the file.
+    pub fn set_file_content(&mut self, content: Option<String>) {
+        self.file_content = content.map(String::into_bytes);
     }
 
     /// Status-bar word count, memoized on the editor's revision so the
@@ -1474,6 +1489,7 @@ impl App {
                 self.quit_after_save = true;
                 self.save()?;
             }
+            PromptAction::Overwrite => self.write_file(),
             PromptAction::DiscardAndQuit => self.should_quit = true,
             PromptAction::Cancel => self.quit_after_save = false,
         }
@@ -1504,7 +1520,7 @@ impl App {
             self.status("Unsaved changes — select New again to discard them");
             return;
         }
-        self.replace_document(Document::new(), None, DocumentFormat::Ftml, None);
+        self.replace_document(Document::new(), None, DocumentFormat::Ftml, None, None);
         self.status("New document");
     }
 
@@ -1514,12 +1530,14 @@ impl App {
         path: Option<PathBuf>,
         format: DocumentFormat,
         source: Option<SourceDocument>,
+        content: Option<String>,
     ) {
         self.display.editor_mut().set_document(document);
         self.display.set_scroll(0);
         self.file_path = path;
         self.document_format = format;
         self.set_source(source);
+        self.set_file_content(content);
         self.dirty = false;
         self.confirm_new = false;
         self.follow_cursor = true;
@@ -1531,7 +1549,13 @@ impl App {
                 let label = loaded
                     .message
                     .unwrap_or_else(|| format!("Opened {}", path.display()));
-                self.replace_document(loaded.document, Some(path), loaded.format, loaded.source);
+                self.replace_document(
+                    loaded.document,
+                    Some(path),
+                    loaded.format,
+                    loaded.source,
+                    loaded.content,
+                );
                 self.status(label);
             }
             Err(err) => self.status(format!("Open failed: {err}")),
@@ -1539,9 +1563,24 @@ impl App {
     }
 
     pub fn save(&mut self) -> Result<()> {
-        let Some(path) = self.file_path.clone() else {
+        let Some(path) = &self.file_path else {
             self.open_file_dialog(FileDialogKind::SaveAs);
             return Ok(());
+        };
+        if let Ok(content) = fs::read(path)
+            && self.file_content.as_ref() != Some(&content)
+        {
+            self.prompt = Some(PromptState::overwrite(&self.file_name()));
+            return Ok(());
+        }
+        self.write_file();
+        Ok(())
+    }
+
+    /// Write the document to its file, replacing whatever is there.
+    fn write_file(&mut self) {
+        let Some(path) = self.file_path.clone() else {
+            return;
         };
         let document = self.display.editor().document();
         let format = self.document_format;
@@ -1559,6 +1598,7 @@ impl App {
 
         match result {
             Ok(content) => {
+                self.file_content = Some(content.clone());
                 // The next save builds on what is in the file now.
                 let source = String::from_utf8(content)
                     .ok()
@@ -1568,12 +1608,10 @@ impl App {
                 self.dirty = false;
                 self.should_quit |= self.quit_after_save;
                 self.status(format!("Saved {}", path.display()));
-                Ok(())
             }
             Err(err) => {
                 self.quit_after_save = false;
                 self.status(format!("Save failed: {err}"));
-                Ok(())
             }
         }
     }
@@ -1587,14 +1625,14 @@ impl App {
                 return;
             }
         };
-        let previous_path = self.file_path.take();
-        let previous_format = self.document_format;
+        if self.file_path.as_deref() == Some(path.as_path()) {
+            let _ = self.save();
+            return;
+        }
+        // The dialog has already asked before replacing another file.
         self.document_format = format;
         self.file_path = Some(path);
-        if self.save().is_err() || self.file_path.is_none() {
-            self.file_path = previous_path;
-            self.document_format = previous_format;
-        }
+        self.write_file();
     }
 
     fn open_file_dialog(&mut self, kind: FileDialogKind) {

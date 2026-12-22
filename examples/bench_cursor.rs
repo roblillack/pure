@@ -53,6 +53,7 @@ fn build_app(path: &PathBuf, reveal: bool) -> (App, Terminal<TestBackend>) {
     let loaded = load_document(path).unwrap_or_else(|e| panic!("load {}: {e}", path.display()));
     let mut app = App::new(loaded.document, Some(path.clone()), loaded.format, None);
     app.set_source(loaded.source);
+    app.set_file_content(loaded.content);
     app.set_interactive(false);
 
     let mut terminal = Terminal::new(TestBackend::new(WIDTH, HEIGHT)).expect("test terminal");
