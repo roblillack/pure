@@ -9,6 +9,7 @@ use tdoc::paragraph::{TableCell, TableRow};
 use tdoc::{Document, Paragraph, Span, markdown};
 
 use crate::find::TextField;
+use crate::images::add_marks_to_spans;
 use crate::markup::paragraph_mut;
 
 /// The Markdown source of a cell.
@@ -42,7 +43,10 @@ fn parse_cell(source: &str) -> Vec<Span> {
         })
         .and_then(|row| row.cells.into_iter().next());
     match cell {
-        Some(cell) => cell.content,
+        Some(mut cell) => {
+            add_marks_to_spans(&mut cell.content);
+            cell.content
+        }
         None => vec![Span::new_text(source)],
     }
 }

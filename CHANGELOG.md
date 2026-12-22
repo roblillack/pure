@@ -42,6 +42,8 @@ While pre-1.0, the minor version is bumped for breaking changes.
   along. The Format menu turns paragraphs in Markdown, AsciiDoc, and HTML files into
   alerts, and edits the source of other markup. (#115)
 - Alerts are shown with a title and a bar whose color depends on their kind. (#115)
+- Images are shown as `▣` and their text, can be inserted from the Insert menu, and edited with
+  Ctrl+K. They are kept when saving Markdown as HTML and vice versa. (#116)
 
 ### Changed
 

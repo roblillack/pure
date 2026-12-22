@@ -6,6 +6,7 @@ pub mod config;
 pub mod file_dialog;
 pub mod find;
 pub mod footnotes;
+pub mod images;
 pub mod link_dialog;
 pub mod links;
 pub mod markup;

@@ -29,34 +29,43 @@ pub struct Unit {
     pub range: Range<usize>,
 }
 
-fn collect_units(content: &[InlineContent], mut offset: usize, units: &mut Vec<Unit>) {
+/// The spans that have a source or refer to a footnote, and where they are in the text.
+pub fn raw_spans(
+    content: &[InlineContent],
+    mut offset: usize,
+    spans: &mut Vec<(Range<usize>, Span)>,
+) {
     for item in content {
         let len = item.text_len();
         match item {
             InlineContent::Text(TextRun {
                 raw: Some(span), ..
-            }) => {
-                let footnote = (span.style == InlineStyle::Footnote).then(|| span.text.clone());
-                let source = span.raw_source(SourceFormat::Markdown);
-                if source.is_some() || footnote.is_some() {
-                    units.push(Unit {
-                        source: source.unwrap_or_default().to_string(),
-                        footnote,
-                        range: offset..offset + len,
-                    });
-                }
-            }
-            InlineContent::Link { content, .. } => collect_units(content, offset, units),
+            }) => spans.push((offset..offset + len, (**span).clone())),
+            InlineContent::Link { content, .. } => raw_spans(content, offset, spans),
             _ => {}
         }
         offset += len;
     }
 }
 
+fn collect_units(content: &[InlineContent], units: &mut Vec<Unit>) {
+    let mut spans = Vec::new();
+    raw_spans(content, 0, &mut spans);
+    units.extend(spans.into_iter().filter_map(|(range, span)| {
+        let footnote = (span.style == InlineStyle::Footnote).then(|| span.text.clone());
+        let source = span.raw_source(SourceFormat::Markdown);
+        (source.is_some() || footnote.is_some()).then(|| Unit {
+            source: source.unwrap_or_default().to_string(),
+            footnote,
+            range,
+        })
+    }));
+}
+
 /// The units of a paragraph.
 fn units_in(document: &Document, path: &TreePath) -> Vec<Unit> {
     let mut units = Vec::new();
-    collect_units(&tree_walk::leaf_inline(document, path), 0, &mut units);
+    collect_units(&tree_walk::leaf_inline(document, path), &mut units);
     units
 }
 

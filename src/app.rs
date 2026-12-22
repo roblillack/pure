@@ -12,6 +12,7 @@
 use std::{
     collections::HashSet,
     fs, io,
+    ops::Range,
     path::{Path, PathBuf},
     time::{Duration, Instant},
 };
@@ -55,6 +56,7 @@ use crate::config::Config;
 use crate::file_dialog::{FileDialogKind, FileDialogResult, FileDialogState};
 use crate::find::{self, FindBar, TextField};
 use crate::footnotes::{self, Footnote, Labels};
+use crate::images::{self, Image, image_at_cursor, replace_image};
 use crate::link_dialog::{LinkDialogState, LinkField};
 use crate::links::{Anchors, LinkResolver, find_links};
 use crate::markup::{self, Unit};
@@ -90,7 +92,7 @@ impl DocumentFormat {
     /// Picks the document format from a file's extension. Unknown or missing
     /// extensions are an error: there is no format to fall back to that would
     /// read and write an arbitrary file faithfully.
-    fn from_path(path: &Path) -> Result<Self> {
+    pub(crate) fn from_path(path: &Path) -> Result<Self> {
         let ext = path
             .extension()
             .and_then(|ext| ext.to_str())
@@ -167,16 +169,21 @@ fn parse_document(
         DocumentFormat::Ftml => parse(content)?,
         DocumentFormat::Markdown => {
             let source = markdown::parse_with_source(content)?;
-            return Ok((source.document().clone(), Some(source)));
+            let mut document = source.document().clone();
+            images::add_marks(&mut document);
+            return Ok((document, Some(source)));
         }
         DocumentFormat::AsciiDoc => {
             let source = asciidoc::parse_with_source(content)?;
-            return Ok((source.document().clone(), Some(source)));
+            let mut document = source.document().clone();
+            images::add_marks(&mut document);
+            return Ok((document, Some(source)));
         }
         DocumentFormat::Html => {
             let source = html::parse_with_source(content)?;
             let mut document = source.document().clone();
             document.metadata = properties::read_html(source.source());
+            images::add_marks(&mut document);
             return Ok((document, Some(source)));
         }
         DocumentFormat::Gemini => gemini::parse(content)?,
@@ -187,11 +194,14 @@ fn parse_document(
 /// Turns `document` into the content of a file. With the `source` it was loaded
 /// from, everything that wasn't edited is copied from there. The footnotes have the labels
 /// from there, and are numbered if anything was edited.
-fn serialize_document(
+pub(crate) fn serialize_document(
     format: DocumentFormat,
     document: &Document,
     source: Option<&SourceDocument>,
 ) -> tdoc::Result<Vec<u8>> {
+    let mut document = document.clone();
+    images::prepare_for_writing(&mut document, format);
+    let document = &document;
     if format == DocumentFormat::AsciiDoc || rutle::footnotes::all(document).is_empty() {
         return serialize_with_footnotes(format, document, source, false);
     }
@@ -1074,6 +1084,11 @@ enum LinkEdit {
     Insert,
     /// Edit an existing link span.
     Existing { path: TreePath, index: usize },
+    /// Edit an image, or insert one without a place.
+    Image {
+        place: Option<(TreePath, Range<usize>)>,
+        image: Image,
+    },
 }
 
 /// How far the line at the cursor is scrolled to the left, because it is too long
@@ -1331,6 +1346,11 @@ impl App {
     #[cfg(test)]
     pub(crate) fn cursor(&self) -> DocumentPosition {
         self.display.editor().cursor()
+    }
+
+    #[cfg(test)]
+    pub(crate) fn file_path(&self) -> Option<&Path> {
+        self.file_path.as_deref()
     }
 
     /// Whether the document counts as having unsaved changes.
@@ -1943,6 +1963,8 @@ impl App {
             let label = self.display.link_label_near_cursor().unwrap_or_default();
             self.link_edit = Some(LinkEdit::Existing { path, index });
             self.link_dialog = Some(LinkDialogState::new(label, url, true));
+        } else if !self.has_selection() && image_at_cursor(self.display.editor()).is_some() {
+            self.open_image_dialog();
         } else if self.has_selection() {
             let text = self.display.editor().get_selection_text();
             self.link_edit = Some(LinkEdit::Selection);
@@ -1952,6 +1974,63 @@ impl App {
             self.link_dialog = Some(LinkDialogState::new(String::new(), String::new(), false));
         }
         self.link_resolver = Some(self.link_resolver());
+    }
+
+    /// Edit the image at the cursor, or insert a new one.
+    fn open_image_dialog(&mut self) {
+        if images::source_format(self.document_format).is_none() {
+            self.status("Only Markdown, AsciiDoc, and HTML files can contain images");
+            return;
+        }
+        let editor = self.display.editor();
+        if !markup::accepts_units(editor) {
+            self.status("There can be no image here");
+            return;
+        }
+        let existing = image_at_cursor(editor).filter(|_| editor.selection().is_none());
+        let editing = existing.is_some();
+        let (place, image) = match existing {
+            Some((range, image)) => (Some((editor.cursor().path, range)), image),
+            None => {
+                let alt = editor.get_selection_text().replace('\n', " ");
+                let mut image = Image::default();
+                image.alt = alt;
+                (None, image)
+            }
+        };
+        self.link_dialog = Some(LinkDialogState::new_image(
+            image.alt.clone(),
+            image.target.clone(),
+            editing,
+        ));
+        self.link_edit = Some(LinkEdit::Image { place, image });
+        self.link_resolver = Some(self.link_resolver());
+    }
+
+    fn accept_image(
+        &mut self,
+        place: Option<(TreePath, Range<usize>)>,
+        old: Image,
+        alt: String,
+        target: String,
+    ) {
+        let Some(format) = images::source_format(self.document_format) else {
+            return;
+        };
+        let editor = self.display.editor_mut();
+        let is_same = old.alt == alt && old.target == target;
+        let mut image = old;
+        image.alt = alt;
+        image.target = target;
+        match place {
+            Some((path, range)) if !is_same => {
+                replace_image(editor, &path, &range, &image, format);
+            }
+            None if !image.target.is_empty() => {
+                markup::insert_unit(editor, &image.to_span(format));
+            }
+            _ => {}
+        }
     }
 
     fn link_resolver(&self) -> LinkResolver {
@@ -2011,6 +2090,10 @@ impl App {
                     };
                     edit_link(self.display.editor_mut(), path, index, &target, &label)
                 }
+            }
+            Some(LinkEdit::Image { place, image }) => {
+                self.accept_image(place, image, text, target);
+                Ok(())
             }
             Some(LinkEdit::Selection) => {
                 if target.is_empty() {
@@ -2453,11 +2536,13 @@ impl App {
         };
         match (content, self.markup_edit.take()) {
             (Some(content), edit) => {
+                let mut content = Document::new().with_paragraphs(content);
+                images::add_marks(&mut content);
                 if edit.is_none() {
                     markup::insert_unit(editor, &tdoc::Span::new_footnote(&footnote.label));
                 }
                 let document = editor.document_mut();
-                rutle::footnotes::set_content(document, &footnote.label, content);
+                rutle::footnotes::set_content(document, &footnote.label, content.paragraphs);
                 editor.after_external_change();
             }
             (None, Some((path, unit))) => {
@@ -2914,6 +2999,7 @@ impl App {
             AppAction::InsertLineBreak => self.insert_line_break(),
             AppAction::InsertSiblingParagraph => self.insert_continuation(),
             AppAction::InsertHorizontalRule => self.insert_horizontal_rule(),
+            AppAction::Image => self.open_image_dialog(),
             AppAction::Footnote => self.open_footnote_dialog(),
             AppAction::Alert => self.open_alert_menu(),
             AppAction::EditMarkup => self.edit_markup(),
@@ -3000,11 +3086,12 @@ impl App {
             .filter(|_| format == self.document_format);
         let document = self.display.editor().document();
         // Numbers could not be told from the labels in the file when it is recovered.
-        let document = if format == DocumentFormat::AsciiDoc {
+        let mut document = if format == DocumentFormat::AsciiDoc {
             document.clone()
         } else {
             footnotes::with_file_labels(document, &self.footnote_labels)
         };
+        images::prepare_for_writing(&mut document, format);
         let content = serialize_with_footnotes(format, &document, source, false)
             .ok()
             .and_then(|content| String::from_utf8(content).ok());
@@ -3201,7 +3288,8 @@ impl App {
     /// The labels the footnotes have in the file after saving.
     fn labels_when_saved(&self) -> Labels {
         let document = self.display.editor().document();
-        let in_file = footnotes::with_file_labels(document, &self.footnote_labels);
+        let mut in_file = footnotes::with_file_labels(document, &self.footnote_labels);
+        images::prepare_for_writing(&mut in_file, self.document_format);
         let original = self.current_source().map(SourceDocument::document);
         if original.is_some_and(|original| footnotes::is_unchanged(&in_file, original)) {
             return self.footnote_labels.clone();
@@ -3819,10 +3907,11 @@ impl App {
             height,
         );
         frame.render_widget(Clear, popup_area);
-        let title = if dialog.editing() {
-            "Edit Link"
-        } else {
-            "Insert Link"
+        let title = match (dialog.is_image(), dialog.editing()) {
+            (false, true) => "Edit Link",
+            (false, false) => "Insert Link",
+            (true, true) => "Edit Image",
+            (true, false) => "Insert Image",
         };
         let block = Block::default()
             .title(title)
@@ -3840,9 +3929,14 @@ impl App {
         let field_width = inner.width.saturating_sub(LABEL_WIDTH).max(1);
 
         // The text and URL rows, each prefixed with its label.
+        let labels = if dialog.is_image() {
+            ("Alt:", "Path:")
+        } else {
+            ("Text:", "URL:")
+        };
         let fields = [
-            (LinkField::Text, "Text:", dialog.text(), inner.y),
-            (LinkField::Target, "URL:", dialog.target(), inner.y + 1),
+            (LinkField::Text, labels.0, dialog.text(), inner.y),
+            (LinkField::Target, labels.1, dialog.target(), inner.y + 1),
         ];
         for (field, label, value, y) in fields {
             frame.render_widget(
@@ -5432,7 +5526,9 @@ fn count_words(doc: &Document) -> usize {
         }
         let mut text = String::new();
         push_text(spans, &mut text);
-        text.split_whitespace().count()
+        // The mark of an image is not part of the text.
+        let words = text.split_whitespace().filter(|word| *word != images::MARK);
+        words.count()
     }
     // A checklist item nests items, not paragraphs, so it recurses on itself.
     fn words_in_checklist_item(item: &tdoc::ChecklistItem) -> usize {

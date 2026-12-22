@@ -17,7 +17,7 @@ use crossterm::event::{
 use tdoc::{Document, ParagraphType, markdown};
 
 use super::TestApp;
-use crate::app::{App, load_document};
+use crate::app::{App, DocumentFormat, load_document, serialize_document};
 use crate::recovery::Recovery;
 
 const CTRL_SHIFT: KeyModifiers = KeyModifiers::CONTROL.union(KeyModifiers::SHIFT);
@@ -2383,4 +2383,116 @@ fn footnotes_with_the_same_label_are_told_apart() {
         app.type_text("y");
     });
     assert_eq!(saved, "ya[^1]\n\n[^1]: One\n[^2]: Two\n");
+}
+
+// ----- images --------------------------------------------------------------
+
+/// The document as it would be saved.
+fn saved(app: &mut TestApp) -> String {
+    let path = app.app.file_path().expect("a file").to_path_buf();
+    app.ctrl('s');
+    let saved = std::fs::read_to_string(&path).expect("read back");
+    let _ = std::fs::remove_file(&path);
+    saved
+}
+
+#[test]
+fn images_can_be_inserted() {
+    let mut app = markdown_app("text\n");
+    app.key(KeyCode::End);
+    choose(&mut app, 'i', "Image...");
+    app.type_text("A cat");
+    app.key(KeyCode::Tab);
+    app.type_text("https://example.test/cat.png");
+    app.key(KeyCode::Enter);
+    assert!(screen_contains(&app, "text▣ A cat"));
+    assert!(status(&app).contains("Text, 1 lines, 3 words"));
+    app.type_text("!");
+    assert_eq!(
+        saved(&mut app),
+        "text![A cat](https://example.test/cat.png)!\n"
+    );
+}
+
+#[test]
+fn images_can_be_edited() {
+    let mut app = markdown_app("![Old](https://a.test/b.png \"Title\") text\n");
+    app.ctrl('k');
+    assert!(screen_contains(&app, "Edit Image"));
+    app.ctrl('w');
+    app.type_text("New");
+    app.key(KeyCode::Enter);
+    assert_eq!(
+        saved(&mut app),
+        "![New](https://a.test/b.png \"Title\") text\n"
+    );
+}
+
+#[test]
+fn images_are_converted_between_formats() {
+    let source = "An ![image](https://a.test/b.png).\n";
+    let app = markdown_app(source);
+    let html = serialize(&app, "html");
+    assert!(
+        html.contains("<img src=\"https://a.test/b.png\" alt=\"image\">"),
+        "{html}"
+    );
+    let path = temp_file("html");
+    std::fs::write(&path, &html).expect("write fixture");
+    let app = TestApp::with_app(80, 24, open(&path));
+    let _ = std::fs::remove_file(&path);
+    assert_eq!(serialize(&app, "md"), source);
+}
+
+/// The content of the document in another format.
+fn serialize(app: &TestApp, extension: &str) -> String {
+    let format = DocumentFormat::from_path(&temp_file(extension)).expect("known extension");
+    let content = serialize_document(format, app.app.document(), None).expect("serialize");
+    String::from_utf8(content).expect("utf-8")
+}
+
+#[test]
+fn footnotes_can_have_images() {
+    let source = "a[^1] ![b](https://a.test/b.png)\n\n[^1]: ![c](https://a.test/c.png)\n";
+    let mut app = markdown_app(source);
+    let html = serialize(&app, "html");
+    assert!(
+        html.contains("<img src=\"https://a.test/c.png\" alt=\"c\">"),
+        "{html}"
+    );
+    app.type_text("x");
+    assert_eq!(saved(&mut app), format!("x{source}"));
+}
+
+#[test]
+fn images_in_footnotes_are_edited_as_their_source() {
+    let source = "a[^1]\n\n[^1]: ![c](https://a.test/c.png)\n";
+    let saved = edit_file("md", source, |app| {
+        assert!(shows(app, "1. ▣ c"), "{:#?}", app.buffer_lines());
+        app.key(KeyCode::Right);
+        app.key(KeyCode::F(4));
+        assert!(shows(app, "│![c](https://a.test/c.png)"));
+        app.type_text(" ![d](e)");
+        app.key(KeyCode::Enter);
+        assert!(shows(app, "1. ▣ c ▣ d"), "{:#?}", app.buffer_lines());
+    });
+    assert_eq!(saved, source.replace("c.png)", "c.png) ![d](e)"));
+}
+
+#[test]
+fn files_with_images_and_footnotes_only_change_when_edited() {
+    let source = "a[^x] ![b](c.png \"T\")\n\n![](d.png)\n\n| ![e](f) |\n| --- |\n\n\
+                  [^x]: ![g](h)\n";
+    let path = temp_file("md");
+    std::fs::write(&path, source).unwrap();
+    let mut app = TestApp::with_app(80, 24, open(&path));
+    app.ctrl('s');
+    assert_eq!(std::fs::read_to_string(&path).unwrap(), source);
+    for text in ["y", "z"] {
+        app.type_text(text);
+        app.ctrl('s');
+    }
+    let expected = format!("yz{}", source.replace("[^x]", "[^1]"));
+    assert_eq!(std::fs::read_to_string(&path).unwrap(), expected);
+    let _ = std::fs::remove_file(&path);
 }

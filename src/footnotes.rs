@@ -16,6 +16,7 @@ use rutle::footnotes::{self, key};
 use tdoc::{Document, Paragraph, Span, asciidoc, html, markdown};
 
 use crate::app::DocumentFormat;
+use crate::images;
 
 /// The labels of footnotes in the file by the [`key`]s of those in the open document.
 pub type Labels = HashMap<String, String>;
@@ -169,6 +170,9 @@ impl Footnote {
                 format => format,
             },
         };
+        let mut document = document.clone();
+        images::prepare_for_writing(&mut document, format);
+        let document = &document;
         let Some(content) = footnotes::content(document, label) else {
             return footnote;
         };
