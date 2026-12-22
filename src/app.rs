@@ -46,6 +46,7 @@ use tdoc::{Document, InlineStyle, ParagraphType, SourceDocument, gemini, html, m
 
 use crate::config::Config;
 use crate::file_dialog::{FileDialogKind, FileDialogResult, FileDialogState};
+use crate::front_matter::{self, FrontMatterDialog};
 use crate::link_dialog::{LinkDialogState, LinkField};
 use crate::links::{Anchors, LinkResolver, find_links};
 use crate::menu_bar::{
@@ -147,7 +148,9 @@ fn parse_document(
         DocumentFormat::Ftml => parse(content)?,
         DocumentFormat::Markdown => {
             let source = markdown::parse_with_source(content)?;
-            return Ok((source.document().clone(), Some(source)));
+            let mut document = source.document().clone();
+            front_matter::keep_text(&mut document, source.source());
+            return Ok((document, Some(source)));
         }
         DocumentFormat::Html => {
             let source = html::parse_with_source(content)?;
@@ -168,10 +171,9 @@ fn serialize_document(
     let mut out = Vec::new();
     match (format, source) {
         (DocumentFormat::Ftml, _) => out = Writer::new().write_to_string(document)?.into_bytes(),
-        (DocumentFormat::Markdown, Some(source)) => {
-            markdown::write_spliced(&mut out, source, document)?;
+        (DocumentFormat::Markdown, source) => {
+            out = front_matter::write_markdown(document, source)?;
         }
-        (DocumentFormat::Markdown, None) => markdown::write(&mut out, document)?,
         (DocumentFormat::Html, Some(source)) => {
             html::write_spliced(&mut out, source, document)?;
         }
@@ -945,6 +947,7 @@ pub struct App {
     /// Checks and completes targets while the link dialog is open.
     link_resolver: Option<LinkResolver>,
     picker: Option<PickerState>,
+    front_matter_dialog: Option<FrontMatterDialog>,
     prompt: Option<PromptState>,
     /// Whether to quit as soon as the document is saved.
     quit_after_save: bool,
@@ -1015,6 +1018,7 @@ impl App {
             link_edit: None,
             link_resolver: None,
             picker: None,
+            front_matter_dialog: None,
             prompt: None,
             quit_after_save: false,
             confirm_new: false,
@@ -1739,6 +1743,31 @@ impl App {
         self.link_edit = None;
     }
 
+    // ----- front matter ----------------------------------------------------
+
+    fn open_front_matter_dialog(&mut self) {
+        if self.document_format != DocumentFormat::Markdown {
+            self.status("Only Markdown files have front matter");
+            return;
+        }
+        let text = front_matter::text(self.display.editor().document()).unwrap_or_default();
+        self.front_matter_dialog = Some(FrontMatterDialog::new(&text));
+    }
+
+    fn apply_front_matter(&mut self) {
+        let Some(dialog) = &mut self.front_matter_dialog else {
+            return;
+        };
+        let document = self.display.editor_mut().document_mut();
+        match front_matter::set_text(document, &dialog.text()) {
+            Ok(()) => {
+                self.front_matter_dialog = None;
+                self.after_edit(UndoKind::Other);
+            }
+            Err(error) => dialog.error = Some(error.to_string().replace('\n', " ")),
+        }
+    }
+
     // ----- context menu ----------------------------------------------------
 
     fn open_context_menu(&mut self) {
@@ -1859,6 +1888,7 @@ impl App {
             AppAction::Open => self.open_file_dialog(FileDialogKind::Open),
             AppAction::Save => self.save()?,
             AppAction::SaveAs => self.open_file_dialog(FileDialogKind::SaveAs),
+            AppAction::FrontMatter => self.open_front_matter_dialog(),
             AppAction::Quit => self.quit(),
             AppAction::Undo => self.undo(),
             AppAction::Redo => self.redo(),
@@ -2198,6 +2228,7 @@ impl App {
             || self.file_dialog.is_some()
             || self.link_dialog.is_some()
             || self.picker.is_some()
+            || self.front_matter_dialog.is_some()
             || self.prompt.is_some();
 
         if !overlay_active
@@ -2235,6 +2266,9 @@ impl App {
         }
         if self.picker.is_some() {
             self.render_picker(frame, area);
+        }
+        if self.front_matter_dialog.is_some() {
+            self.render_front_matter_dialog(frame, area);
         }
         if self.prompt.is_some() {
             self.render_prompt(frame, area);
@@ -2737,6 +2771,62 @@ impl App {
         frame.render_widget(hint, row(inner.bottom() - 1));
     }
 
+    fn render_front_matter_dialog(&self, frame: &mut Frame, area: Rect) {
+        let Some(dialog) = &self.front_matter_dialog else {
+            return;
+        };
+        let width = 72.min(area.width);
+        let height = (area.height * 2 / 3).max(5).min(area.height);
+        let popup_area = Rect::new(
+            area.x + (area.width - width) / 2,
+            area.y + (area.height - height) / 2,
+            width,
+            height,
+        );
+        let popup_style = self.theme.menu_style();
+        let block = Block::default()
+            .title("Front Matter")
+            .borders(Borders::ALL)
+            .style(popup_style)
+            .border_style(Style::default().fg(Color::Gray));
+        let inner = block.inner(popup_area);
+        frame.render_widget(Clear, popup_area);
+        frame.render_widget(block, popup_area);
+        if inner.height < 2 || inner.width < 2 {
+            return;
+        }
+
+        let text_area = Rect::new(inner.x, inner.y, inner.width, inner.height - 1);
+        let (row, column) = dialog.cursor();
+        let caret = Line::from(dialog.lines()[row].chars().take(column).collect::<String>());
+        let caret = caret.width() as u16;
+        let scroll_x = (caret + 1).saturating_sub(text_area.width);
+        let scroll_y = (row as u16 + 1).saturating_sub(text_area.height);
+        let lines: Vec<Line> = dialog.lines().iter().map(|line| (&**line).into()).collect();
+        frame.render_widget(
+            Paragraph::new(lines)
+                .style(popup_style)
+                .scroll((scroll_y, scroll_x)),
+            text_area,
+        );
+        frame.set_cursor_position(Position::new(
+            text_area.x + caret - scroll_x,
+            text_area.y + row as u16 - scroll_y,
+        ));
+
+        let footer = match &dialog.error {
+            Some(error) => Span::styled(&**error, Style::default().fg(Color::LightYellow)),
+            None => Span::styled(
+                "Ctrl+S: apply   Esc: cancel",
+                self.theme.menu_disabled_style(),
+            ),
+        };
+        frame.render_widget(
+            Paragraph::new(footer).style(popup_style),
+            Rect::new(inner.x, inner.bottom() - 1, inner.width, 1),
+        );
+    }
+
     fn render_prompt(&self, frame: &mut Frame, area: Rect) {
         let Some(prompt) = &self.prompt else {
             return;
@@ -3070,6 +3160,7 @@ impl App {
                 } else if self.file_dialog.is_some()
                     || self.link_dialog.is_some()
                     || self.picker.is_some()
+                    || self.front_matter_dialog.is_some()
                 {
                     self.handle_dialog_paste(&text);
                 } else {
@@ -3082,6 +3173,10 @@ impl App {
     }
 
     fn handle_dialog_paste(&mut self, text: &str) {
+        if let Some(dialog) = &mut self.front_matter_dialog {
+            dialog.insert_str(text);
+            return;
+        }
         let clean: String = text.chars().filter(|c| !c.is_control()).collect();
         if let Some(dialog) = &mut self.file_dialog {
             dialog.insert_str(&clean);
@@ -3111,6 +3206,10 @@ impl App {
         }
         if self.picker.is_some() {
             self.handle_picker_key(key);
+            return Ok(());
+        }
+        if self.front_matter_dialog.is_some() {
+            self.handle_front_matter_key(key);
             return Ok(());
         }
         if self.context_menu.is_some() {
@@ -3461,6 +3560,34 @@ impl App {
         }
     }
 
+    fn handle_front_matter_key(&mut self, key: KeyEvent) {
+        let Some(dialog) = &mut self.front_matter_dialog else {
+            return;
+        };
+        let ctrl = key.modifiers.contains(KeyModifiers::CONTROL);
+        let page = (self.last_viewport_height / 2).max(1) as i32;
+        match key.code {
+            KeyCode::Esc => self.front_matter_dialog = None,
+            KeyCode::Char('s') if ctrl => self.apply_front_matter(),
+            KeyCode::Char('a') if ctrl => dialog.move_line_start(),
+            KeyCode::Char('e') if ctrl => dialog.move_line_end(),
+            KeyCode::Char(ch) if !ctrl => dialog.insert_char(ch),
+            KeyCode::Enter => dialog.insert_newline(),
+            KeyCode::Tab => dialog.indent(),
+            KeyCode::Backspace => dialog.backspace(),
+            KeyCode::Delete => dialog.delete(),
+            KeyCode::Left => dialog.move_horizontal(-1),
+            KeyCode::Right => dialog.move_horizontal(1),
+            KeyCode::Up => dialog.move_vertical(-1),
+            KeyCode::Down => dialog.move_vertical(1),
+            KeyCode::PageUp => dialog.move_vertical(-page),
+            KeyCode::PageDown => dialog.move_vertical(page),
+            KeyCode::Home => dialog.move_line_start(),
+            KeyCode::End => dialog.move_line_end(),
+            _ => {}
+        }
+    }
+
     fn handle_link_dialog_key(&mut self, key: KeyEvent) {
         let target = |app: &Self| app.link_dialog.as_ref().map(|d| d.target().to_string());
         let before = target(self);
@@ -3587,6 +3714,7 @@ impl App {
             || self.file_dialog.is_some()
             || self.link_dialog.is_some()
             || self.picker.is_some()
+            || self.front_matter_dialog.is_some()
         {
             return Ok(());
         }

@@ -4,6 +4,7 @@
 pub mod app;
 pub mod config;
 pub mod file_dialog;
+pub mod front_matter;
 pub mod link_dialog;
 pub mod links;
 pub mod menu_bar;

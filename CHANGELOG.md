@@ -16,6 +16,8 @@ While pre-1.0, the minor version is bumped for breaking changes.
 - Links to files and headings are completed in the link dialog, and Check Links in the
   Edit menu finds those that are broken. (#107)
 - Ctrl+G shows an outline of the document and goes to the selected heading. (#108)
+- Front Matter in the File menu shows and edits the YAML front matter of Markdown
+  files, including comments. (#109)
 
 ### Changed
 

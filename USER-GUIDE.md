@@ -1391,6 +1391,10 @@ When saving as `.md`, Pure converts the document structure to Markdown syntax.
 **Links**
 `[text](url)` → Hyperlink
 
+#### To edit the front matter:
+
+Choose **Front Matter...** from the File menu. It shows the YAML block at the top of the file, including its comments. Press **Ctrl+S** to apply your changes, or **Esc** to discard them. Clear the text to remove the front matter. The file itself is changed when you save the document.
+
 #### Limitations:
 
 Some Pure features may not have exact Markdown equivalents:

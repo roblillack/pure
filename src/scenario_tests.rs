@@ -1023,3 +1023,42 @@ fn documents_without_headings_have_no_outline() {
     app.ctrl('g');
     assert!(status(&app).contains("There are no headings"));
 }
+
+// ----- front matter --------------------------------------------------------
+
+#[test]
+fn front_matter_can_be_edited() {
+    let path = temp_file("md");
+    let source = "---\n# Keep this\ntitle:   Old\n---\n\nText\n";
+    std::fs::write(&path, source).expect("write");
+    let mut app = TestApp::with_app(72, 24, open(&path));
+    choose(&mut app, 'f', "Front Matter");
+    assert!(screen_contains(&app, "# Keep this"));
+    app.key(KeyCode::Down);
+    app.key(KeyCode::End);
+    app.type_text("er: [");
+    app.ctrl('s');
+    assert!(!app.app.is_dirty(), "invalid YAML was applied");
+    for _ in 0..3 {
+        app.key(KeyCode::Backspace);
+    }
+    app.ctrl('s');
+    assert!(app.app.is_dirty());
+
+    // It can be undone like any other edit.
+    app.ctrl('z');
+    assert!(!app.app.is_dirty());
+    app.ctrl('y');
+    app.ctrl('s');
+    let saved = std::fs::read_to_string(&path).expect("read back");
+    let _ = std::fs::remove_file(&path);
+    assert_eq!(saved, "---\n# Keep this\ntitle:   Older\n---\n\nText\n");
+    assert!(!app.app.is_dirty());
+}
+
+#[test]
+fn only_markdown_files_have_front_matter() {
+    let mut app = app("text\n");
+    choose(&mut app, 'f', "Front Matter");
+    assert!(status(&app).contains("Only Markdown files"));
+}
