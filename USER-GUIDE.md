@@ -170,7 +170,7 @@ Saves the current document. An untitled document asks for a name through the Sav
 Cut, copy, and paste. Cut and copied text also reaches the system clipboard through your terminal.
 
 **Ctrl+K**
-Opens the Edit Link dialog. With the cursor inside a link it edits that link; with text selected it turns the selection into a link; otherwise it inserts a new one. Also available as "Edit Link..." in the context menu.
+Opens the Edit Link dialog. With the cursor inside a link it edits that link; with text selected it turns the selection into a link; otherwise it inserts a new one. Also available as "Edit Link..." in the context menu. In a code block, it edits the language instead.
 
 **Esc** or **Ctrl+Space**
 Opens the context menu, which provides quick access to formatting options and paragraph types.
@@ -577,6 +577,16 @@ When exporting to Markdown, checked items appear as `[x]` and unchecked items as
 2. Press **Esc**, then press **6**.
 
 The paragraph becomes a code block with monospaced formatting.
+
+#### To set the language:
+
+1. Position the cursor in the code block.
+
+2. Press **Ctrl+K**, or choose **Code Language...** from the Format menu.
+
+3. Type the name of the language, such as `rust`, and press **Enter**. Clear the field to remove the language.
+
+The language is shown in the line above the code. Only Markdown and HTML files can store it.
 
 #### Additional Information
 
