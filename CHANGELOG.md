@@ -34,6 +34,7 @@ While pre-1.0, the minor version is bumped for breaking changes.
 - Saving asks before it overwrites changes another program made to the file. (#53)
 - A failed Save As no longer changes which file the document belongs to. (#54)
 - Selecting New twice only discards unsaved changes while the warning is shown. (#55)
+- The document only counts as modified if it differs from the saved one. (#56)
 - Checklists in HTML files are read as such. They used to turn into bullet lists.
   (#85)
 - A file that cannot be parsed (for example, Markdown with invalid YAML front
