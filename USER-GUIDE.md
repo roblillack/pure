@@ -1067,6 +1067,10 @@ For the full FTML specification and the accompanying Rust library, see the tdoc 
 
 The paragraph becomes a heading at the selected level.
 
+#### To go to a heading:
+
+Press **Ctrl+G**, or choose **Go to Heading...** from the View menu. It lists all headings of the document. Type to narrow the list down, select a heading with **Up** and **Down**, and press **Enter**.
+
 #### Heading Levels:
 
 **Heading 1** - The highest level, typically used for document titles or major sections.
@@ -1868,6 +1872,8 @@ There are no automatic saves or backup copies. Remember to save frequently (Ctrl
 **End** / **Ctrl+E** - Move to end of visual line
 
 **Ctrl+Home** / **Ctrl+End** - Move to start/end of document
+
+**Ctrl+G** - List all headings and go to one of them
 
 **Ctrl+Shift+A** - Select everything
 

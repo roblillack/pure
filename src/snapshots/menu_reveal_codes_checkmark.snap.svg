@@ -23,16 +23,28 @@
 <rect x="310" y="0" width="40" height="20" fill="#3b8eea"/>
 <text x="310" y="15" fill="#ffffff" textLength="40" lengthAdjust="spacingAndGlyphs" xml:space="preserve">iew </text>
 <rect x="350" y="0" width="370" height="20" fill="#2472c8"/>
-<rect x="290" y="20" width="220" height="20" fill="#000000"/>
-<text x="290" y="35" fill="#e5e5e5" textLength="220" lengthAdjust="spacingAndGlyphs" xml:space="preserve">┌────────────────────┐</text>
+<rect x="290" y="20" width="240" height="20" fill="#000000"/>
+<text x="290" y="35" fill="#e5e5e5" textLength="240" lengthAdjust="spacingAndGlyphs" xml:space="preserve">┌──────────────────────┐</text>
 <rect x="290" y="40" width="10" height="20" fill="#000000"/>
 <text x="290" y="55" fill="#e5e5e5" textLength="10" lengthAdjust="spacingAndGlyphs" xml:space="preserve">│</text>
-<rect x="300" y="40" width="200" height="20" fill="#3b8eea"/>
-<text x="300" y="55" fill="#ffffff" textLength="200" lengthAdjust="spacingAndGlyphs" xml:space="preserve"> ✓ Reveal Codes  F9 </text>
-<rect x="500" y="40" width="10" height="20" fill="#000000"/>
-<text x="500" y="55" fill="#e5e5e5" textLength="10" lengthAdjust="spacingAndGlyphs" xml:space="preserve">│</text>
-<rect x="290" y="60" width="220" height="20" fill="#000000"/>
-<text x="290" y="75" fill="#e5e5e5" textLength="220" lengthAdjust="spacingAndGlyphs" xml:space="preserve">└────────────────────┘</text>
+<rect x="300" y="40" width="220" height="20" fill="#3b8eea"/>
+<text x="300" y="55" fill="#ffffff" textLength="220" lengthAdjust="spacingAndGlyphs" xml:space="preserve"> ✓ Reveal Codes    F9 </text>
+<rect x="520" y="40" width="10" height="20" fill="#000000"/>
+<text x="520" y="55" fill="#e5e5e5" textLength="10" lengthAdjust="spacingAndGlyphs" xml:space="preserve">│</text>
+<rect x="290" y="60" width="10" height="20" fill="#000000"/>
+<text x="290" y="75" fill="#e5e5e5" textLength="10" lengthAdjust="spacingAndGlyphs" xml:space="preserve">│</text>
+<rect x="300" y="60" width="220" height="20" fill="#000000"/>
+<text x="300" y="75" fill="#666666" textLength="220" lengthAdjust="spacingAndGlyphs" xml:space="preserve">──────────────────────</text>
+<rect x="520" y="60" width="10" height="20" fill="#000000"/>
+<text x="520" y="75" fill="#e5e5e5" textLength="10" lengthAdjust="spacingAndGlyphs" xml:space="preserve">│</text>
+<rect x="290" y="80" width="10" height="20" fill="#000000"/>
+<text x="290" y="95" fill="#e5e5e5" textLength="10" lengthAdjust="spacingAndGlyphs" xml:space="preserve">│</text>
+<rect x="300" y="80" width="220" height="20" fill="#000000"/>
+<text x="300" y="95" fill="#ffffff" textLength="220" lengthAdjust="spacingAndGlyphs" xml:space="preserve"> Go to Heading...  ^G </text>
+<rect x="520" y="80" width="10" height="20" fill="#000000"/>
+<text x="520" y="95" fill="#e5e5e5" textLength="10" lengthAdjust="spacingAndGlyphs" xml:space="preserve">│</text>
+<rect x="290" y="100" width="240" height="20" fill="#000000"/>
+<text x="290" y="115" fill="#e5e5e5" textLength="240" lengthAdjust="spacingAndGlyphs" xml:space="preserve">└──────────────────────┘</text>
 <text x="0" y="155" fill="#d8d8d8" textLength="110" lengthAdjust="spacingAndGlyphs" xml:space="preserve">  Pack the </text>
 <rect x="110" y="140" width="60" height="20" fill="#e5e5e5"/>
 <text x="110" y="155" fill="#000000" textLength="60" lengthAdjust="spacingAndGlyphs" xml:space="preserve">[Bold&gt;</text>

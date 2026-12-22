@@ -28,6 +28,7 @@ pub enum AppAction {
     InsertHorizontalRule,
     FormattingMenu,
     ToggleRevealCodes,
+    GoToHeading,
 }
 
 pub struct MenuBarItem {
@@ -131,11 +132,11 @@ pub const MENU_BAR: &[MenuDef] = &[
     MenuDef {
         title: "View",
         accel_index: 0,
-        entries: &[item(
-            "Reveal Codes",
-            Some("F9"),
-            AppAction::ToggleRevealCodes,
-        )],
+        entries: &[
+            item("Reveal Codes", Some("F9"), AppAction::ToggleRevealCodes),
+            MenuBarEntry::Separator,
+            item("Go to Heading...", Some("^G"), AppAction::GoToHeading),
+        ],
     },
 ];
 

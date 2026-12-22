@@ -183,6 +183,7 @@ pure webpage.html
 
 - F10 - Menu bar (Alt+F/E/I/O/V open a menu directly)
 - F9 - Reveal codes mode
+- Ctrl+G - Outline of the document, to go to a heading
 
 ## Configuration
 

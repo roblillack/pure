@@ -983,3 +983,43 @@ fn files_and_headings_are_completed_in_the_link_dialog() {
     assert!(status(&app).contains("Broken link: no heading #setupx"));
     let _ = std::fs::remove_dir_all(directory);
 }
+
+// ----- document outline ----------------------------------------------------
+
+#[test]
+fn headings_can_be_listed_and_jumped_to() {
+    let body = "text\n\n".repeat(20);
+    let source = format!("# Manual\n\n{body}## Setup\n\n{body}### Linux\n\n{body}## Usage\n");
+    let mut app = app(&source);
+    app.ctrl('g');
+    assert!(screen_contains(&app, "Manual"));
+    assert!(
+        screen_contains(&app, "    Linux"),
+        "levels are not indented"
+    );
+
+    // The list starts at the current section.
+    app.key(KeyCode::Down);
+    app.key(KeyCode::Enter);
+    app.type_text("X");
+    assert!(text(&app).contains("## XSetup"));
+    let (_, row) = find(&app, "XSetup");
+    assert!(
+        row < 6,
+        "the section should be at the top, not in row {row}"
+    );
+
+    app.ctrl('g');
+    app.type_text("usa");
+    assert!(!screen_contains(&app, "Linux"));
+    app.key(KeyCode::Enter);
+    app.type_text("Y");
+    assert!(text(&app).contains("## YUsage"));
+}
+
+#[test]
+fn documents_without_headings_have_no_outline() {
+    let mut app = app("text\n");
+    app.ctrl('g');
+    assert!(status(&app).contains("There are no headings"));
+}

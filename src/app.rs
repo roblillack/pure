@@ -1534,6 +1534,32 @@ impl App {
         self.follow_cursor = true;
     }
 
+    /// List all headings to pick one to go to.
+    fn open_outline(&mut self) {
+        let editor = self.display.editor();
+        let document = editor.document();
+        let mut items = Vec::new();
+        for info in tree_walk::enumerate_leaves(document) {
+            if let BlockType::Heading { level } = tree_walk::leaf_block_type(document, &info) {
+                let indent = "  ".repeat(level.saturating_sub(1).into());
+                let text = tree_walk::leaf_plain_text(document, &info.path).replace('\n', " ");
+                items.push(PickerItem {
+                    label: format!("{indent}{text}"),
+                    position: DocumentPosition::at(info.path, 0),
+                });
+            }
+        }
+        if items.is_empty() {
+            self.status("There are no headings");
+            return;
+        }
+        // Start with the section the cursor is in.
+        let cursor = editor.cursor();
+        let current = items.iter().rposition(|item| item.position <= cursor);
+        let outline = PickerState::new("Go to Heading", items);
+        self.picker = Some(outline.with_selected(current.unwrap_or(0)));
+    }
+
     fn select_all(&mut self) {
         self.display.editor_mut().select_all();
         // The cursor is at the end now, but there is no need to go there.
@@ -1852,6 +1878,7 @@ impl App {
             AppAction::InsertHorizontalRule => self.insert_horizontal_rule(),
             AppAction::FormattingMenu => self.open_context_menu(),
             AppAction::ToggleRevealCodes => self.toggle_reveal_codes(),
+            AppAction::GoToHeading => self.open_outline(),
         }
         Ok(())
     }
@@ -3132,6 +3159,7 @@ impl App {
             }
             (KeyCode::Char('v'), true, _) => self.paste_from_clipboard(),
             (KeyCode::Char('k'), true, _) => self.open_link_dialog(),
+            (KeyCode::Char('g'), true, _) => self.open_outline(),
             // Reveal codes (the View menu lists F9 as the accelerator).
             (KeyCode::F(9), _, _) => self.toggle_reveal_codes(),
             // Esc and Ctrl+Space open the formatting/context menu.
