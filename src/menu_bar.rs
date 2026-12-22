@@ -20,6 +20,8 @@ pub enum AppAction {
     Copy,
     Paste,
     SelectAll,
+    MoveUp,
+    MoveDown,
     InsertLineBreak,
     InsertSiblingParagraph,
     InsertHorizontalRule,
@@ -95,6 +97,9 @@ pub const MENU_BAR: &[MenuDef] = &[
             item("Paste", Some("^V"), AppAction::Paste),
             MenuBarEntry::Separator,
             item("Select All", Some("^Shift+A"), AppAction::SelectAll),
+            MenuBarEntry::Separator,
+            item("Move Up", Some("Alt+Up"), AppAction::MoveUp),
+            item("Move Down", Some("Alt+Down"), AppAction::MoveDown),
         ],
     },
     MenuDef {

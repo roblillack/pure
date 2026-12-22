@@ -10,6 +10,10 @@ While pre-1.0, the minor version is bumped for breaking changes.
 
 ## [Unreleased] - ReleaseDate
 
+### Added
+
+- Alt+Up and Alt+Down move the current or the selected paragraphs. (#106)
+
 ### Changed
 
 - **Saving a Markdown file only rewrites the paragraphs that were edited.**

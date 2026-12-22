@@ -1318,6 +1318,34 @@ impl App {
         }
     }
 
+    /// Move the paragraph at the cursor, or all the selected ones.
+    fn move_paragraphs(&mut self, up: bool) {
+        let editor = self.display.editor_mut();
+        // The engine moves just the paragraph at the cursor if it can't move all
+        // the selected ones, and drops the selection. Take that back.
+        let selection = editor.selection().filter(|(a, b)| a.path != b.path);
+        let before = selection.map(|selection| (selection, editor.document().clone()));
+        let moved = if up {
+            editor.move_blocks_up()
+        } else {
+            editor.move_blocks_down()
+        };
+        if !matches!(moved, Ok(true)) {
+            return;
+        }
+        if let Some(((start, end), document)) = before
+            && editor.selection().is_none()
+        {
+            *editor.document_mut() = document;
+            editor.after_external_change();
+            editor.set_cursor(start);
+            editor.extend_selection_to(end);
+            self.status("Cannot move the selected paragraphs");
+            return;
+        }
+        self.after_edit(UndoKind::Other);
+    }
+
     fn toggle_checklist_item(&mut self) {
         if self.display.editor_mut().toggle_current_checkmark().is_ok() {
             self.after_edit(UndoKind::Other);
@@ -1754,6 +1782,8 @@ impl App {
             }
             AppAction::Paste => self.paste_from_clipboard(),
             AppAction::SelectAll => self.select_all(),
+            AppAction::MoveUp => self.move_paragraphs(true),
+            AppAction::MoveDown => self.move_paragraphs(false),
             AppAction::InsertLineBreak => self.insert_line_break(),
             AppAction::InsertSiblingParagraph => self.insert_continuation(),
             AppAction::InsertHorizontalRule => self.insert_horizontal_rule(),
@@ -2963,6 +2993,9 @@ impl App {
             // Scrolling (no cursor move)
             (KeyCode::Up, true, _) => self.scroll_by(-(self.last_viewport_height as i32).max(1)),
             (KeyCode::Down, true, _) => self.scroll_by((self.last_viewport_height as i32).max(1)),
+
+            (KeyCode::Up, false, true) => self.move_paragraphs(true),
+            (KeyCode::Down, false, true) => self.move_paragraphs(false),
 
             // Word movement
             (KeyCode::Left, true, _) => self.move_horizontal(false, true, shift),

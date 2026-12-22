@@ -163,6 +163,7 @@ pure webpage.html
 - Ctrl+X - Cut selection
 - Ctrl+C - Copy selection
 - Ctrl+V - Paste
+- Alt+Up/Down - Move the paragraph or the selected ones
 
 **Formatting:**
 
