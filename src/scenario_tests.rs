@@ -252,7 +252,6 @@ fn failed_save_as_keeps_the_previous_file() {
 }
 
 #[test]
-#[ignore = "#55: the discard confirmation outlives its warning"]
 fn new_document_confirmation_expires_with_its_warning() {
     let mut app = app("text\n");
     app.type_text("x");
