@@ -26,6 +26,12 @@ impl PickerState {
         }
     }
 
+    /// Starts with the given item instead of the first one.
+    pub fn with_selected(mut self, index: usize) -> Self {
+        self.selected = index;
+        self
+    }
+
     pub fn filter(&self) -> &str {
         &self.filter
     }

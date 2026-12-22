@@ -15,6 +15,7 @@ While pre-1.0, the minor version is bumped for breaking changes.
 - Alt+Up and Alt+Down move the current or the selected paragraphs. (#106)
 - Links to files and headings are completed in the link dialog, and Check Links in the
   Edit menu finds those that are broken. (#107)
+- Ctrl+G shows an outline of the document and goes to the selected heading. (#108)
 
 ### Changed
 
