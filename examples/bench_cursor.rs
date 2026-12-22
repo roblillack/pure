@@ -50,9 +50,9 @@ fn key(code: KeyCode) -> Event {
 /// enable reveal codes. The initial parse + draw is intentionally *outside*
 /// any timed region.
 fn build_app(path: &PathBuf, reveal: bool) -> (App, Terminal<TestBackend>) {
-    let (document, format, _) =
-        load_document(path).unwrap_or_else(|e| panic!("load {}: {e}", path.display()));
-    let mut app = App::new(document, Some(path.clone()), format, None);
+    let loaded = load_document(path).unwrap_or_else(|e| panic!("load {}: {e}", path.display()));
+    let mut app = App::new(loaded.document, Some(path.clone()), loaded.format, None);
+    app.set_source(loaded.source);
     app.set_interactive(false);
 
     let mut terminal = Terminal::new(TestBackend::new(WIDTH, HEIGHT)).expect("test terminal");

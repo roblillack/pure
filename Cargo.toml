@@ -52,7 +52,7 @@ dirs = "6.0"
 ratatui = "0.29"
 serde = { version = "1.0", features = ["derive"] }
 toml = "0.8"
-tdoc = { version = "0.12.0", default-features = false }
+tdoc = { version = "0.12.4", default-features = false, features = ["markdown"] }
 # Shared structured-editor/layout core (rutle).
 rutle = "0.6.0"
 unicode-width = "0.2.0"
@@ -61,3 +61,7 @@ unicode-width = "0.2.0"
 gif = "0.14"
 insta = "1.43"
 resvg = "0.47"
+
+# Until the next release of tdoc.
+[patch.crates-io]
+tdoc = { git = "https://github.com/roblillack/tdoc", branch = "markdown-source-splicing" }

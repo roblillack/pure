@@ -77,7 +77,7 @@ What that means in practice:
 
 - **HTML** keeps everything Pure can edit; anything in the file outside that model is not written back on save.
 - **FTML** keeps everything except horizontal rules (dropped) and definition lists (flattened into paragraphs), which FTML has no elements for.
-- **Markdown** is generally safe to round-trip, though files may be reformatted or rewrapped along the way.
+- **Markdown** files keep everything you didn't edit exactly as it was, including comments, HTML blocks, and other markup Pure doesn't understand. Only the paragraphs you edited are written anew; a list, quote, or table counts as one paragraph.
 - **Gemini** is a much simpler format: inline styles are dropped, and checklists, tables, and definition lists are flattened on save.
 
 ### Keyboard-Driven Workflow
@@ -332,7 +332,7 @@ Pure embraces several design principles:
 1. **Structure over Syntax**: Work with document elements, not markup syntax
 2. **Keyboard Efficiency**: Every feature accessible via keyboard shortcuts
 3. **Visual Clarity**: See your formatted document, not raw markup (unless you want to with F9)
-4. **Format Preservation**: Lossless round-trips in FTML, safe (reformat-only) round-trips in Markdown, and honesty about what other formats can't preserve
+4. **Format Preservation**: Lossless round-trips in FTML, edits to Markdown files that leave the rest of the file untouched, and honesty about what other formats can't preserve
 5. **Terminal Native**: Built for terminal use, not a web editor in disguise
 6. **Git Friendly**: FTML format designed for version control
 
