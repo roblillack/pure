@@ -56,7 +56,7 @@ toml = "0.8"
 html-escape = "0.2"
 tdoc = { version = "0.13.0-beta.2", default-features = false, features = ["markdown", "asciidoc"] }
 # Shared structured-editor/layout core (rutle).
-rutle = { version = "0.7.0-beta.4", git = "https://github.com/roblillack/rutle", rev = "16bfb4611b538eb867be4bb3a7f9f01cdc1564bd" }
+rutle = { version = "0.7.0-beta.4", git = "https://github.com/roblillack/rutle", rev = "b0f162ec701f1309d2ffa4bece3b834ca19c2355" }
 unicode-segmentation = "1.12"
 unicode-width = "0.2.0"
 terminal-colorsaurus = "1.0.3"

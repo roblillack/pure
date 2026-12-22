@@ -73,6 +73,7 @@ While pre-1.0, the minor version is bumped for breaking changes.
 - Words that are only partly formatted count as one word, and combining accents and
   joined emoji are drawn correctly. (#70)
 - There is only one blank line below tables. (#113)
+- Tables at the start of list items are shown, and searched. (#113)
 - The format menu shows when it has more entries than fit on the screen. (#71)
 - `--help` and `--version` work, and unknown options and additional files are rejected. (#72)
 - Checklists in HTML files are read as such. They used to turn into bullet lists.

@@ -618,6 +618,25 @@ fn tables_can_be_deleted() {
 }
 
 #[test]
+fn tables_at_the_start_of_list_items_work() {
+    let mut app = app("- | A |\n  |---|\n  | needle |\n- text\n");
+    let lines = app.buffer_lines();
+    assert!(
+        lines.iter().any(|line| line.contains("• │ A")),
+        "{lines:#?}"
+    );
+    app.ctrl('f');
+    app.type_text("needle");
+    assert!(screen_contains(&app, "1 of 1"));
+    app.key(KeyCode::Esc);
+    app.key(KeyCode::F(2));
+    assert!(screen_contains(&app, "Edit Table"));
+    app.key(KeyCode::Esc);
+    app.key(KeyCode::Delete);
+    assert_eq!(text(&app), "- text\n");
+}
+
+#[test]
 fn backspace_on_a_table_deletes_the_text_above() {
     let source = "above\n\n| A   |\n|-----|\n| 1   |\n\nbelow\n";
     let mut app = app(source);
