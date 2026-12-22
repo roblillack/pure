@@ -64,6 +64,8 @@ use crate::ratatui_draw_context::{RatatuiDrawContext, terminal_theme};
 use crate::theme::Theme;
 
 const STATUS_TIMEOUT: Duration = Duration::from_secs(4);
+const TICK_RATE: Duration = Duration::from_millis(250);
+const DRAG_SCROLL_RATE: Duration = Duration::from_millis(50);
 const DOUBLE_CLICK_TIMEOUT: Duration = Duration::from_millis(400);
 const MOUSE_SCROLL_LINES: i32 = 3;
 
@@ -987,6 +989,8 @@ pub struct App {
     last_click_button: Option<MouseButton>,
     mouse_click_count: u8,
     drag_state: Option<DragState>,
+    /// Where the mouse was last seen while selecting text.
+    drag_position: (u16, u16),
     last_text_area: Rect,
     last_viewport_height: usize,
     last_total_lines: usize,
@@ -1055,6 +1059,7 @@ impl App {
             last_click_button: None,
             mouse_click_count: 0,
             drag_state: None,
+            drag_position: (0, 0),
             last_text_area: Rect::new(0, 0, 80, 24),
             last_viewport_height: 0,
             last_total_lines: 0,
@@ -1135,8 +1140,25 @@ impl App {
         self.status_message.is_some()
     }
 
-    pub fn on_tick(&mut self) {
+    /// How long to wait for events before calling [`App::on_tick`].
+    pub fn tick_rate(&self) -> Duration {
+        if self.drag_scroll_direction() == 0 {
+            TICK_RATE
+        } else {
+            DRAG_SCROLL_RATE
+        }
+    }
+
+    /// Call regularly. Returns whether the screen has to be drawn again.
+    pub fn on_tick(&mut self) -> bool {
+        let had_message = self.has_status_message();
         self.prune_status_message();
+        // The terminal reports nothing while the mouse is held still.
+        let scrolling = self.drag_scroll_direction() != 0;
+        if scrolling {
+            self.drag_selection();
+        }
+        scrolling || had_message != self.has_status_message()
     }
 
     fn prune_status_message(&mut self) {
@@ -4134,7 +4156,10 @@ impl App {
         match mouse.kind {
             MouseEventKind::ScrollUp => self.scroll_by(-MOUSE_SCROLL_LINES),
             MouseEventKind::ScrollDown => self.scroll_by(MOUSE_SCROLL_LINES),
-            MouseEventKind::Down(MouseButton::Left) => self.mouse_down(mouse.column, mouse.row),
+            MouseEventKind::Down(MouseButton::Left) => {
+                let extend = mouse.modifiers.contains(KeyModifiers::SHIFT);
+                self.mouse_down(mouse.column, mouse.row, extend);
+            }
             MouseEventKind::Drag(MouseButton::Left) => self.mouse_drag(mouse.column, mouse.row),
             MouseEventKind::Up(MouseButton::Left) => self.drag_state = None,
             _ => {}
@@ -4192,7 +4217,7 @@ impl App {
         Ok(())
     }
 
-    fn mouse_down(&mut self, column: u16, row: u16) {
+    fn mouse_down(&mut self, column: u16, row: u16, extend: bool) {
         // Scrollbar?
         if column == self.last_scrollbar_column
             && let Some(geometry) = self.scrollbar_geometry()
@@ -4220,6 +4245,15 @@ impl App {
         let Some(pos) = self.position_at(column, row) else {
             return;
         };
+
+        self.drag_position = (column, row);
+        if extend {
+            self.display.editor_mut().extend_selection_to(pos);
+            self.drag_state = Some(DragState::Text);
+            self.last_click_instant = None;
+            self.follow_cursor = false;
+            return;
+        }
 
         let now = Instant::now();
         let same_spot = self.last_click_position == Some((column, row))
@@ -4254,11 +4288,40 @@ impl App {
                 self.scrollbar_drag(row, anchor_within_knob);
             }
             Some(DragState::Text) => {
-                if let Some(pos) = self.position_at(column, row) {
-                    self.display.editor_mut().extend_selection_to(pos);
-                }
+                self.drag_position = (column, row);
+                self.drag_selection();
             }
             None => {}
+        }
+    }
+
+    /// Whether selecting text with the mouse scrolls up (-1), down (1), or not at
+    /// all. There is nothing above the text, so its first row has to do.
+    fn drag_scroll_direction(&self) -> i32 {
+        let row = self.drag_position.1;
+        if !matches!(self.drag_state, Some(DragState::Text)) {
+            0
+        } else if row <= self.last_text_area.top() && self.display.scroll_offset() > 0 {
+            -1
+        } else if row >= self.last_text_area.bottom() {
+            1
+        } else {
+            0
+        }
+    }
+
+    /// Extend the selection to the mouse, and scroll if it is at the edge.
+    fn drag_selection(&mut self) {
+        let direction = self.drag_scroll_direction();
+        if direction != 0 {
+            self.scroll_by(direction);
+        }
+        let area = self.last_text_area;
+        let (column, row) = self.drag_position;
+        let column = column.min(area.right().saturating_sub(1)).max(area.left());
+        let row = row.min(area.bottom().saturating_sub(1)).max(area.top());
+        if let Some(pos) = self.position_at(column, row) {
+            self.display.editor_mut().extend_selection_to(pos);
         }
     }
 

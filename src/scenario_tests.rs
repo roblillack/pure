@@ -818,7 +818,6 @@ fn pasting_with_an_open_menu_does_not_edit_the_document() {
 }
 
 #[test]
-#[ignore = "#69: Shift+click does not extend the selection"]
 fn shift_click_extends_the_selection() {
     let mut app = app("alpha beta gamma\n");
     let left = MouseButton::Left;
@@ -826,23 +825,22 @@ fn shift_click_extends_the_selection() {
     mouse(
         &mut app,
         MouseEventKind::Down(left),
-        7,
+        8,
         0,
         KeyModifiers::SHIFT,
     );
     mouse(
         &mut app,
         MouseEventKind::Up(left),
-        7,
+        8,
         0,
         KeyModifiers::SHIFT,
     );
     app.key(KeyCode::Delete);
-    assert_eq!(text(&app), " beta gamma\n");
+    assert_eq!(text(&app), "beta gamma\n");
 }
 
 #[test]
-#[ignore = "#69: dragging past the edge does not scroll"]
 fn dragging_past_the_bottom_scrolls() {
     let lines: Vec<String> = (0..60).map(|i| format!("line {i:02}\n")).collect();
     let mut app = app(&lines.join("\n"));
@@ -864,6 +862,40 @@ fn dragging_past_the_bottom_scrolls() {
         );
     }
     assert!(!screen_contains(&app, "line 00"), "viewport did not move");
+
+    // It goes on while the mouse is held still.
+    for _ in 0..200 {
+        app.app.on_tick();
+    }
+    app.draw();
+    assert!(screen_contains(&app, "line 59"));
+    mouse(
+        &mut app,
+        MouseEventKind::Up(left),
+        2,
+        23,
+        KeyModifiers::NONE,
+    );
+    assert!(!app.app.on_tick(), "still scrolling");
+    app.key(KeyCode::Delete);
+    assert!(text(&app).starts_with('l') && text(&app).len() < 9);
+}
+
+#[test]
+fn dragging_to_the_top_scrolls_back() {
+    let lines: Vec<String> = (0..60).map(|i| format!("line {i:02}\n")).collect();
+    let mut app = app(&lines.join("\n"));
+    app.key_with(KeyCode::End, KeyModifiers::CONTROL);
+    let left = MouseButton::Left;
+    let none = KeyModifiers::NONE;
+    mouse(&mut app, MouseEventKind::Down(left), 2, 10, none);
+    mouse(&mut app, MouseEventKind::Drag(left), 2, 0, none);
+    for _ in 0..200 {
+        app.app.on_tick();
+    }
+    app.draw();
+    assert!(screen_contains(&app, "line 00"));
+    assert!(!app.app.on_tick(), "still scrolling at the top");
 }
 
 #[test]
