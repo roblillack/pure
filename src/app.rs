@@ -33,10 +33,13 @@ use ratatui::{
     text::{Line, Span},
     widgets::{Block, Borders, Clear, List, ListItem, ListState, Paragraph, Wrap},
 };
+use rutle::editor::EditResult;
 use rutle::render_context::RenderContext as DrawContext;
 use rutle::tree_edit::ContainerKind;
 use rutle::tree_path::TreePath;
-use rutle::{BlockType, DocumentPosition, Renderer as StructuredRichDisplay, UndoKind, tree_walk};
+use rutle::{
+    BlockType, DocumentPosition, Editor, Renderer as StructuredRichDisplay, UndoKind, tree_walk,
+};
 use tdoc::ftml::{Writer, parse};
 use tdoc::{Document, InlineStyle, ParagraphType, SourceDocument, gemini, html, markdown};
 
@@ -702,6 +705,26 @@ fn open_in_browser(url: &str) -> io::Result<()> {
         .map(|_child| ())
 }
 
+/// Inserts a fragment into the heading at the cursor. `insert_document` always
+/// splits headings, so let the first paragraph flow into the text here.
+fn paste_into_heading(editor: &mut Editor, mut fragment: Document) -> EditResult {
+    let flows = match &fragment.paragraphs[..] {
+        [] => return Ok(()),
+        [only] => !matches!(
+            only,
+            tdoc::Paragraph::HorizontalRule | tdoc::Paragraph::Table { .. }
+        ),
+        [first, ..] => matches!(first, tdoc::Paragraph::Text { .. }),
+    };
+    if flows {
+        for run in tree_walk::leaf_inline(&fragment, &TreePath::root(0)) {
+            editor.insert_inline_at_cursor(run)?;
+        }
+        fragment.paragraphs.remove(0);
+    }
+    editor.insert_document(&fragment)
+}
+
 /// Splits plain text into paragraphs, which are separated by blank lines.
 fn split_at_blank_lines(text: &str) -> Vec<&str> {
     let mut paragraphs = Vec::new();
@@ -1183,16 +1206,18 @@ impl App {
             self.status("Nothing to paste — use the terminal's paste shortcut instead");
             return;
         };
-        match &contents.fragment {
-            Some(doc) => {
-                let doc = doc.clone();
-                let _ = self.display.editor_mut().insert_document(&doc);
-            }
-            None => {
-                let text = contents.text.clone();
-                let _ = self.display.editor_mut().insert_text(&text);
-            }
+        let editor = self.display.editor_mut();
+        if editor.selection().is_some() {
+            let _ = editor.delete_selection();
         }
+        let _ = match (&contents.fragment, editor.current_block_type()) {
+            // Code holds nothing but text.
+            (None, _) | (_, BlockType::CodeBlock { .. }) => editor.insert_text(&contents.text),
+            (Some(fragment), BlockType::Heading { .. }) => {
+                paste_into_heading(editor, fragment.clone())
+            }
+            (Some(fragment), _) => editor.insert_document(fragment),
+        };
         self.after_edit(UndoKind::Other);
     }
 

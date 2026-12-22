@@ -441,7 +441,6 @@ fn single_line_breaks_stay_inside_the_pasted_paragraph() {
 }
 
 #[test]
-#[ignore = "#60: Ctrl+V inside a code block splits it into prose"]
 fn pasting_a_word_into_a_code_block_stays_in_the_block() {
     let mut app = app("name here\n\n```\ncode\n```\n");
     copy_first_word_and_enter_next_block(&mut app);
@@ -450,12 +449,24 @@ fn pasting_a_word_into_a_code_block_stays_in_the_block() {
 }
 
 #[test]
-#[ignore = "#60: Ctrl+V inside a heading splits the heading"]
 fn pasting_a_word_into_a_heading_stays_in_the_heading() {
     let mut app = app("name here\n\n# Head\n");
     copy_first_word_and_enter_next_block(&mut app);
     app.ctrl('v');
     assert_eq!(text(&app), "name here\n\n# nameHead\n");
+}
+
+#[test]
+fn pasting_into_a_heading_keeps_formatting_and_further_paragraphs() {
+    let mut app = app("**one**\n\ntwo\n\n# Head\n");
+    app.key_with(KeyCode::Down, KeyModifiers::SHIFT);
+    app.key_with(KeyCode::End, KeyModifiers::SHIFT);
+    app.ctrl('c');
+    app.key(KeyCode::Down);
+    app.key(KeyCode::Home);
+    app.key(KeyCode::Right);
+    app.ctrl('v');
+    assert_eq!(text(&app), "**one**\n\ntwo\n\n# H**one**\n\ntwoead\n");
 }
 
 #[test]
@@ -467,7 +478,6 @@ fn pasting_a_word_into_a_list_item_stays_in_the_item() {
 }
 
 #[test]
-#[ignore = "#60: duplicating a line within a code block splits the block"]
 fn duplicating_a_code_line_keeps_one_block() {
     let mut app = app("```\nl1\nl2\n```\n");
     app.key_with(KeyCode::Down, KeyModifiers::SHIFT);
