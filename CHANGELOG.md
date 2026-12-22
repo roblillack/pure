@@ -26,8 +26,9 @@ While pre-1.0, the minor version is bumped for breaking changes.
   as do Ctrl+N and Ctrl+P, or Ctrl+G and Ctrl+Shift+G, while searching or replacing.
   All matches are highlighted, and replacing works in table cells, too. (#110)
 - Shift+click extends the selection, and dragging it past the edge of the screen scrolls. (#111)
-- Inline styles can be switched on and off while typing, Ctrl+B, Ctrl+T, and Ctrl+U toggle bold,
-  italic, and underline, and the text stays selected when applying a style. (#112)
+- Inline styles can be switched on and off while typing, Ctrl+B, Ctrl+I, and Ctrl+U toggle bold,
+  italic, and underline, and the text stays selected when applying a style. Ctrl+I needs a
+  terminal that can tell it from Tab. (#112)
 
 ### Changed
 

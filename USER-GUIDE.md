@@ -393,7 +393,9 @@ When you delete at the beginning of a paragraph, the current paragraph merges wi
 
 **Purpose:** Apply formatting to text within a paragraph to add emphasis or meaning.
 
-**Keyboard Shortcuts:** Ctrl+B (bold), Ctrl+T (italic), Ctrl+U (underline), or Esc for the context menu with all styles
+**Keyboard Shortcuts:** Ctrl+B (bold), Ctrl+I (italic), Ctrl+U (underline), or Esc for the context menu with all styles
+
+Many terminals send the same code for Ctrl+I and Tab. Pure then treats it as Tab, and the Format menu shows **Esc I** instead: press **Esc**, then **i**. Ctrl+I works in terminals that support the Kitty keyboard protocol.
 
 #### Available Inline Styles:
 
@@ -1481,7 +1483,7 @@ The menu bar stays hidden while you write. When activated, it appears at the top
 - **File** - New (Ctrl+N), Open... (Ctrl+O), Save (Ctrl+S), Save As..., Document Properties..., Quit (Ctrl+Q)
 - **Edit** - Undo (Ctrl+Z), Redo (Ctrl+Y), Cut (Ctrl+X), Copy (Ctrl+C), Paste (Ctrl+V), Select All (Ctrl+Shift+A)
 - **Insert** - Line Break (Ctrl+J), Sibling Paragraph (Ctrl+P), Horizontal Rule
-- **Format** - Formatting Menu (Esc or Ctrl+Space), Bold (Ctrl+B), Italic (Ctrl+T), Underline (Ctrl+U)
+- **Format** - Formatting Menu (Esc or Ctrl+Space), Bold (Ctrl+B), Italic (Ctrl+I, or Esc I), Underline (Ctrl+U)
 - **View** - Reveal Codes (F9)
 
 #### To open the menu bar:
@@ -1973,7 +1975,7 @@ definition
 
 **Ctrl+Delete** / **Alt+Delete** - Delete word forward
 
-**Ctrl+B** / **Ctrl+T** / **Ctrl+U** - Bold/italic/underline
+**Ctrl+B** / **Ctrl+I** / **Ctrl+U** - Bold/italic/underline (where the terminal reports Ctrl+I as Tab, use **Esc**, then **i**)
 
 **Ctrl+Z** - Undo last change
 

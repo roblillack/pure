@@ -1073,6 +1073,8 @@ pub struct App {
     /// revision changes (i.e. after an edit), not on every cursor move/redraw.
     word_count_cache: Option<(u64, usize)>,
     interactive: bool,
+    /// Whether the terminal can tell Ctrl+I from Tab.
+    keyboard_enhanced: bool,
     /// User configuration (loaded from the TOML config file at startup;
     /// defaults until [`App::set_config`] is called).
     config: Config,
@@ -1136,6 +1138,7 @@ impl App {
             content_lines: 1,
             word_count_cache: None,
             interactive: true,
+            keyboard_enhanced: false,
             config: Config::default(),
         }
     }
@@ -1174,6 +1177,12 @@ impl App {
 
     pub fn set_interactive(&mut self, interactive: bool) {
         self.interactive = interactive;
+    }
+
+    /// Set whether the terminal can tell Ctrl+I from Tab; without it, the menu
+    /// does not offer Ctrl+I.
+    pub fn set_keyboard_enhanced(&mut self, enhanced: bool) {
+        self.keyboard_enhanced = enhanced;
     }
 
     pub fn should_quit(&self) -> bool {
@@ -3501,7 +3510,11 @@ impl App {
                     } else {
                         item.label.to_string()
                     };
-                    Some((label, item.shortcut, item.action.is_some()))
+                    let shortcut = match item.action {
+                        Some(AppAction::Italic) if !self.keyboard_enhanced => Some("Esc I"),
+                        _ => item.shortcut,
+                    };
+                    Some((label, shortcut, item.action.is_some()))
                 }
             })
             .collect();
@@ -3820,8 +3833,8 @@ impl App {
             }
             (KeyCode::Char('v'), true, _) => self.paste_from_clipboard(),
             (KeyCode::Char('b'), true, _) => self.apply_inline_style(InlineStyle::Bold),
-            // Most terminals cannot tell Ctrl+I from Tab.
-            (KeyCode::Char('t' | 'i'), true, _) => self.apply_inline_style(InlineStyle::Italic),
+            // Terminals that cannot tell Ctrl+I from Tab report it as Tab.
+            (KeyCode::Char('i'), true, _) => self.apply_inline_style(InlineStyle::Italic),
             (KeyCode::Char('u'), true, _) => self.apply_inline_style(InlineStyle::Underline),
             (KeyCode::Char('k'), true, _) => self.open_link_dialog(),
             (KeyCode::Char('f'), true, _) => self.open_find_bar(),

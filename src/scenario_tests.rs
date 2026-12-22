@@ -1355,10 +1355,10 @@ fn styles_can_be_switched_on_and_off_while_typing() {
     app.ctrl('b');
     assert!(status(&app).contains("Text > Bold,"), "{}", status(&app));
     app.type_text("bold");
-    app.ctrl('t');
+    app.ctrl('i');
     app.type_text("both");
     app.ctrl('b');
-    app.ctrl('t');
+    app.ctrl('i');
     app.type_text(" none");
     assert_eq!(text(&app), "x **bold*both*** none\n");
 }
@@ -1380,7 +1380,7 @@ fn the_selection_is_kept_when_applying_styles() {
     app.ctrl('b');
     app.ctrl('u');
     app.ctrl('u');
-    app.ctrl('t');
+    app.ctrl('i');
     assert_eq!(text(&app), "**_word_**\n");
 }
 
@@ -1391,4 +1391,17 @@ fn code_blocks_cannot_be_formatted_while_typing() {
     assert!(status(&app).contains("cannot be formatted"));
     app.type_text("x");
     assert_eq!(text(&app), "```\nxcode\n```\n");
+}
+
+#[test]
+fn the_menu_offers_ctrl_i_only_where_it_differs_from_tab() {
+    let mut app = app("word\n");
+    app.key_with(KeyCode::Char('o'), KeyModifiers::ALT);
+    assert!(screen_contains(&app, "Esc I"));
+    assert!(!screen_contains(&app, "^I"));
+
+    app.app.set_keyboard_enhanced(true);
+    app.key(KeyCode::Down);
+    assert!(screen_contains(&app, "^I"));
+    assert!(!screen_contains(&app, "Esc I"));
 }

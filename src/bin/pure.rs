@@ -115,6 +115,7 @@ fn run(path: Option<PathBuf>) -> Result<()> {
         )
         .ok();
     }
+    app.set_keyboard_enhanced(keyboard_enhanced);
     let backend = CrosstermBackend::new(stdout);
     let mut terminal = Terminal::new(backend).context("failed to create terminal backend")?;
     terminal.clear().ok();

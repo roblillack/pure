@@ -141,7 +141,7 @@ pub const MENU_BAR: &[MenuDef] = &[
             ),
             MenuBarEntry::Separator,
             item("Bold", Some("^B"), AppAction::Bold),
-            item("Italic", Some("^T"), AppAction::Italic),
+            item("Italic", Some("^I"), AppAction::Italic),
             item("Underline", Some("^U"), AppAction::Underline),
         ],
     },
