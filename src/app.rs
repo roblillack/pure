@@ -61,6 +61,7 @@ use crate::picker::{PickerItem, PickerState};
 use crate::prompt::{PromptAction, PromptState};
 use crate::properties::{self, PropertiesDialog};
 use crate::ratatui_draw_context::{RatatuiDrawContext, terminal_theme};
+use crate::recovery::{self, Changes, Leftover, Recovery};
 use crate::table_dialog::{TableDialog, table_rows};
 use crate::theme::Theme;
 
@@ -1058,6 +1059,10 @@ pub struct App {
     picker: Option<PickerState>,
     properties_dialog: Option<PropertiesDialog>,
     table_dialog: Option<TableDialog>,
+    /// Keeps unsaved changes, if set.
+    recovery: Option<Recovery>,
+    /// Changes the prompt asks about.
+    leftover: Option<Leftover>,
     find_bar: Option<FindBar>,
     /// What was last searched for, and what it was replaced with.
     last_find: (String, String),
@@ -1139,6 +1144,8 @@ impl App {
             picker: None,
             properties_dialog: None,
             table_dialog: None,
+            recovery: None,
+            leftover: None,
             find_bar: None,
             last_find: Default::default(),
             prompt: None,
@@ -1228,6 +1235,9 @@ impl App {
     fn mark_saved(&mut self) {
         self.saved_document = self.display.editor().document().clone();
         self.dirty = false;
+        if let Some(recovery) = &mut self.recovery {
+            recovery.clear();
+        }
     }
 
     #[cfg(test)]
@@ -1256,6 +1266,7 @@ impl App {
 
     /// Call regularly. Returns whether the screen has to be drawn again.
     pub fn on_tick(&mut self) -> bool {
+        self.update_recovery();
         let had_message = self.has_status_message();
         self.prune_status_message();
         // The terminal reports nothing while the mouse is held still.
@@ -2670,6 +2681,101 @@ impl App {
         Ok(())
     }
 
+    // ----- crash recovery --------------------------------------------------
+
+    /// Keep unsaved changes from now on, and offer those that a previous session
+    /// left behind. Call once after setting up the app.
+    pub fn set_recovery(&mut self, recovery: Recovery) {
+        self.recovery = Some(recovery);
+        self.offer_recovery();
+    }
+
+    fn offer_recovery(&mut self) {
+        let path = self.file_path.as_deref();
+        self.leftover = self.recovery.as_ref().and_then(|r| r.find(path));
+        if self.leftover.is_some() {
+            self.prompt = Some(PromptState::recover(&self.file_name()));
+        }
+    }
+
+    /// The format of the recovery file. Not every format can hold everything.
+    fn recovery_format(&self) -> DocumentFormat {
+        match self.document_format {
+            DocumentFormat::Markdown => DocumentFormat::Markdown,
+            DocumentFormat::AsciiDoc => DocumentFormat::AsciiDoc,
+            _ => DocumentFormat::Html,
+        }
+    }
+
+    fn recover(&mut self) {
+        let (Some(leftover), Some(recovery)) = (self.leftover.take(), &mut self.recovery) else {
+            return;
+        };
+        let changes = recovery.adopt(leftover);
+        // Saving asks before it overwrites what was changed in the meantime.
+        if !changes.based_on(self.file_content.as_deref()) {
+            self.file_content = None;
+        }
+        match parse_document(self.recovery_format(), changes.content) {
+            Ok((document, _)) => {
+                let editor = self.display.editor_mut();
+                *editor.document_mut() = document;
+                editor.after_external_change();
+                editor.set_cursor(DocumentPosition::at(TreePath::root(0), 0));
+                self.after_edit(UndoKind::Other);
+                self.status("Recovered the unsaved changes");
+            }
+            Err(err) => self.status(format!("Recovery failed: {err}")),
+        }
+    }
+
+    /// Bring the recovery file up to date, if it is time to do so.
+    fn update_recovery(&mut self) {
+        let revision = self.display.edit_revision();
+        let due = |recovery: &Recovery| recovery.is_due(revision);
+        if self.leftover.is_none() && self.recovery.as_ref().is_some_and(due) {
+            self.write_recovery();
+        }
+    }
+
+    fn write_recovery(&mut self) {
+        if !self.dirty {
+            if let Some(recovery) = &mut self.recovery {
+                recovery.clear();
+            }
+            return;
+        }
+        let format = self.recovery_format();
+        let source = self
+            .current_source()
+            .filter(|_| format == self.document_format);
+        let document = self.display.editor().document();
+        let content = serialize_document(format, document, source)
+            .ok()
+            .and_then(|content| String::from_utf8(content).ok());
+        let revision = self.display.edit_revision();
+        let (Some(recovery), Some(content)) = (&mut self.recovery, content) else {
+            return;
+        };
+        let changes = Changes::new(
+            self.file_path.as_deref(),
+            self.file_content.as_deref(),
+            content,
+        );
+        if let Err(err) = recovery.write(revision, &changes) {
+            self.status(format!("Cannot keep unsaved changes: {err}"));
+        }
+    }
+
+    /// Call at the end. Unless the user decided to quit, unsaved changes are kept.
+    pub fn finish(&mut self) {
+        if !self.should_quit {
+            self.write_recovery();
+        } else if let Some(recovery) = &mut self.recovery {
+            recovery.clear();
+        }
+    }
+
     // ----- file I/O --------------------------------------------------------
 
     /// Quit, but ask first if there are unsaved changes.
@@ -2692,7 +2798,18 @@ impl App {
                 self.write_file();
             }
             PromptAction::DiscardAndQuit => self.should_quit = true,
-            PromptAction::Cancel => self.quit_after_save = false,
+            PromptAction::Recover => self.recover(),
+            PromptAction::DiscardRecovery => {
+                if let Some(leftover) = self.leftover.take() {
+                    leftover.discard();
+                }
+                // There may be more than one.
+                self.offer_recovery();
+            }
+            PromptAction::Cancel => {
+                self.leftover = None;
+                self.quit_after_save = false;
+            }
         }
         Ok(())
     }
@@ -2759,6 +2876,7 @@ impl App {
                     loaded.content,
                 );
                 self.status(label);
+                self.offer_recovery();
             }
             Err(err) => self.status(format!("Open failed: {err}")),
         }
@@ -2798,7 +2916,7 @@ impl App {
         let result = serialize_document(format, document, self.current_source())
             .map_err(|err| anyhow::anyhow!("{err}"))
             .and_then(|content| {
-                fs::write(&path, &content)?;
+                recovery::write_file(&path, &content)?;
                 Ok(content)
             });
 

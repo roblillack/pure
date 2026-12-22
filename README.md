@@ -81,6 +81,8 @@ What that means in practice:
 - **AsciiDoc** files keep everything you didn't edit exactly as it was, too, including comments, block attributes, and directives. Admonitions, sidebars, and examples show up as quotes, and included files as links.
 - **Gemini** is a much simpler format: inline styles are dropped, and checklists, tables, and definition lists are flattened on save.
 
+Unsaved changes are kept in a recovery file, and offered the next time you open the document if Pure or the terminal is gone before you save.
+
 ### Keyboard-Driven Workflow
 
 Pure is designed for efficiency with comprehensive keyboard shortcuts:

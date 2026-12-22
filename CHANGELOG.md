@@ -33,6 +33,8 @@ While pre-1.0, the minor version is bumped for breaking changes.
   formatting. Typing in a table says so. (#113)
 - The table at the cursor is highlighted. Delete removes it, as does Backspace right below
   a table. (#113)
+- Unsaved changes are kept in a recovery file and offered when opening the document after a
+  crash. Saving never leaves an incomplete file behind. (#114)
 
 ### Changed
 

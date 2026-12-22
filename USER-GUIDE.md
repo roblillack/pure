@@ -1917,7 +1917,7 @@ If you want to convert a Markdown document to FTML, open the `.md` file and save
 
 Pure saves documents with proper UTF-8 encoding, ensuring international characters are preserved correctly.
 
-There are no automatic saves or backup copies. Remember to save frequently (Ctrl+S) to avoid losing work.
+Your document is only saved when you ask for it. Every few seconds, Pure keeps unsaved changes in a recovery file, though. If Pure or your computer crashes, or the terminal is closed, it offers to recover them the next time you open the document. For untitled documents, start Pure without a filename. Recovery files are in `~/.local/state/pure/recovery` and are removed once you save or discard the changes.
 
 ---
 
