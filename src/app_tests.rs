@@ -301,3 +301,26 @@ fn words_inside_tables_and_nested_checklists_are_counted() {
     .expect("parse checklist");
     assert_eq!(count_words(&checklist), 4, "nesting counts at every depth");
 }
+
+/// A file that cannot be parsed must be refused. Opening it as an empty document
+/// under its own path would let the next save wipe it.
+#[test]
+fn unparseable_file_is_refused_and_leaves_the_open_document_alone() {
+    let path = std::env::temp_dir().join(format!("pure_unparseable_{}.md", std::process::id()));
+    let source = "---\ntitle: a: b\n---\n\nPrecious text\n";
+    fs::write(&path, source).expect("write fixture");
+
+    let error = load_document(&path).expect_err("invalid front matter must be refused");
+    assert!(error.to_string().contains("failed to parse"), "{error}");
+
+    let open = document_of(vec![
+        tdoc::Paragraph::new_text().with_content(vec![tdoc::Span::new_text("Already open")]),
+    ]);
+    let mut app = App::new(open, None, DocumentFormat::Ftml, None);
+    app.set_interactive(false);
+    app.open_file(path.clone());
+    assert_eq!(app.file_path, None, "the failed file must not be adopted");
+    assert_eq!(doc_text(app.display.editor().document()), "Already open");
+    assert_eq!(fs::read_to_string(&path).expect("read back"), source);
+    let _ = fs::remove_file(&path);
+}
