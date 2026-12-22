@@ -100,6 +100,14 @@ fn table_document_renders() {
 }
 
 #[test]
+fn table_at_cursor_is_highlighted() {
+    let mut app = TestApp::new(WIDTH, HEIGHT, table_document());
+    app.key(KeyCode::Down);
+    app.key(KeyCode::Down);
+    assert_svg("table_at_cursor_is_highlighted", &mut app);
+}
+
+#[test]
 fn cursor_is_drawn_inside_the_table() {
     let mut app = TestApp::new(WIDTH, HEIGHT, table_document());
     app.draw();

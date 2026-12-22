@@ -602,6 +602,64 @@ fn typing_in_a_table_says_how_to_edit_it() {
 }
 
 #[test]
+fn tables_can_be_deleted() {
+    let source = "above\n\n| A   |\n|-----|\n| 1   |\n\nbelow\n";
+    for (downs, key) in [(1, KeyCode::Delete), (2, KeyCode::Backspace)] {
+        let mut app = app(source);
+        for _ in 0..downs {
+            app.key(KeyCode::Down);
+        }
+        app.key(KeyCode::Home);
+        app.key(key);
+        assert_eq!(text(&app), "above\n\nbelow\n");
+        app.ctrl('z');
+        assert_eq!(text(&app), source);
+    }
+}
+
+#[test]
+fn backspace_on_a_table_deletes_the_text_above() {
+    let source = "above\n\n| A   |\n|-----|\n| 1   |\n\nbelow\n";
+    let mut app = app(source);
+    app.key(KeyCode::Down);
+    app.key(KeyCode::Backspace);
+    assert_eq!(text(&app), source.replace("above", "abov"));
+    for _ in "abov".chars() {
+        app.key(KeyCode::Backspace);
+    }
+    // The empty paragraph is deleted from the table.
+    app.key(KeyCode::Down);
+    app.key(KeyCode::Backspace);
+    assert_eq!(text(&app), source.replace("above\n\n", ""));
+}
+
+#[test]
+fn cursor_is_at_the_corner_of_a_table() {
+    let mut app = app("above\n\n| A |\n|---|\n| 1 |\n");
+    app.key(KeyCode::Down);
+    let position = app.cursor_position().unwrap();
+    let line = &app.buffer_lines()[position.y as usize];
+    assert_eq!(line.chars().nth(position.x as usize), Some('┌'));
+}
+
+#[test]
+fn a_table_that_is_the_whole_document_can_be_deleted() {
+    let mut app = app("| A |\n|---|\n| 1 |\n");
+    app.key(KeyCode::Delete);
+    app.type_text("new");
+    assert_eq!(text(&app), "new\n");
+}
+
+#[test]
+fn there_is_one_blank_line_around_tables() {
+    let app = app("above\n\n| A |\n|---|\n| 1 |\n\nbelow\n");
+    let lines = app.buffer_lines();
+    let row = |needle| lines.iter().position(|line| line.contains(needle)).unwrap();
+    assert_eq!(row("┌"), row("above") + 2);
+    assert_eq!(row("below"), row("└") + 2);
+}
+
+#[test]
 fn table_cells_can_be_edited() {
     let mut app = app("| A | B |\n|---|---|\n| 1 | 2 |\n\ntext\n");
     app.key(KeyCode::F(2));
@@ -633,6 +691,7 @@ fn canceling_leaves_the_table_alone() {
 #[test]
 fn tables_can_be_inserted() {
     let mut app = app("above\n\nbelow\n");
+    app.key(KeyCode::End);
     choose(&mut app, 'i', "Table...");
     for cell in ["A", "B", "1", "2", "3", "4"] {
         app.type_text(cell);
@@ -644,6 +703,44 @@ fn tables_can_be_inserted() {
         text(&app),
         "above\n\n| A   | B   |\n|-----|-----|\n| 1   | 2   |\n| 3   | 4   |\n\nbelow\n"
     );
+}
+
+#[test]
+fn tables_are_inserted_at_the_cursor() {
+    // The source, how far to go down and right, and the result.
+    for (source, down, right, expected) in [
+        ("one\n\ntwo\n", 1, 0, "one\n\nTABLE\n\ntwo\n"),
+        ("one\n\ntwo\n", 0, 0, "TABLE\n\none\n\ntwo\n"),
+        ("one\n\ntwo\n", 0, 1, "o\n\nTABLE\n\nne\n\ntwo\n"),
+        ("one\n\ntwo\n", 0, 3, "one\n\nTABLE\n\ntwo\n"),
+        // The cursor stops twice where the style changes.
+        ("o**ne**\n", 0, 3, "o**n**\n\nTABLE\n\n**e**\n"),
+        ("- one\n- two\n", 0, 0, "TABLE\n\n- one\n- two\n"),
+        ("- one\n- two\n", 0, 1, "- one\n- two\n\nTABLE\n"),
+        ("- one\n- two\n", 1, 0, "- one\n- two\n\nTABLE\n"),
+    ] {
+        let mut app = app(source);
+        for _ in 0..down {
+            app.key(KeyCode::Down);
+        }
+        app.key(KeyCode::Home);
+        for _ in 0..right {
+            app.key(KeyCode::Right);
+        }
+        let before = text(&app);
+        app.key(KeyCode::F(2));
+        app.type_text("A");
+        app.ctrl('s');
+        let result = text(&app);
+        let table: Vec<_> = result
+            .lines()
+            .filter(|line| line.starts_with('|'))
+            .collect();
+        assert_eq!(result.replace(&table.join("\n"), "TABLE"), expected);
+        assert!(status(&app).contains("Table"), "{}", status(&app));
+        app.ctrl('z');
+        assert_eq!(text(&app), before);
+    }
 }
 
 #[test]

@@ -35,7 +35,7 @@ use ratatui::{
 };
 use rutle::editor::EditResult;
 use rutle::render_context::RenderContext as DrawContext;
-use rutle::tree_edit::ContainerKind;
+use rutle::tree_edit::{self, ContainerKind};
 use rutle::tree_path::{PathSegment, TreePath};
 use rutle::{
     Affinity, BlockType, DocumentPosition, Editor, InlineContent,
@@ -1171,6 +1171,11 @@ impl App {
     /// before the first draw; tests keep the defaults.
     pub fn set_config(&mut self, config: Config) {
         self.config = config;
+    }
+
+    /// Adapt the colors to the background of the terminal.
+    pub fn set_light_background(&mut self, is_light: bool) {
+        self.theme.set_light_background(is_light);
     }
 
     /// Hand over the text the document was loaded from. Call once after
@@ -2326,7 +2331,20 @@ impl App {
                     _ => 0,
                 };
                 let table = tdoc::Paragraph::new_table().with_rows(rows);
-                let paragraphs = &mut editor.document_mut().paragraphs;
+                let document = editor.document_mut();
+                let path = &cursor.path;
+                let at_start = cursor.offset == 0
+                    && tree_walk::leaf_spans(document, path).is_some()
+                    && tree_walk::prev_leaf_path(document, path).is_none_or(|previous| {
+                        previous.segments().first() != path.segments().first()
+                    });
+                // Lists and quotes are not split.
+                if path.segments().len() == 1
+                    && (1..tree_walk::leaf_text_len(document, path)).contains(&cursor.offset)
+                {
+                    tree_edit::split_leaf(document, path, cursor.offset);
+                }
+                let paragraphs = &mut document.paragraphs;
                 let index = match paragraphs.get_mut(index) {
                     // Take the place of an empty paragraph.
                     Some(tdoc::Paragraph::Text { content }) if content.is_empty() => {
@@ -2334,8 +2352,9 @@ impl App {
                         index
                     }
                     Some(_) => {
-                        paragraphs.insert(index + 1, table);
-                        index + 1
+                        let index = if at_start { index } else { index + 1 };
+                        paragraphs.insert(index, table);
+                        index
                     }
                     None => {
                         paragraphs.push(table);
@@ -2968,6 +2987,13 @@ impl App {
                 ctx.clear(text_area);
                 self.display.draw(&mut ctx);
                 drawn = true;
+            }
+            if self.at_table()
+                && !self.has_selection()
+                && let Some((y, _)) = self.display.cursor_content_y(&mut ctx)
+            {
+                let top = self.display.y() + y - self.display.scroll_offset();
+                ctx.highlight_table(top, text_area, self.theme.object_bg);
             }
             ctx.draw_overflow_markers(text_area);
             cursor_pos = self.display.cursor_screen_position(&mut ctx).or(cursor_pos);

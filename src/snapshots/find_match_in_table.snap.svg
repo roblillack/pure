@@ -24,23 +24,32 @@
 <text x="40" y="195" fill="#d8d8d8" textLength="70" lengthAdjust="spacingAndGlyphs" xml:space="preserve">Größe: </text>
 <rect x="110" y="180" width="30" height="20" fill="#29b8db"/>
 <text x="110" y="195" fill="#000000" textLength="30" lengthAdjust="spacingAndGlyphs" xml:space="preserve">tea</text>
-<text x="0" y="235" fill="#d8d8d8" textLength="720" lengthAdjust="spacingAndGlyphs" xml:space="preserve">  ┌─────┬─────────────┐                                                 </text>
-<text x="0" y="255" fill="#d8d8d8" textLength="40" lengthAdjust="spacingAndGlyphs" xml:space="preserve">  │ </text>
+<rect x="20" y="220" width="210" height="20" fill="#3a3a3a"/>
+<text x="20" y="235" fill="#d8d8d8" textLength="210" lengthAdjust="spacingAndGlyphs" xml:space="preserve">┌─────┬─────────────┐</text>
+<rect x="20" y="240" width="20" height="20" fill="#3a3a3a"/>
+<text x="20" y="255" fill="#d8d8d8" textLength="20" lengthAdjust="spacingAndGlyphs" xml:space="preserve">│ </text>
 <rect x="40" y="240" width="30" height="20" fill="#29b8db"/>
 <text x="40" y="255" fill="#000000" textLength="30" lengthAdjust="spacingAndGlyphs" xml:space="preserve" font-weight="bold">Tea</text>
+<rect x="70" y="240" width="30" height="20" fill="#3a3a3a"/>
 <text x="70" y="255" fill="#d8d8d8" textLength="30" lengthAdjust="spacingAndGlyphs" xml:space="preserve"> │ </text>
+<rect x="100" y="240" width="80" height="20" fill="#3a3a3a"/>
 <text x="100" y="255" fill="#d8d8d8" textLength="80" lengthAdjust="spacingAndGlyphs" xml:space="preserve" font-weight="bold">Kind of </text>
 <rect x="180" y="240" width="30" height="20" fill="#29b8db"/>
 <text x="180" y="255" fill="#000000" textLength="30" lengthAdjust="spacingAndGlyphs" xml:space="preserve" font-weight="bold">tea</text>
-<text x="210" y="255" fill="#d8d8d8" textLength="510" lengthAdjust="spacingAndGlyphs" xml:space="preserve"> │                                                 </text>
-<text x="0" y="275" fill="#d8d8d8" textLength="720" lengthAdjust="spacingAndGlyphs" xml:space="preserve">  ├─────┼─────────────┤                                                 </text>
-<text x="0" y="295" fill="#d8d8d8" textLength="100" lengthAdjust="spacingAndGlyphs" xml:space="preserve">  │ x   │ </text>
+<rect x="210" y="240" width="20" height="20" fill="#3a3a3a"/>
+<text x="210" y="255" fill="#d8d8d8" textLength="20" lengthAdjust="spacingAndGlyphs" xml:space="preserve"> │</text>
+<rect x="20" y="260" width="210" height="20" fill="#3a3a3a"/>
+<text x="20" y="275" fill="#d8d8d8" textLength="210" lengthAdjust="spacingAndGlyphs" xml:space="preserve">├─────┼─────────────┤</text>
+<rect x="20" y="280" width="80" height="20" fill="#3a3a3a"/>
+<text x="20" y="295" fill="#d8d8d8" textLength="80" lengthAdjust="spacingAndGlyphs" xml:space="preserve">│ x   │ </text>
 <rect x="100" y="280" width="30" height="20" fill="#29b8db"/>
 <text x="100" y="295" fill="#000000" textLength="30" lengthAdjust="spacingAndGlyphs" xml:space="preserve">tea</text>
+<rect x="130" y="280" width="40" height="20" fill="#3a3a3a"/>
 <text x="130" y="295" fill="#d8d8d8" textLength="40" lengthAdjust="spacingAndGlyphs" xml:space="preserve"> or </text>
 <rect x="170" y="280" width="30" height="20" fill="#f5f543"/>
 <text x="170" y="295" fill="#000000" textLength="30" lengthAdjust="spacingAndGlyphs" xml:space="preserve" font-weight="bold">tea</text>
-<text x="200" y="295" fill="#d8d8d8" textLength="520" lengthAdjust="spacingAndGlyphs" xml:space="preserve">  │                                                 </text>
+<rect x="200" y="280" width="30" height="20" fill="#3a3a3a"/>
+<text x="200" y="295" fill="#d8d8d8" textLength="30" lengthAdjust="spacingAndGlyphs" xml:space="preserve">  │</text>
 <rect x="0" y="300" width="100" height="20" fill="#000000"/>
 <text x="0" y="315" fill="#666666" textLength="100" lengthAdjust="spacingAndGlyphs" xml:space="preserve"> Find:    </text>
 <rect x="100" y="300" width="520" height="20" fill="#000000"/>

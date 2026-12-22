@@ -24,6 +24,7 @@ use ratatui::{Terminal, backend::CrosstermBackend};
 use pure_tui::app::{App, DocumentFormat, LoadedDocument, load_document};
 use pure_tui::config::Config;
 use tdoc::Document;
+use terminal_colorsaurus::{QueryOptions, background_color};
 
 const HELP: &str = "\
 A modern terminal-based word processor
@@ -94,6 +95,11 @@ fn run(path: Option<PathBuf>) -> Result<()> {
     app.set_source(loaded.source);
     app.set_file_content(loaded.content);
     app.set_config(Config::load());
+
+    // Terminals that don't answer are taken for dark ones.
+    if let Ok(color) = background_color(QueryOptions::default()) {
+        app.set_light_background(color.perceived_lightness() > 0.5);
+    }
 
     enable_raw_mode().context("failed to enable raw mode")?;
     let mut stdout = io::stdout();

@@ -1923,9 +1923,11 @@ There are no automatic saves or backup copies. Remember to save frequently (Ctrl
 
 ### Tables
 
-**Purpose:** Change a table, or insert a new one.
+**Purpose:** Change or delete a table, or insert a new one.
 
 **Keyboard Shortcut:** F2 (also in the Insert menu)
+
+A table is highlighted while the cursor is on it. Its text cannot be typed into directly, but is edited in a dialog.
 
 #### To edit a table:
 
@@ -1945,9 +1947,15 @@ There are no automatic saves or backup copies. Remember to save frequently (Ctrl
 
 **Ctrl+K** - Delete the column
 
+#### To delete a table:
+
+Move the cursor to the table and press **Delete**, or press **Backspace** at the start of the paragraph below it. A table behaves like a paragraph with a single character, so **Backspace** on the table itself deletes the last character of the paragraph above, or that paragraph if it is empty.
+
 #### To insert a table:
 
-Press **F2** outside of a table. The new one is placed below the current paragraph, or replaces it if it is empty.
+Press **F2** outside of a table. At the start of a paragraph, the new table is placed above it, and at the end below it. In the middle, the paragraph is split, with the table in between. An empty paragraph is replaced.
+
+Lists and quotes are not split: the table is placed above when the cursor is at the very start, and below otherwise.
 
 Editing a table in a Markdown file resets the alignment of its columns.
 

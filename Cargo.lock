@@ -860,6 +860,7 @@ dependencies = [
  "rutle",
  "serde",
  "tdoc",
+ "terminal-colorsaurus",
  "toml",
  "unicode-segmentation",
  "unicode-width 0.2.0",
@@ -1066,8 +1067,7 @@ dependencies = [
 [[package]]
 name = "rutle"
 version = "0.7.0-beta.4"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "959a8049d9edbca659f2271c73eac6a8ebb9ac3d807d1a860eadaf5a9b5b98a0"
+source = "git+https://github.com/roblillack/rutle?rev=16bfb4611b538eb867be4bb3a7f9f01cdc1564bd#16bfb4611b538eb867be4bb3a7f9f01cdc1564bd"
 dependencies = [
  "tdoc",
  "unicode-segmentation",
@@ -1318,6 +1318,32 @@ dependencies = [
  "getrandom 0.3.4",
  "once_cell",
  "rustix 1.1.2",
+ "windows-sys 0.61.2",
+]
+
+[[package]]
+name = "terminal-colorsaurus"
+version = "1.0.3"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "7a46bb5364467da040298c573c8a95dbf9a512efc039630409a03126e3703e90"
+dependencies = [
+ "cfg-if",
+ "libc",
+ "memchr",
+ "mio",
+ "terminal-trx",
+ "windows-sys 0.61.2",
+ "xterm-color",
+]
+
+[[package]]
+name = "terminal-trx"
+version = "0.2.6"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "3b3f27d9a8a177e57545481faec87acb45c6e854ed1e5a3658ad186c106f38ed"
+dependencies = [
+ "cfg-if",
+ "libc",
  "windows-sys 0.61.2",
 ]
 
@@ -1776,6 +1802,12 @@ name = "xmlwriter"
 version = "0.1.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "ec7a2a501ed189703dba8b08142f057e887dfc4b2cc4db2d343ac6376ba3e0b9"
+
+[[package]]
+name = "xterm-color"
+version = "1.0.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "7008a9d8ba97a7e47d9b2df63fcdb8dade303010c5a7cd5bf2469d4da6eba673"
 
 [[package]]
 name = "zerocopy"
