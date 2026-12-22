@@ -230,7 +230,6 @@ fn saving_a_new_document_does_not_replace_a_file_created_meanwhile() {
 }
 
 #[test]
-#[ignore = "#54: a failed Save As leaves the document bound to the bad path"]
 fn failed_save_as_keeps_the_previous_file() {
     let path = temp_file("md");
     let mut app = TestApp::with_path(120, 24, parse("text\n"), path.clone());
