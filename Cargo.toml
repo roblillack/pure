@@ -52,7 +52,7 @@ dirs = "6.0"
 ratatui = "0.29"
 serde = { version = "1.0", features = ["derive"] }
 toml = "0.8"
-tdoc = { version = "0.12.4", default-features = false, features = ["markdown"] }
+tdoc = { version = "0.13.0-beta.1", default-features = false, features = ["markdown"] }
 # Shared structured-editor/layout core (rutle).
 rutle = "0.6.1"
 unicode-width = "0.2.0"
@@ -62,7 +62,6 @@ gif = "0.14"
 insta = "1.43"
 resvg = "0.47"
 
-# Until the next releases of tdoc and rutle.
+# Until the next release of rutle.
 [patch.crates-io]
-tdoc = { git = "https://github.com/roblillack/tdoc", branch = "raw-spans" }
 rutle = { git = "https://github.com/roblillack/rutle", branch = "raw-inline-units" }

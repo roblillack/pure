@@ -379,3 +379,7 @@ pub fn buffer_to_svg(buffer: &Buffer, cursor: Option<Position>, metrics: CellMet
 #[cfg(test)]
 #[path = "snapshot_tests.rs"]
 mod snapshot_tests;
+
+#[cfg(test)]
+#[path = "scenario_tests.rs"]
+mod scenario_tests;
