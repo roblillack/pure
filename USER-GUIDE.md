@@ -14,7 +14,7 @@ Pure reads and writes several document formats and picks one from the file exten
 
 **FTML (Formatted Text Markup Language)** (`.ftml`) is a strict subset of HTML5, designed for simplicity and ease of processing. FTML files are valid HTML that can be opened in any web browser.
 
-**Markdown** (`.md`), **HTML** (`.html`), and **Gemini** (`.gmi`) are supported as well. A document is always saved back in the format it was opened in, unless you choose a different extension with Save As.
+**Markdown** (`.md`), **AsciiDoc** (`.adoc`), **HTML** (`.html`), and **Gemini** (`.gmi`) are supported as well. A document is always saved back in the format it was opened in, unless you choose a different extension with Save As.
 
 ### Documentation for Pure
 
@@ -1391,10 +1391,6 @@ When saving as `.md`, Pure converts the document structure to Markdown syntax.
 **Links**
 `[text](url)` → Hyperlink
 
-#### To edit the front matter:
-
-Choose **Front Matter...** from the File menu. It shows the YAML block at the top of the file, including its comments. Press **Ctrl+S** to apply your changes, or **Esc** to discard them. Clear the text to remove the front matter. The file itself is changed when you save the document.
-
 #### Limitations:
 
 Some Pure features may not have exact Markdown equivalents:
@@ -1415,6 +1411,37 @@ Saving can reformat or rewrap a Markdown file. If you work primarily with Markdo
 
 ---
 
+### Document Properties
+
+**Purpose:** Edit information about a document that is not part of its text, such as its title, author, or tags.
+
+**Location:** File menu, **Document Properties...**
+
+Each property has a name and a value. You can use any names you like. Where they are stored depends on the format:
+
+- **Markdown:** the YAML front matter at the top of the file
+- **AsciiDoc:** the attributes in the header, for example `:lang: en`
+- **HTML:** the `<title>` and `<meta name="...">` elements in the head of the page
+
+FTML and Gemini files have no place for properties, and lose them when you save a document in these formats.
+
+#### To edit the properties:
+
+1. Choose **Document Properties...** from the File menu.
+2. Press **Tab** and **Shift+Tab** to move between names and values, and **Up** and **Down** to move between properties.
+3. To add a property, fill in the empty row at the end. To remove one, press **Ctrl+D**.
+4. Press **Enter** to apply your changes, or **Esc** to discard them.
+
+The file itself is changed when you save the document. Properties you didn't edit stay exactly as they were, and so do comments.
+
+#### Additional Information:
+
+Values are plain text. In Markdown files, new values that look like a number, `true`, `false`, or a list such as `[travel, summer]` are saved as such, because most site generators expect that. A value that already was text stays text.
+
+Some front matter uses YAML features that Pure can't edit safely. In this case, the dialog says so, and the front matter is left alone.
+
+---
+
 ### Menu Bar
 
 **Purpose:** Access all of Pure's commands through drop-down menus, in the style of classic DOS applications.
@@ -1423,7 +1450,7 @@ Saving can reformat or rewrap a Markdown file. If you work primarily with Markdo
 
 The menu bar stays hidden while you write. When activated, it appears at the top of the screen with these menus:
 
-- **File** - New (Ctrl+N), Open... (Ctrl+O), Save (Ctrl+S), Save As..., Quit (Ctrl+Q)
+- **File** - New (Ctrl+N), Open... (Ctrl+O), Save (Ctrl+S), Save As..., Document Properties..., Quit (Ctrl+Q)
 - **Edit** - Undo (Ctrl+Z), Redo (Ctrl+Y), Cut (Ctrl+X), Copy (Ctrl+C), Paste (Ctrl+V), Select All (Ctrl+Shift+A)
 - **Insert** - Line Break (Ctrl+J), Sibling Paragraph (Ctrl+P), Horizontal Rule
 - **Format** - Formatting Menu (Esc or Ctrl+Space)
@@ -1631,6 +1658,7 @@ If the current document has unsaved changes, Pure asks you to press Enter a seco
 **FTML files** (.ftml)
 **HTML files** (.html, .htm, .xhtml)
 **Markdown files** (.md, .markdown, .mkd, .mdown, .mdtxt)
+**AsciiDoc files** (.adoc, .asciidoc, .asc)
 **Gemini files** (.gmi, .gemini)
 
 #### Additional Information:
@@ -1845,7 +1873,7 @@ study-abroad.ftml
 notes.md
 ```
 
-**For HTML documents:** Use the `.html` extension. **For Gemini documents:** Use the `.gmi` extension.
+**For AsciiDoc documents:** Use the `.adoc` extension. **For HTML documents:** Use the `.html` extension. **For Gemini documents:** Use the `.gmi` extension.
 
 Pure determines the save format based on the file extension. A name with any other extension, or none, is refused and the document is not saved.
 

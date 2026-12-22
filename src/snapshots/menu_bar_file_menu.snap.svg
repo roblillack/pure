@@ -23,68 +23,68 @@
 <text x="300" y="15" fill="#f5f543" textLength="10" lengthAdjust="spacingAndGlyphs" xml:space="preserve" font-weight="bold">V</text>
 <rect x="310" y="0" width="410" height="20" fill="#2472c8"/>
 <text x="310" y="15" fill="#ffffff" textLength="410" lengthAdjust="spacingAndGlyphs" xml:space="preserve">iew                                      </text>
-<rect x="10" y="20" width="230" height="20" fill="#000000"/>
-<text x="10" y="35" fill="#e5e5e5" textLength="230" lengthAdjust="spacingAndGlyphs" xml:space="preserve">┌─────────────────────┐</text>
+<rect x="10" y="20" width="300" height="20" fill="#000000"/>
+<text x="10" y="35" fill="#e5e5e5" textLength="300" lengthAdjust="spacingAndGlyphs" xml:space="preserve">┌────────────────────────────┐</text>
 <rect x="10" y="40" width="10" height="20" fill="#000000"/>
 <text x="10" y="55" fill="#e5e5e5" textLength="10" lengthAdjust="spacingAndGlyphs" xml:space="preserve">│</text>
-<rect x="20" y="40" width="210" height="20" fill="#3b8eea"/>
-<text x="20" y="55" fill="#ffffff" textLength="210" lengthAdjust="spacingAndGlyphs" xml:space="preserve"> New              ^N </text>
-<rect x="230" y="40" width="10" height="20" fill="#000000"/>
-<text x="230" y="55" fill="#e5e5e5" textLength="10" lengthAdjust="spacingAndGlyphs" xml:space="preserve">│</text>
+<rect x="20" y="40" width="280" height="20" fill="#3b8eea"/>
+<text x="20" y="55" fill="#ffffff" textLength="280" lengthAdjust="spacingAndGlyphs" xml:space="preserve"> New                     ^N </text>
+<rect x="300" y="40" width="10" height="20" fill="#000000"/>
+<text x="300" y="55" fill="#e5e5e5" textLength="10" lengthAdjust="spacingAndGlyphs" xml:space="preserve">│</text>
 <rect x="10" y="60" width="10" height="20" fill="#000000"/>
 <text x="10" y="75" fill="#e5e5e5" textLength="10" lengthAdjust="spacingAndGlyphs" xml:space="preserve">│</text>
-<rect x="20" y="60" width="210" height="20" fill="#000000"/>
-<text x="20" y="75" fill="#ffffff" textLength="210" lengthAdjust="spacingAndGlyphs" xml:space="preserve"> Open...          ^O </text>
-<rect x="230" y="60" width="10" height="20" fill="#000000"/>
-<text x="230" y="75" fill="#e5e5e5" textLength="10" lengthAdjust="spacingAndGlyphs" xml:space="preserve">│</text>
-<text x="290" y="75" fill="#d8d8d8" textLength="120" lengthAdjust="spacingAndGlyphs" xml:space="preserve" font-weight="bold">Packing List</text>
+<rect x="20" y="60" width="280" height="20" fill="#000000"/>
+<text x="20" y="75" fill="#ffffff" textLength="280" lengthAdjust="spacingAndGlyphs" xml:space="preserve"> Open...                 ^O </text>
+<rect x="300" y="60" width="10" height="20" fill="#000000"/>
+<text x="300" y="75" fill="#e5e5e5" textLength="10" lengthAdjust="spacingAndGlyphs" xml:space="preserve">│</text>
+<text x="310" y="75" fill="#d8d8d8" textLength="100" lengthAdjust="spacingAndGlyphs" xml:space="preserve" font-weight="bold">cking List</text>
 <rect x="10" y="80" width="10" height="20" fill="#000000"/>
 <text x="10" y="95" fill="#e5e5e5" textLength="10" lengthAdjust="spacingAndGlyphs" xml:space="preserve">│</text>
-<rect x="20" y="80" width="210" height="20" fill="#000000"/>
-<text x="20" y="95" fill="#666666" textLength="210" lengthAdjust="spacingAndGlyphs" xml:space="preserve">─────────────────────</text>
-<rect x="230" y="80" width="10" height="20" fill="#000000"/>
-<text x="230" y="95" fill="#e5e5e5" textLength="10" lengthAdjust="spacingAndGlyphs" xml:space="preserve">│</text>
+<rect x="20" y="80" width="280" height="20" fill="#000000"/>
+<text x="20" y="95" fill="#666666" textLength="280" lengthAdjust="spacingAndGlyphs" xml:space="preserve">────────────────────────────</text>
+<rect x="300" y="80" width="10" height="20" fill="#000000"/>
+<text x="300" y="95" fill="#e5e5e5" textLength="10" lengthAdjust="spacingAndGlyphs" xml:space="preserve">│</text>
 <rect x="10" y="100" width="10" height="20" fill="#000000"/>
 <text x="10" y="115" fill="#e5e5e5" textLength="10" lengthAdjust="spacingAndGlyphs" xml:space="preserve">│</text>
-<rect x="20" y="100" width="210" height="20" fill="#000000"/>
-<text x="20" y="115" fill="#ffffff" textLength="210" lengthAdjust="spacingAndGlyphs" xml:space="preserve"> Save             ^S </text>
-<rect x="230" y="100" width="10" height="20" fill="#000000"/>
-<text x="230" y="115" fill="#e5e5e5" textLength="10" lengthAdjust="spacingAndGlyphs" xml:space="preserve">│</text>
+<rect x="20" y="100" width="280" height="20" fill="#000000"/>
+<text x="20" y="115" fill="#ffffff" textLength="280" lengthAdjust="spacingAndGlyphs" xml:space="preserve"> Save                    ^S </text>
+<rect x="300" y="100" width="10" height="20" fill="#000000"/>
+<text x="300" y="115" fill="#e5e5e5" textLength="10" lengthAdjust="spacingAndGlyphs" xml:space="preserve">│</text>
 <rect x="10" y="120" width="10" height="20" fill="#000000"/>
 <text x="10" y="135" fill="#e5e5e5" textLength="10" lengthAdjust="spacingAndGlyphs" xml:space="preserve">│</text>
-<rect x="20" y="120" width="210" height="20" fill="#000000"/>
-<text x="20" y="135" fill="#ffffff" textLength="210" lengthAdjust="spacingAndGlyphs" xml:space="preserve"> Save As...          </text>
-<rect x="230" y="120" width="10" height="20" fill="#000000"/>
-<text x="230" y="135" fill="#e5e5e5" textLength="10" lengthAdjust="spacingAndGlyphs" xml:space="preserve">│</text>
+<rect x="20" y="120" width="280" height="20" fill="#000000"/>
+<text x="20" y="135" fill="#ffffff" textLength="280" lengthAdjust="spacingAndGlyphs" xml:space="preserve"> Save As...                 </text>
+<rect x="300" y="120" width="10" height="20" fill="#000000"/>
+<text x="300" y="135" fill="#e5e5e5" textLength="10" lengthAdjust="spacingAndGlyphs" xml:space="preserve">│</text>
 <rect x="10" y="140" width="10" height="20" fill="#000000"/>
 <text x="10" y="155" fill="#e5e5e5" textLength="10" lengthAdjust="spacingAndGlyphs" xml:space="preserve">│</text>
-<rect x="20" y="140" width="210" height="20" fill="#000000"/>
-<text x="20" y="155" fill="#666666" textLength="210" lengthAdjust="spacingAndGlyphs" xml:space="preserve">─────────────────────</text>
-<rect x="230" y="140" width="10" height="20" fill="#000000"/>
-<text x="230" y="155" fill="#e5e5e5" textLength="10" lengthAdjust="spacingAndGlyphs" xml:space="preserve">│</text>
-<text x="240" y="155" fill="#d8d8d8" textLength="90" lengthAdjust="spacingAndGlyphs" xml:space="preserve">fore the </text>
+<rect x="20" y="140" width="280" height="20" fill="#000000"/>
+<text x="20" y="155" fill="#666666" textLength="280" lengthAdjust="spacingAndGlyphs" xml:space="preserve">────────────────────────────</text>
+<rect x="300" y="140" width="10" height="20" fill="#000000"/>
+<text x="300" y="155" fill="#e5e5e5" textLength="10" lengthAdjust="spacingAndGlyphs" xml:space="preserve">│</text>
+<text x="310" y="155" fill="#d8d8d8" textLength="20" lengthAdjust="spacingAndGlyphs" xml:space="preserve">e </text>
 <text x="330" y="155" fill="#d8d8d8" textLength="40" lengthAdjust="spacingAndGlyphs" xml:space="preserve" font-style="italic">long</text>
 <text x="370" y="155" fill="#d8d8d8" textLength="350" lengthAdjust="spacingAndGlyphs" xml:space="preserve"> trip.                             </text>
 <rect x="10" y="160" width="10" height="20" fill="#000000"/>
 <text x="10" y="175" fill="#e5e5e5" textLength="10" lengthAdjust="spacingAndGlyphs" xml:space="preserve">│</text>
-<rect x="20" y="160" width="210" height="20" fill="#000000"/>
-<text x="20" y="175" fill="#ffffff" textLength="210" lengthAdjust="spacingAndGlyphs" xml:space="preserve"> Front Matter...     </text>
-<rect x="230" y="160" width="10" height="20" fill="#000000"/>
-<text x="230" y="175" fill="#e5e5e5" textLength="10" lengthAdjust="spacingAndGlyphs" xml:space="preserve">│</text>
+<rect x="20" y="160" width="280" height="20" fill="#000000"/>
+<text x="20" y="175" fill="#ffffff" textLength="280" lengthAdjust="spacingAndGlyphs" xml:space="preserve"> Document Properties...     </text>
+<rect x="300" y="160" width="10" height="20" fill="#000000"/>
+<text x="300" y="175" fill="#e5e5e5" textLength="10" lengthAdjust="spacingAndGlyphs" xml:space="preserve">│</text>
 <rect x="10" y="180" width="10" height="20" fill="#000000"/>
 <text x="10" y="195" fill="#e5e5e5" textLength="10" lengthAdjust="spacingAndGlyphs" xml:space="preserve">│</text>
-<rect x="20" y="180" width="210" height="20" fill="#000000"/>
-<text x="20" y="195" fill="#666666" textLength="210" lengthAdjust="spacingAndGlyphs" xml:space="preserve">─────────────────────</text>
-<rect x="230" y="180" width="10" height="20" fill="#000000"/>
-<text x="230" y="195" fill="#e5e5e5" textLength="10" lengthAdjust="spacingAndGlyphs" xml:space="preserve">│</text>
+<rect x="20" y="180" width="280" height="20" fill="#000000"/>
+<text x="20" y="195" fill="#666666" textLength="280" lengthAdjust="spacingAndGlyphs" xml:space="preserve">────────────────────────────</text>
+<rect x="300" y="180" width="10" height="20" fill="#000000"/>
+<text x="300" y="195" fill="#e5e5e5" textLength="10" lengthAdjust="spacingAndGlyphs" xml:space="preserve">│</text>
 <rect x="10" y="200" width="10" height="20" fill="#000000"/>
 <text x="10" y="215" fill="#e5e5e5" textLength="10" lengthAdjust="spacingAndGlyphs" xml:space="preserve">│</text>
-<rect x="20" y="200" width="210" height="20" fill="#000000"/>
-<text x="20" y="215" fill="#ffffff" textLength="210" lengthAdjust="spacingAndGlyphs" xml:space="preserve"> Quit             ^Q </text>
-<rect x="230" y="200" width="10" height="20" fill="#000000"/>
-<text x="230" y="215" fill="#e5e5e5" textLength="10" lengthAdjust="spacingAndGlyphs" xml:space="preserve">│</text>
-<rect x="10" y="220" width="230" height="20" fill="#000000"/>
-<text x="10" y="235" fill="#e5e5e5" textLength="230" lengthAdjust="spacingAndGlyphs" xml:space="preserve">└─────────────────────┘</text>
+<rect x="20" y="200" width="280" height="20" fill="#000000"/>
+<text x="20" y="215" fill="#ffffff" textLength="280" lengthAdjust="spacingAndGlyphs" xml:space="preserve"> Quit                    ^Q </text>
+<rect x="300" y="200" width="10" height="20" fill="#000000"/>
+<text x="300" y="215" fill="#e5e5e5" textLength="10" lengthAdjust="spacingAndGlyphs" xml:space="preserve">│</text>
+<rect x="10" y="220" width="300" height="20" fill="#000000"/>
+<text x="10" y="235" fill="#e5e5e5" textLength="300" lengthAdjust="spacingAndGlyphs" xml:space="preserve">└────────────────────────────┘</text>
 <text x="20" y="275" fill="#e5e5e5" textLength="10" lengthAdjust="spacingAndGlyphs" xml:space="preserve" opacity="0.6">|</text>
 <text x="30" y="275" fill="#d8d8d8" textLength="690" lengthAdjust="spacingAndGlyphs" xml:space="preserve"> Travel light.                                                       </text>
 <rect x="0" y="340" width="40" height="20" fill="#2472c8"/>

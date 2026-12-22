@@ -69,15 +69,16 @@ Pure provides an intuitive editing experience:
 
 ### Format Support
 
-Pure is built on [tdoc](https://github.com/roblillack/tdoc) and understands a range of structured text formats — FTML, Markdown, HTML, and [Gemini](https://geminiprotocol.net/). Pure picks the format from the file extension (`.ftml`, `.md`, `.html`, `.gmi`); files with any other extension, or none, are not opened.
+Pure is built on [tdoc](https://github.com/roblillack/tdoc) and understands a range of structured text formats — FTML, Markdown, [AsciiDoc](https://asciidoc.org/), HTML, and [Gemini](https://geminiprotocol.net/). Pure picks the format from the file extension (`.ftml`, `.md`, `.adoc`, `.html`, `.gmi`); files with any other extension, or none, are not opened.
 
-Every document is held in tdoc's single internal representation, which no file format matches exactly. Most structure and formatting maps cleanly from one format to another, but a few formats can express things this model doesn't capture — the scripts of an HTML page, for instance. Pure keeps those when it saves a Markdown or HTML file in the format it was opened in. When you save it in another format, they are dropped.
+Every document is held in tdoc's single internal representation, which no file format matches exactly. Most structure and formatting maps cleanly from one format to another, but a few formats can express things this model doesn't capture — the scripts of an HTML page, for instance. Pure keeps those when it saves a Markdown, AsciiDoc, or HTML file in the format it was opened in. When you save it in another format, they are dropped.
 
 What that means in practice:
 
 - **HTML** files keep everything you didn't edit exactly as it was, including the head of the page, scripts, comments, and attributes. When you edit a paragraph, only the text between its tags is written anew. Images are kept, but other markup Pure doesn't understand is lost in the paragraphs you edit. A table or definition list counts as one paragraph.
 - **FTML** keeps everything except horizontal rules (dropped) and definition lists (flattened into paragraphs), which FTML has no elements for.
 - **Markdown** files keep everything you didn't edit exactly as it was, including comments, HTML blocks, and other markup Pure doesn't understand. Only the paragraphs you edited are written anew, also inside of lists and quotes; a table or definition list counts as one paragraph. Images, HTML tags, comments, and footnotes in the paragraphs you edit are kept, too: the cursor steps over them, and they can only be deleted as a whole.
+- **AsciiDoc** files keep everything you didn't edit exactly as it was, too, including comments, block attributes, and directives. Admonitions, sidebars, and examples show up as quotes, and included files as links.
 - **Gemini** is a much simpler format: inline styles are dropped, and checklists, tables, and definition lists are flattened on save.
 
 ### Keyboard-Driven Workflow
@@ -220,7 +221,7 @@ For the full FTML specification and the underlying library, see [tdoc](https://g
 
 ## Architecture
 
-Pure is built on top of [tdoc](https://github.com/roblillack/tdoc), a comprehensive Rust library for handling FTML, Markdown, HTML, and Gemini documents. The editor architecture features:
+Pure is built on top of [tdoc](https://github.com/roblillack/tdoc), a comprehensive Rust library for handling FTML, Markdown, AsciiDoc, HTML, and Gemini documents. The editor architecture features:
 
 - **Efficient Rendering**: Paragraph-level caching for smooth performance with large documents
 - **Visual Cursor Tracking**: Maintains cursor position across wrapping and reformatting
@@ -266,6 +267,7 @@ Pure is under active development. Current status:
 
 - [x] FTML reading and writing
 - [x] Markdown import and export
+- [x] AsciiDoc import and export
 - [x] HTML import and export
 - [x] Gemini (Gemtext) import and export
 

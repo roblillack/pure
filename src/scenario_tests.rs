@@ -1024,41 +1024,122 @@ fn documents_without_headings_have_no_outline() {
     assert!(status(&app).contains("There are no headings"));
 }
 
-// ----- front matter --------------------------------------------------------
+// ----- document properties -------------------------------------------------
 
-#[test]
-fn front_matter_can_be_edited() {
-    let path = temp_file("md");
-    let source = "---\n# Keep this\ntitle:   Old\n---\n\nText\n";
+/// Opens a file with `source`, runs `edit`, and returns what has been saved.
+fn save_edited(extension: &str, source: &str, edit: impl FnOnce(&mut TestApp)) -> String {
+    let path = temp_file(extension);
     std::fs::write(&path, source).expect("write");
     let mut app = TestApp::with_app(72, 24, open(&path));
-    choose(&mut app, 'f', "Front Matter");
-    assert!(screen_contains(&app, "# Keep this"));
-    app.key(KeyCode::Down);
-    app.key(KeyCode::End);
-    app.type_text("er: [");
-    app.ctrl('s');
-    assert!(!app.app.is_dirty(), "invalid YAML was applied");
-    for _ in 0..3 {
-        app.key(KeyCode::Backspace);
-    }
-    app.ctrl('s');
-    assert!(app.app.is_dirty());
-
-    // It can be undone like any other edit.
-    app.ctrl('z');
-    assert!(!app.app.is_dirty());
-    app.ctrl('y');
+    edit(&mut app);
     app.ctrl('s');
     let saved = std::fs::read_to_string(&path).expect("read back");
     let _ = std::fs::remove_file(&path);
-    assert_eq!(saved, "---\n# Keep this\ntitle:   Older\n---\n\nText\n");
+    assert!(!app.app.is_dirty());
+    saved
+}
+
+#[test]
+fn document_properties_can_be_edited() {
+    let source = "---\n# Keep this\ntitle:   Old\n---\n\nText\n";
+    let saved = save_edited("md", source, |app| {
+        choose(app, 'f', "Document Properties");
+        assert!(screen_contains(app, "title"));
+        app.type_text("er");
+        app.key(KeyCode::Tab);
+        app.type_text("draft");
+        app.key(KeyCode::Tab);
+        app.type_text("true");
+        app.key(KeyCode::Enter);
+        assert!(app.app.is_dirty());
+
+        // It can be undone like any other edit.
+        app.ctrl('z');
+        assert!(!app.app.is_dirty());
+        app.ctrl('y');
+    });
+    assert_eq!(
+        saved,
+        "---\n# Keep this\ntitle: Older\ndraft: true\n---\n\nText\n"
+    );
+}
+
+#[test]
+fn applying_unchanged_properties_is_no_edit() {
+    let mut app = TestApp::with_app(72, 24, {
+        let path = temp_file("md");
+        std::fs::write(&path, "---\ntags:\n  - a\n---\n\nText\n").expect("write");
+        let app = open(&path);
+        let _ = std::fs::remove_file(&path);
+        app
+    });
+    choose(&mut app, 'f', "Document Properties");
+    assert!(screen_contains(&app, "[a]"));
+    app.key(KeyCode::Enter);
     assert!(!app.app.is_dirty());
 }
 
 #[test]
-fn only_markdown_files_have_front_matter() {
+fn problems_with_properties_are_shown_in_the_dialog() {
+    let source = "---\n{a: 1, b: 2}\n---\n\nText\n";
+    let saved = save_edited("md", source, |app| {
+        choose(app, 'f', "Document Properties");
+        app.type_text("2");
+        app.key(KeyCode::Enter);
+        assert!(screen_contains(app, "too complex"));
+        app.key(KeyCode::Esc);
+        assert!(!app.app.is_dirty());
+    });
+    assert_eq!(saved, source);
+}
+
+#[test]
+fn properties_are_kept_when_saving_in_another_format() {
+    let path = temp_file("md");
+    let target = temp_file("html");
+    std::fs::write(&path, "---\ntitle: A & B\n---\n\nText\n").expect("write");
+    let mut app = TestApp::with_app(72, 24, open(&path));
+    choose(&mut app, 'f', "Save As");
+    for _ in 0..path.display().to_string().chars().count() {
+        app.key(KeyCode::Backspace);
+    }
+    app.type_text(&target.display().to_string());
+    app.key(KeyCode::Enter);
+    let saved = std::fs::read_to_string(&target).expect("read back");
+    let _ = std::fs::remove_file(&path);
+    let _ = std::fs::remove_file(&target);
+    assert!(saved.contains("<title>A &amp; B</title>"), "{saved}");
+}
+
+#[test]
+fn some_formats_have_no_properties() {
     let mut app = app("text\n");
-    choose(&mut app, 'f', "Front Matter");
-    assert!(status(&app).contains("Only Markdown files"));
+    choose(&mut app, 'f', "Document Properties");
+    assert!(status(&app).contains("Only .md, .adoc, and .html files"));
+}
+
+// ----- AsciiDoc ------------------------------------------------------------
+
+#[test]
+fn asciidoc_files_only_change_where_they_were_edited() {
+    let source = "= Title\n:toc:\n\n// A comment\n[.lead]\nHello\n\n==== Deep\n\n* One\n* Two\n";
+    assert_eq!(save_edited("adoc", source, |_| {}), source);
+    let saved = save_edited("adoc", source, |app| {
+        let (column, row) = find(app, "Hello");
+        app.click(column, row);
+        app.type_text("X");
+        choose(app, 'f', "Document Properties");
+        app.key(KeyCode::BackTab);
+        app.key(KeyCode::Down);
+        app.type_text("lang");
+        app.key(KeyCode::Tab);
+        app.type_text("en");
+        app.key(KeyCode::Enter);
+    });
+    assert_eq!(
+        saved,
+        source
+            .replace(":toc:\n", ":toc:\n:lang: en\n")
+            .replace("Hello", "XHello")
+    );
 }

@@ -4,12 +4,12 @@
 pub mod app;
 pub mod config;
 pub mod file_dialog;
-pub mod front_matter;
 pub mod link_dialog;
 pub mod links;
 pub mod menu_bar;
 pub mod picker;
 pub mod prompt;
+pub mod properties;
 pub mod ratatui_draw_context;
 pub mod theme;
 
