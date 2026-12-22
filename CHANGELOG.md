@@ -18,6 +18,11 @@ While pre-1.0, the minor version is bumped for breaking changes.
   not understand. This goes for the paragraphs inside of lists and quotes, too, and
   new list items look like their siblings. Tables and definition lists count as
   one paragraph.
+- **Markup Pure does not understand survives in the paragraphs you edit, too.**
+  Images, HTML tags, comments, footnotes and alerts in Markdown files can be
+  selected, styled and deleted, but only as a whole. They are shown in gray, images
+  in blue. Images used to turn into links, and HTML into text. As they are no longer
+  links, the link dialog does not change the address of an image anymore.
 
 ### Fixed
 

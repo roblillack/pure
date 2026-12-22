@@ -2099,3 +2099,33 @@ fn retyping_a_definition_leaf_takes_it_out_of_the_list() {
     );
     assert_svg("definition_body_retyped", &mut app);
 }
+
+// ----- markup without an equivalent ----------------------------------------------
+
+#[test]
+fn unknown_markup_is_shown_in_gray() {
+    let doc = tdoc::markdown::parse(std::io::Cursor::new(
+        "\
+> [!NOTE]
+> An alert with an ![image](a.png \"Title\") in it.
+
+Press <kbd>Ctrl</kbd> to **see <br> it**.<!-- TODO --> Or[^1] not.
+
+<table>
+  <tr><td>A cell</td></tr>
+</table>
+
+[^1]: A *footnote*.
+",
+    ))
+    .expect("parse markdown");
+    let mut app = TestApp::new(WIDTH, HEIGHT, doc);
+    // Behind the first tag.
+    app.key(KeyCode::Down);
+    app.key(KeyCode::Home);
+    for _ in "Press ".chars() {
+        app.key(KeyCode::Right);
+    }
+    app.key(KeyCode::Right);
+    assert_svg("unknown_markup", &mut app);
+}
