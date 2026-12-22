@@ -48,7 +48,8 @@ use crate::config::Config;
 use crate::file_dialog::{FileDialogKind, FileDialogResult, FileDialogState};
 use crate::link_dialog::{LinkDialogState, LinkField};
 use crate::menu_bar::{
-    AppAction, MENU_BAR, MenuBarEntry, MenuBarState, menu_title_offset, menu_with_accel,
+    AppAction, MENU_BAR, MenuBarEntry, MenuBarState, menu_at_column, menu_title_offset,
+    menu_with_accel,
 };
 use crate::prompt::{PromptAction, PromptState};
 use crate::ratatui_draw_context::{RatatuiDrawContext, terminal_theme};
@@ -346,6 +347,13 @@ impl ContextMenuState {
         }
     }
 
+    /// Select an entry, unless it is a separator or a title.
+    fn select(&mut self, index: usize) {
+        if let Some(MenuEntry::Item(_)) = self.entries.get(index) {
+            self.selected_index = index;
+        }
+    }
+
     fn current_item(&self) -> Option<&MenuItem> {
         match self.entries.get(self.selected_index) {
             Some(MenuEntry::Item(item)) => Some(item),
@@ -380,6 +388,25 @@ impl ContextMenuState {
             }
         }
         (false, None)
+    }
+}
+
+/// Where the entries of the open menu were drawn.
+#[derive(Clone, Copy)]
+struct MenuArea {
+    /// The menu, including its border.
+    popup: Rect,
+    /// The first entry shown.
+    offset: usize,
+}
+
+impl MenuArea {
+    /// The entry at a position inside the border.
+    fn entry_at(&self, position: Position) -> Option<usize> {
+        let inner = Block::default().borders(Borders::ALL).inner(self.popup);
+        inner
+            .contains(position)
+            .then(|| self.offset + (position.y - inner.y) as usize)
     }
 }
 
@@ -892,6 +919,8 @@ pub struct App {
     clipboard: Option<ClipboardContents>,
     context_menu: Option<ContextMenuState>,
     menu_bar: Option<MenuBarState>,
+    /// The context menu or drop-down on the screen.
+    menu_area: Option<MenuArea>,
     file_dialog: Option<FileDialogState>,
     link_dialog: Option<LinkDialogState>,
     link_edit: Option<LinkEdit>,
@@ -959,6 +988,7 @@ impl App {
             clipboard: None,
             context_menu: None,
             menu_bar: None,
+            menu_area: None,
             file_dialog: None,
             link_dialog: None,
             link_edit: None,
@@ -1035,6 +1065,11 @@ impl App {
     fn mark_saved(&mut self) {
         self.saved_document = self.display.editor().document().clone();
         self.dirty = false;
+    }
+
+    #[cfg(test)]
+    pub(crate) fn cursor(&self) -> DocumentPosition {
+        self.display.editor().cursor()
     }
 
     /// Whether the document counts as having unsaved changes.
@@ -2045,11 +2080,12 @@ impl App {
         let status_widget = Paragraph::new(status).style(self.theme.status_bar_style());
         frame.render_widget(status_widget, status_area);
 
+        self.menu_area = None;
         if self.context_menu.is_some() {
-            self.render_context_menu(frame, area);
+            self.menu_area = self.render_context_menu(frame, area);
         }
         if self.menu_bar.is_some() {
-            self.render_menu_bar(frame, area);
+            self.menu_area = self.render_menu_bar(frame, area);
         }
         if self.file_dialog.is_some() {
             self.render_file_dialog(frame, area);
@@ -2540,12 +2576,10 @@ impl App {
         );
     }
 
-    fn render_menu_bar(&self, frame: &mut Frame, area: Rect) {
-        let Some(state) = &self.menu_bar else {
-            return;
-        };
+    fn render_menu_bar(&self, frame: &mut Frame, area: Rect) -> Option<MenuArea> {
+        let state = self.menu_bar.as_ref()?;
         if area.width == 0 || area.height == 0 {
-            return;
+            return None;
         }
         let bar_style = self.theme.menu_bar_style();
         let bar_area = Rect::new(area.x, area.y, area.width, 1);
@@ -2579,9 +2613,7 @@ impl App {
         frame.render_widget(Clear, bar_area);
         frame.render_widget(Paragraph::new(Line::from(spans)).style(bar_style), bar_area);
 
-        if let Some(selected_item) = state.dropdown_item() {
-            self.render_menu_dropdown(frame, area, state.selected_menu(), selected_item);
-        }
+        self.render_menu_dropdown(frame, area, state.selected_menu(), state.dropdown_item()?)
     }
 
     fn render_menu_dropdown(
@@ -2590,9 +2622,9 @@ impl App {
         area: Rect,
         menu_index: usize,
         selected_item: usize,
-    ) {
+    ) -> Option<MenuArea> {
         if area.width < 5 || area.height < 4 {
-            return;
+            return None;
         }
         let menu = &MENU_BAR[menu_index];
         // Resolve labels up front: checked toggles get a checkmark prefix.
@@ -2681,14 +2713,16 @@ impl App {
                     .border_style(Style::default().fg(Color::Gray)),
             );
         frame.render_stateful_widget(list, popup_area, &mut list_state);
+        Some(MenuArea {
+            popup: popup_area,
+            offset: list_state.offset(),
+        })
     }
 
-    fn render_context_menu(&self, frame: &mut Frame, area: Rect) {
-        let Some(menu) = &self.context_menu else {
-            return;
-        };
+    fn render_context_menu(&self, frame: &mut Frame, area: Rect) -> Option<MenuArea> {
+        let menu = self.context_menu.as_ref()?;
         if area.width < 3 || area.height < 3 {
-            return;
+            return None;
         }
 
         let mut max_label_width = 0usize;
@@ -2794,6 +2828,10 @@ impl App {
                     .border_style(Style::default().fg(Color::Gray)),
             );
         frame.render_stateful_widget(list, popup_area, &mut state);
+        Some(MenuArea {
+            popup: popup_area,
+            offset: state.offset(),
+        })
     }
 
     // ----- event handling --------------------------------------------------
@@ -2801,9 +2839,9 @@ impl App {
     pub fn handle_event(&mut self, event: Event) -> Result<()> {
         match event {
             Event::Key(key) => self.handle_key(key)?,
-            Event::Mouse(mouse) => self.handle_mouse(mouse),
+            Event::Mouse(mouse) => self.handle_mouse(mouse)?,
             Event::Paste(text) => {
-                if self.prompt.is_some() {
+                if self.prompt.is_some() || self.context_menu.is_some() || self.menu_bar.is_some() {
                     // Nothing to paste into.
                 } else if self.file_dialog.is_some() || self.link_dialog.is_some() {
                     self.handle_dialog_paste(&text);
@@ -2963,6 +3001,13 @@ impl App {
         }
     }
 
+    fn run_selected_menu_item(&mut self) {
+        let action = self.context_menu.take().and_then(|m| m.current_action());
+        if let Some(action) = action {
+            self.execute_menu_action(action);
+        }
+    }
+
     fn handle_context_menu_key(&mut self, key: KeyEvent) {
         let code = key.code;
         let m = key.modifiers;
@@ -2982,13 +3027,7 @@ impl App {
                     menu.move_selection(1);
                 }
             }
-            KeyCode::Enter => {
-                let action = self.context_menu.as_ref().and_then(|m| m.current_action());
-                self.context_menu = None;
-                if let Some(action) = action {
-                    self.execute_menu_action(action);
-                }
-            }
+            KeyCode::Enter => self.run_selected_menu_item(),
             _ => {
                 let result = self
                     .context_menu
@@ -3253,10 +3292,13 @@ impl App {
 
     // ----- mouse -----------------------------------------------------------
 
-    fn handle_mouse(&mut self, mouse: MouseEvent) {
-        // Overlays ignore mouse for now.
+    fn handle_mouse(&mut self, mouse: MouseEvent) -> Result<()> {
+        if self.context_menu.is_some() || self.menu_bar.is_some() {
+            return self.handle_menu_mouse(mouse);
+        }
+        // The dialogs ignore the mouse for now.
         if self.prompt.is_some() || self.file_dialog.is_some() || self.link_dialog.is_some() {
-            return;
+            return Ok(());
         }
 
         match mouse.kind {
@@ -3267,6 +3309,57 @@ impl App {
             MouseEventKind::Up(MouseButton::Left) => self.drag_state = None,
             _ => {}
         }
+        Ok(())
+    }
+
+    /// Clicks run the entry they hit, or close the menu when they miss it.
+    fn handle_menu_mouse(&mut self, mouse: MouseEvent) -> Result<()> {
+        let delta = match mouse.kind {
+            MouseEventKind::ScrollUp => -1,
+            MouseEventKind::ScrollDown => 1,
+            MouseEventKind::Down(MouseButton::Left) => 0,
+            MouseEventKind::Up(MouseButton::Left) => {
+                self.drag_state = None;
+                return Ok(());
+            }
+            _ => return Ok(()),
+        };
+        let position = Position::new(mouse.column, mouse.row);
+        let menu_area = self.menu_area;
+        let hit = menu_area.is_some_and(|area| area.popup.contains(position));
+        let entry = menu_area.and_then(|area| area.entry_at(position));
+
+        if let Some(menu) = &mut self.context_menu {
+            if delta != 0 {
+                menu.move_selection(delta);
+            } else if !hit {
+                self.context_menu = None;
+            } else if let Some(entry) = entry {
+                menu.select(entry);
+                if menu.selected_index() == entry && menu.current_action().is_some() {
+                    self.run_selected_menu_item();
+                }
+            }
+        } else if let Some(menu) = &mut self.menu_bar {
+            if delta != 0 {
+                menu.move_item(delta);
+            } else if mouse.row == self.last_text_area.y
+                && let Some(index) = menu_at_column(mouse.column as usize)
+            {
+                menu.select_menu(index);
+            } else if !hit {
+                self.menu_bar = None;
+            } else if let Some(entry) = entry {
+                menu.select_item(entry);
+                if menu.dropdown_item() == Some(entry)
+                    && let Some(action) = menu.selected_action()
+                {
+                    self.menu_bar = None;
+                    self.execute_app_action(action)?;
+                }
+            }
+        }
+        Ok(())
     }
 
     fn mouse_down(&mut self, column: u16, row: u16) {

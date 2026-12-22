@@ -146,6 +146,14 @@ pub fn menu_title_offset(index: usize) -> usize {
         .sum::<usize>()
 }
 
+/// The menu whose title is at `column` of the bar.
+pub fn menu_at_column(column: usize) -> Option<usize> {
+    (0..MENU_BAR.len()).find(|&index| {
+        let start = menu_title_offset(index);
+        (start..start + MENU_BAR[index].title.chars().count() + 2).contains(&column)
+    })
+}
+
 /// Navigation state of the active menu bar.
 pub struct MenuBarState {
     selected_menu: usize,
@@ -207,6 +215,13 @@ impl MenuBarState {
     pub fn select_menu(&mut self, menu: usize) {
         self.selected_menu = menu;
         self.open_dropdown();
+    }
+
+    /// Select an entry of the open drop-down, unless it is a separator.
+    pub fn select_item(&mut self, index: usize) {
+        if let Some(MenuBarEntry::Item(_)) = self.entries().get(index) {
+            self.selected_item = Some(index);
+        }
     }
 
     /// Move the drop-down selection up/down, skipping separators.
