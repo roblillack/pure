@@ -327,7 +327,11 @@ fn unparseable_file_is_refused_and_leaves_the_open_document_alone() {
 
 /// Write `source` to a temporary Markdown file and open it.
 fn open_markdown(name: &str, source: &str) -> (App, PathBuf) {
-    let path = std::env::temp_dir().join(format!("pure_{name}_{}.md", std::process::id()));
+    open_file(name, "md", source)
+}
+
+fn open_file(name: &str, extension: &str, source: &str) -> (App, PathBuf) {
+    let path = std::env::temp_dir().join(format!("pure_{name}_{}.{extension}", std::process::id()));
     fs::write(&path, source).expect("write fixture");
     let loaded = load_document(&path).expect("load fixture");
     let mut app = App::new(loaded.document, Some(path.clone()), loaded.format, None);
@@ -493,5 +497,50 @@ Hidden
         .replace("<details>", "X\n\n<details>")
         .replace("<kbd>", "");
     assert_eq!(fs::read_to_string(&path).expect("read back"), edited);
+    let _ = fs::remove_file(&path);
+}
+
+/// Saving an HTML page must not touch anything but the text that was edited.
+#[test]
+fn saving_html_keeps_everything_that_was_not_edited() {
+    let source = "\
+<!DOCTYPE html>
+<html lang=\"de\">
+<head><title>Title</title><style>p { color: red }</style></head>
+<body class=\"page\">
+  <div id=\"main\">
+    <h1 id=\"top\">Heading</h1>
+    <p class=\"lead\">Text with an <img src=\"a.png\" alt=\"image\" width=\"3\"/>.</p>
+    <ul class=\"todo\">
+      <li><input type=\"checkbox\" checked> Done</li>
+      <li><input type=\"checkbox\"> Open</li>
+    </ul>
+  </div>
+  <script>if (a < b) { run(\"<p>\") }</script>
+</body>
+</html>
+";
+    let (mut app, path) = open_file("page", "html", source);
+    app.save().expect("save unchanged page");
+    assert_eq!(fs::read_to_string(&path).expect("read back"), source);
+
+    move_to(&mut app, "with");
+    app.insert_char('X');
+    move_to(&mut app, "Open");
+    app.insert_char('Y');
+    app.save().expect("save edited page");
+    let edited = source.replace("with", "Xwith").replace("Open", "YOpen");
+    assert_eq!(fs::read_to_string(&path).expect("read back"), edited);
+
+    // The next round builds on what was saved.
+    move_to(&mut app, "ading");
+    app.insert_paragraph_break();
+    app.save().expect("save split heading");
+    // The tag stays with the half that has more of the text.
+    let split = edited.replace(
+        "<h1 id=\"top\">Heading</h1>",
+        "<h1>He</h1>\n    <h1 id=\"top\">ading</h1>",
+    );
+    assert_eq!(fs::read_to_string(&path).expect("read back"), split);
     let _ = fs::remove_file(&path);
 }

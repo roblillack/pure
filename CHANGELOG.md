@@ -24,8 +24,13 @@ While pre-1.0, the minor version is bumped for breaking changes.
   in blue. Images used to turn into links, and HTML into text. As they are no longer
   links, the link dialog does not change the address of an image anymore.
 
+- **Saving an HTML file only rewrites the text that was edited**, too. It used to
+  replace the whole page, including its head, scripts, styles and attributes. Images
+  show up in the text now, and are kept when it is edited.
+
 ### Fixed
 
+- Checklists in HTML files are read as such. They used to turn into bullet lists.
 - A file that cannot be parsed (for example, Markdown with invalid YAML front
   matter) is now refused with an error. It used to open as an empty document that
   kept the file's path, so saving replaced the file's content with nothing.

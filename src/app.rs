@@ -136,7 +136,10 @@ fn parse_document(
             let source = markdown::parse_with_source(content)?;
             return Ok((source.document().clone(), Some(source)));
         }
-        DocumentFormat::Html => html::parse(content)?,
+        DocumentFormat::Html => {
+            let source = html::parse_with_source(content)?;
+            return Ok((source.document().clone(), Some(source)));
+        }
         DocumentFormat::Gemini => gemini::parse(content)?,
     };
     Ok((document, None))
@@ -156,7 +159,10 @@ fn serialize_document(
             markdown::write_spliced(&mut out, source, document)?;
         }
         (DocumentFormat::Markdown, None) => markdown::write(&mut out, document)?,
-        (DocumentFormat::Html, _) => html::write_document(&mut out, document)?,
+        (DocumentFormat::Html, Some(source)) => {
+            html::write_spliced(&mut out, source, document)?;
+        }
+        (DocumentFormat::Html, None) => html::write_document(&mut out, document)?,
         (DocumentFormat::Gemini, _) => gemini::write(&mut out, document)?,
     }
     Ok(out)
