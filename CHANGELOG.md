@@ -33,6 +33,7 @@ While pre-1.0, the minor version is bumped for breaking changes.
 - Quitting with unsaved changes asks whether to save them. (#52)
 - Saving asks before it overwrites changes another program made to the file. (#53)
 - A failed Save As no longer changes which file the document belongs to. (#54)
+- Selecting New twice only discards unsaved changes while the warning is shown. (#55)
 - Checklists in HTML files are read as such. They used to turn into bullet lists.
 - A file that cannot be parsed (for example, Markdown with invalid YAML front
   matter) is now refused with an error. It used to open as an empty document that

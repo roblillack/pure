@@ -756,7 +756,8 @@ pub struct App {
     prompt: Option<PromptState>,
     /// Whether to quit as soon as the document is saved.
     quit_after_save: bool,
-    /// Whether the next New command may discard unsaved changes.
+    /// Whether the next New command may discard unsaved changes: only while the
+    /// warning about them is shown.
     confirm_new: bool,
     /// Whether the viewport should keep the cursor visible (false after a
     /// manual scroll via wheel/Ctrl+arrows/scrollbar).
@@ -903,11 +904,13 @@ impl App {
             && at.elapsed() >= STATUS_TIMEOUT
         {
             self.status_message = None;
+            self.confirm_new = false;
         }
     }
 
     fn status(&mut self, message: impl Into<String>) {
         self.status_message = Some((message.into(), Instant::now()));
+        self.confirm_new = false;
     }
 
     fn mark_dirty(&mut self) {
@@ -1517,9 +1520,10 @@ impl App {
     }
 
     fn new_document(&mut self) {
+        self.prune_status_message();
         if self.dirty && !self.confirm_new {
-            self.confirm_new = true;
             self.status("Unsaved changes — select New again to discard them");
+            self.confirm_new = true;
             return;
         }
         self.replace_document(Document::new(), None, DocumentFormat::Ftml, None, None);
