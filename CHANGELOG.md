@@ -43,6 +43,8 @@ While pre-1.0, the minor version is bumped for breaking changes.
 - Left and Right move the cursor to the start and end of the selection. (#64)
 - Added missing shortcuts: Ctrl+Home and Ctrl+End, Select All (Ctrl+Shift+A or the
   Edit menu), Ctrl+] to indent, and Ctrl+Shift+Z to redo. (#65)
+- Linking a selection of several paragraphs keeps them apart, and changing the URL
+  of a link keeps the formatting of its text. (#67)
 - Checklists in HTML files are read as such. They used to turn into bullet lists.
   (#85)
 - A file that cannot be parsed (for example, Markdown with invalid YAML front

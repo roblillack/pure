@@ -38,7 +38,8 @@ use rutle::render_context::RenderContext as DrawContext;
 use rutle::tree_edit::ContainerKind;
 use rutle::tree_path::{PathSegment, TreePath};
 use rutle::{
-    BlockType, DocumentPosition, Editor, Renderer as StructuredRichDisplay, UndoKind, tree_walk,
+    BlockType, DocumentPosition, Editor, InlineContent, Renderer as StructuredRichDisplay,
+    UndoKind, tree_walk,
 };
 use tdoc::ftml::{Writer, parse};
 use tdoc::{Document, InlineStyle, ParagraphType, SourceDocument, gemini, html, markdown};
@@ -753,6 +754,56 @@ fn find_line_scroll(
     let step = (display.w() / 2).max(1);
     let offset = ((x - limit) / step + 1) * step;
     Some(LineScroll { line, row, offset })
+}
+
+/// Changes an existing link. Its text keeps its formatting unless it changed.
+fn edit_link(
+    editor: &mut Editor,
+    path: TreePath,
+    index: usize,
+    target: &str,
+    label: &str,
+) -> EditResult {
+    let mut content = tree_walk::leaf_inline(editor.document(), &path);
+    if let Some(item) = content.get_mut(index)
+        && item.to_plain_text() == label
+        && let InlineContent::Link { link, .. } = item
+    {
+        link.destination = target.to_string();
+        tree_walk::set_leaf_inline(editor.document_mut(), &path, &content);
+        editor.after_external_change();
+        return Ok(());
+    }
+    editor.edit_link_at(path, index, target, label)
+}
+
+/// Turns the selection into a link: one for each paragraph, as links cannot span
+/// several of them.
+fn link_selection(editor: &mut Editor, target: &str) -> EditResult {
+    let Some((a, b)) = editor.selection() else {
+        return Ok(());
+    };
+    let (start, end) = if a <= b { (a, b) } else { (b, a) };
+    for path in tree_walk::leaf_paths(editor.document()) {
+        if path < start.path || path > end.path {
+            continue;
+        }
+        let from = if path == start.path { start.offset } else { 0 };
+        let to = if path == end.path {
+            end.offset
+        } else {
+            tree_walk::leaf_text_len(editor.document(), &path)
+        };
+        if from < to {
+            editor.set_selection(
+                DocumentPosition::at(path.clone(), from),
+                DocumentPosition::at(path, to),
+            );
+            editor.wrap_selection_in_link(target)?;
+        }
+    }
+    editor.clear_selection();
+    Ok(())
 }
 
 /// Splits plain text into paragraphs, which are separated by blank lines.
@@ -1474,9 +1525,7 @@ impl App {
                     } else {
                         text
                     };
-                    self.display
-                        .editor_mut()
-                        .edit_link_at(path, index, &target, &label)
+                    edit_link(self.display.editor_mut(), path, index, &target, &label)
                 }
             }
             Some(LinkEdit::Selection) => {
@@ -1485,7 +1534,7 @@ impl App {
                 } else if !text.is_empty() && text == self.display.editor().get_selection_text() {
                     // Label unchanged from the selection → keep the selected runs
                     // (with their inline styling) and just wrap them in the link.
-                    self.display.editor_mut().wrap_selection_in_link(&target)
+                    link_selection(self.display.editor_mut(), &target)
                 } else {
                     // A custom (or empty) label can't carry the original styling.
                     let label = if text.is_empty() {

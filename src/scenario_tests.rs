@@ -688,7 +688,6 @@ fn bold_can_be_switched_on_before_typing() {
 }
 
 #[test]
-#[ignore = "#67: linking a multi-paragraph selection merges the paragraphs"]
 fn linking_across_paragraphs_does_not_merge_them() {
     let mut app = app("one two\n\nthree four\n");
     app.key_with(KeyCode::Down, KeyModifiers::SHIFT);
@@ -698,10 +697,15 @@ fn linking_across_paragraphs_does_not_merge_them() {
     app.type_text("https://example.com");
     app.key(KeyCode::Enter);
     assert_eq!(app.app.document().paragraphs.len(), 2, "{}", text(&app));
+    assert_eq!(
+        text(&app),
+        "[one two](https://example.com)\n\n[three four](https://example.com)\n"
+    );
+    app.ctrl('z');
+    assert_eq!(text(&app), "one two\n\nthree four\n");
 }
 
 #[test]
-#[ignore = "#67: changing a link's URL strips the formatting of its text"]
 fn changing_a_link_url_keeps_its_formatting() {
     let mut app = app("[**bold** plain](https://example.com)\n");
     app.key(KeyCode::Right);
