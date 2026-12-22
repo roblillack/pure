@@ -6,6 +6,7 @@ pub mod config;
 pub mod file_dialog;
 pub mod link_dialog;
 pub mod menu_bar;
+pub mod prompt;
 pub mod ratatui_draw_context;
 pub mod theme;
 

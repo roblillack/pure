@@ -31,7 +31,7 @@ use ratatui::{
     layout::{Constraint, Direction, Layout, Position, Rect},
     style::{Color, Modifier, Style},
     text::{Line, Span},
-    widgets::{Block, Borders, Clear, List, ListItem, ListState, Paragraph},
+    widgets::{Block, Borders, Clear, List, ListItem, ListState, Paragraph, Wrap},
 };
 use rutle::render_context::RenderContext as DrawContext;
 use rutle::tree_edit::ContainerKind;
@@ -46,6 +46,7 @@ use crate::link_dialog::{LinkDialogState, LinkField};
 use crate::menu_bar::{
     AppAction, MENU_BAR, MenuBarEntry, MenuBarState, menu_title_offset, menu_with_accel,
 };
+use crate::prompt::{PromptAction, PromptState};
 use crate::ratatui_draw_context::{RatatuiDrawContext, terminal_theme};
 use crate::theme::Theme;
 
@@ -744,6 +745,9 @@ pub struct App {
     file_dialog: Option<FileDialogState>,
     link_dialog: Option<LinkDialogState>,
     link_edit: Option<LinkEdit>,
+    prompt: Option<PromptState>,
+    /// Whether to quit as soon as the document is saved.
+    quit_after_save: bool,
     /// Whether the next New command may discard unsaved changes.
     confirm_new: bool,
     /// Whether the viewport should keep the cursor visible (false after a
@@ -803,6 +807,8 @@ impl App {
             file_dialog: None,
             link_dialog: None,
             link_edit: None,
+            prompt: None,
+            quit_after_save: false,
             confirm_new: false,
             follow_cursor: true,
             last_click_instant: None,
@@ -1431,7 +1437,7 @@ impl App {
             AppAction::Open => self.open_file_dialog(FileDialogKind::Open),
             AppAction::Save => self.save()?,
             AppAction::SaveAs => self.open_file_dialog(FileDialogKind::SaveAs),
-            AppAction::Quit => self.should_quit = true,
+            AppAction::Quit => self.quit(),
             AppAction::Undo => self.undo(),
             AppAction::Redo => self.redo(),
             AppAction::Cut => {
@@ -1451,6 +1457,46 @@ impl App {
     }
 
     // ----- file I/O --------------------------------------------------------
+
+    /// Quit, but ask first if there are unsaved changes.
+    fn quit(&mut self) {
+        if self.dirty {
+            self.prompt = Some(PromptState::quit(&self.file_name()));
+        } else {
+            self.should_quit = true;
+        }
+    }
+
+    fn run_prompt_action(&mut self, action: PromptAction) -> Result<()> {
+        self.prompt = None;
+        match action {
+            PromptAction::SaveAndQuit => {
+                self.quit_after_save = true;
+                self.save()?;
+            }
+            PromptAction::DiscardAndQuit => self.should_quit = true,
+            PromptAction::Cancel => self.quit_after_save = false,
+        }
+        Ok(())
+    }
+
+    /// The name of the file without its directory, which may be too long for a
+    /// dialog.
+    fn file_name(&self) -> String {
+        self.file_path
+            .as_ref()
+            .and_then(|p| p.file_name())
+            .map(|name| name.to_string_lossy().into_owned())
+            .unwrap_or_else(|| "Untitled".to_string())
+    }
+
+    /// The path of the document as shown to the user.
+    fn document_name(&self) -> String {
+        self.file_path
+            .as_ref()
+            .map(|p| p.display().to_string())
+            .unwrap_or_else(|| "Untitled".to_string())
+    }
 
     fn new_document(&mut self) {
         if self.dirty && !self.confirm_new {
@@ -1520,10 +1566,12 @@ impl App {
                     .and_then(|(_, source)| source);
                 self.set_source(source);
                 self.dirty = false;
+                self.should_quit |= self.quit_after_save;
                 self.status(format!("Saved {}", path.display()));
                 Ok(())
             }
             Err(err) => {
+                self.quit_after_save = false;
                 self.status(format!("Save failed: {err}"));
                 Ok(())
             }
@@ -1534,6 +1582,7 @@ impl App {
         let format = match DocumentFormat::from_path(&path) {
             Ok(format) => format,
             Err(err) => {
+                self.quit_after_save = false;
                 self.status(format!("Save failed: {err}"));
                 return;
             }
@@ -1669,7 +1718,8 @@ impl App {
         let overlay_active = self.context_menu.is_some()
             || self.menu_bar.is_some()
             || self.file_dialog.is_some()
-            || self.link_dialog.is_some();
+            || self.link_dialog.is_some()
+            || self.prompt.is_some();
 
         if !overlay_active
             && let Some((x, y)) = cursor_pos
@@ -1702,6 +1752,9 @@ impl App {
         }
         if self.link_dialog.is_some() {
             self.render_link_dialog(frame, area);
+        }
+        if self.prompt.is_some() {
+            self.render_prompt(frame, area);
         }
     }
 
@@ -1752,11 +1805,7 @@ impl App {
 
         // Classic Pure showed the path as given (with its directory), not just
         // the file name.
-        let name = self
-            .file_path
-            .as_ref()
-            .map(|p| p.display().to_string())
-            .unwrap_or_else(|| "Untitled".to_string());
+        let name = self.document_name();
         let dirty = if self.dirty { "*" } else { "" };
         let lines = self.content_lines.max(1);
         let words = self.word_count();
@@ -2128,6 +2177,65 @@ impl App {
         );
     }
 
+    fn render_prompt(&self, frame: &mut Frame, area: Rect) {
+        let Some(prompt) = &self.prompt else {
+            return;
+        };
+        let popup_style = self.theme.menu_style();
+        let width = 60.min(area.width);
+        let height = 6.min(area.height);
+        let popup_area = Rect::new(
+            area.x + (area.width - width) / 2,
+            area.y + (area.height - height) / 2,
+            width,
+            height,
+        );
+        let block = Block::default()
+            .title(prompt.title)
+            .borders(Borders::ALL)
+            .style(popup_style)
+            .border_style(Style::default().fg(Color::Gray));
+        let inner = block.inner(popup_area);
+        frame.render_widget(Clear, popup_area);
+        frame.render_widget(block, popup_area);
+
+        frame.render_widget(
+            Paragraph::new(prompt.message.as_str())
+                .style(popup_style)
+                .wrap(Wrap { trim: true }),
+            Rect::new(
+                inner.x,
+                inner.y,
+                inner.width,
+                inner.height.saturating_sub(1).max(1),
+            )
+            .intersection(inner),
+        );
+
+        let mut spans = Vec::new();
+        for (index, button) in prompt.buttons.iter().enumerate() {
+            let style = if index == prompt.focus() {
+                self.theme.menu_selected_style()
+            } else {
+                popup_style
+            };
+            // The first letter activates the button.
+            let (key, rest) = button.label.split_at(1);
+            if index > 0 {
+                spans.push(Span::raw(" "));
+            }
+            spans.push(Span::styled("[ ", style));
+            spans.push(Span::styled(key, style.add_modifier(Modifier::UNDERLINED)));
+            spans.push(Span::styled(rest, style));
+            spans.push(Span::styled(" ]", style));
+        }
+        let buttons = Rect::new(inner.x, inner.bottom().saturating_sub(1), inner.width, 1);
+        frame.render_widget(
+            Paragraph::new(Line::from(spans).right_aligned()).style(popup_style),
+            buttons.intersection(inner),
+        );
+    }
+
     fn render_menu_bar(&self, frame: &mut Frame, area: Rect) {
         let Some(state) = &self.menu_bar else {
             return;
@@ -2391,7 +2499,9 @@ impl App {
             Event::Key(key) => self.handle_key(key)?,
             Event::Mouse(mouse) => self.handle_mouse(mouse),
             Event::Paste(text) => {
-                if self.file_dialog.is_some() || self.link_dialog.is_some() {
+                if self.prompt.is_some() {
+                    // Nothing to paste into.
+                } else if self.file_dialog.is_some() || self.link_dialog.is_some() {
                     self.handle_dialog_paste(&text);
                 } else {
                     self.paste_text(&text);
@@ -2417,6 +2527,9 @@ impl App {
         }
 
         // Modal overlays consume keys first.
+        if self.prompt.is_some() {
+            return self.handle_prompt_key(key);
+        }
         if self.file_dialog.is_some() {
             return self.handle_file_dialog_key(key);
         }
@@ -2453,7 +2566,7 @@ impl App {
 
         match (code, ctrl, alt) {
             // File / app
-            (KeyCode::Char('q'), true, _) => self.should_quit = true,
+            (KeyCode::Char('q'), true, _) => self.quit(),
             (KeyCode::Char('s'), true, _) => self.save()?,
             (KeyCode::Char('o'), true, _) => self.open_file_dialog(FileDialogKind::Open),
             (KeyCode::Char('n'), true, _) => self.new_document(),
@@ -2630,11 +2743,40 @@ impl App {
         Ok(())
     }
 
+    fn handle_prompt_key(&mut self, key: KeyEvent) -> Result<()> {
+        let Some(prompt) = &mut self.prompt else {
+            return Ok(());
+        };
+        let action = match key.code {
+            KeyCode::Esc => Some(PromptAction::Cancel),
+            KeyCode::Enter => Some(prompt.focused_action()),
+            KeyCode::Char(ch) if !key.modifiers.contains(KeyModifiers::CONTROL) => {
+                prompt.action_for_key(ch)
+            }
+            KeyCode::Left | KeyCode::BackTab => {
+                prompt.move_focus(-1);
+                None
+            }
+            KeyCode::Right | KeyCode::Tab => {
+                prompt.move_focus(1);
+                None
+            }
+            _ => None,
+        };
+        match action {
+            Some(action) => self.run_prompt_action(action),
+            None => Ok(()),
+        }
+    }
+
     fn handle_file_dialog_key(&mut self, key: KeyEvent) -> Result<()> {
         let code = key.code;
         let ctrl = key.modifiers.contains(KeyModifiers::CONTROL);
         match (code, ctrl) {
-            (KeyCode::Esc, _) => self.file_dialog = None,
+            (KeyCode::Esc, _) => {
+                self.file_dialog = None;
+                self.quit_after_save = false;
+            }
             (KeyCode::Enter, _) => {
                 let result = self.file_dialog.as_mut().map(|d| d.enter());
                 if let Some(FileDialogResult::Accept(path)) = result {
@@ -2800,7 +2942,7 @@ impl App {
 
     fn handle_mouse(&mut self, mouse: MouseEvent) {
         // Overlays ignore mouse for now.
-        if self.file_dialog.is_some() || self.link_dialog.is_some() {
+        if self.prompt.is_some() || self.file_dialog.is_some() || self.link_dialog.is_some() {
             return;
         }
 

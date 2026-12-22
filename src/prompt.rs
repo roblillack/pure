@@ -1,0 +1,67 @@
+//! Modal question with a row of buttons, for decisions that could lose work.
+//!
+//! Left/Right and Tab move between the buttons, Enter activates the focused
+//! one, and the first letter of a button's label activates it directly. Esc
+//! cancels. The surrounding [`crate::app::App`] runs the chosen action.
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PromptAction {
+    SaveAndQuit,
+    DiscardAndQuit,
+    Cancel,
+}
+
+pub struct PromptButton {
+    pub label: &'static str,
+    pub action: PromptAction,
+}
+
+const fn button(label: &'static str, action: PromptAction) -> PromptButton {
+    PromptButton { label, action }
+}
+
+const QUIT_BUTTONS: &[PromptButton] = &[
+    button("Save", PromptAction::SaveAndQuit),
+    button("Discard", PromptAction::DiscardAndQuit),
+    button("Cancel", PromptAction::Cancel),
+];
+
+pub struct PromptState {
+    pub title: &'static str,
+    pub message: String,
+    pub buttons: &'static [PromptButton],
+    focus: usize,
+}
+
+impl PromptState {
+    /// Ask what to do with unsaved changes when quitting.
+    pub fn quit(document: &str) -> Self {
+        Self {
+            title: "Unsaved Changes",
+            message: format!("Save changes to {document} before quitting?"),
+            buttons: QUIT_BUTTONS,
+            focus: 0,
+        }
+    }
+
+    pub fn focus(&self) -> usize {
+        self.focus
+    }
+
+    pub fn move_focus(&mut self, delta: i32) {
+        let len = self.buttons.len() as i32;
+        self.focus = (self.focus as i32 + delta).rem_euclid(len) as usize;
+    }
+
+    pub fn focused_action(&self) -> PromptAction {
+        self.buttons[self.focus].action
+    }
+
+    /// The action of the button whose label starts with `ch`.
+    pub fn action_for_key(&self, ch: char) -> Option<PromptAction> {
+        self.buttons
+            .iter()
+            .find(|button| button.label.starts_with(ch.to_ascii_uppercase()))
+            .map(|button| button.action)
+    }
+}
