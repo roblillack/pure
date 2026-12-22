@@ -522,12 +522,43 @@ fn converting_a_selection_to_code_creates_one_block() {
 }
 
 #[test]
-#[ignore = "#61: text beyond the right edge of a code block is invisible"]
 fn typing_at_the_end_of_a_long_code_line_is_visible() {
     let mut app = app(&format!("```\n{}\n```\n", "x".repeat(100)));
     app.key(KeyCode::End);
     app.type_text("QQQ");
     assert!(screen_contains(&app, "QQQ"));
+}
+
+#[test]
+fn long_code_lines_scroll_with_the_cursor() {
+    let digits: String = (0..10).map(|n| n.to_string().repeat(10)).collect();
+    let mut app = app(&format!("text\n\n```\n{digits}\nshort\n```\n"));
+    let row = |app: &TestApp| {
+        let y = app.buffer_lines().iter().position(|l| l.contains("222"));
+        y.expect("code line") as u16
+    };
+    let y = row(&app);
+    let line = |app: &TestApp| app.buffer_lines()[y as usize].trim().to_string();
+    assert!(line(&app).starts_with("000"), "{}", line(&app));
+    assert!(line(&app).ends_with('›'), "{}", line(&app));
+
+    app.key(KeyCode::Down);
+    app.key(KeyCode::End);
+    assert!(line(&app).starts_with('‹'), "{}", line(&app));
+    assert!(line(&app).ends_with("999"), "{}", line(&app));
+    let cursor = app.cursor_position().expect("cursor");
+    assert_eq!(cursor.y, y);
+
+    // Clicks hit the character that is shown.
+    app.click(cursor.x - 1, y);
+    app.type_text("X");
+    assert!(text(&app).contains("99X9\n"), "{}", text(&app));
+
+    app.key(KeyCode::Home);
+    assert!(line(&app).starts_with("000"), "{}", line(&app));
+    app.key(KeyCode::End);
+    app.key(KeyCode::Down);
+    assert!(line(&app).starts_with("000"), "{}", line(&app));
 }
 
 #[test]

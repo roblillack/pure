@@ -725,6 +725,36 @@ fn paste_into_heading(editor: &mut Editor, mut fragment: Document) -> EditResult
     editor.insert_document(&fragment)
 }
 
+/// Decides how far to scroll the line at the cursor to keep the cursor in view,
+/// moving by half a screen at a time.
+fn find_line_scroll(
+    display: &StructuredRichDisplay,
+    ctx: &mut dyn DrawContext,
+    current: Option<LineScroll>,
+) -> Option<LineScroll> {
+    let (x, row) = display.cursor_screen_position(ctx)?;
+    let x = x - display.x();
+    // The last column holds the marker for text beyond the edge.
+    let limit = (display.w() - 1).max(1);
+    if x < limit && current.is_none() {
+        return None;
+    }
+    let line = display.content_line_metrics().cursor_line_ordinal?;
+    // Stay where we are as long as the cursor is in view.
+    if let Some(current) = current
+        && current.line == line
+        && (1..limit).contains(&(x - current.offset))
+    {
+        return Some(LineScroll { row, ..current });
+    }
+    if x < limit {
+        return None;
+    }
+    let step = (display.w() / 2).max(1);
+    let offset = ((x - limit) / step + 1) * step;
+    Some(LineScroll { line, row, offset })
+}
+
 /// Splits plain text into paragraphs, which are separated by blank lines.
 fn split_at_blank_lines(text: &str) -> Vec<&str> {
     let mut paragraphs = Vec::new();
@@ -766,6 +796,17 @@ enum LinkEdit {
     Insert,
     /// Edit an existing link span.
     Existing { path: TreePath, index: usize },
+}
+
+/// How far the line at the cursor is scrolled to the left, because it is too long
+/// to fit on the screen. Only code and words without a place to break get there.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct LineScroll {
+    /// The number of the line in the layout.
+    line: usize,
+    /// The row it is drawn in.
+    row: i32,
+    offset: i32,
 }
 
 #[derive(Clone, Debug)]
@@ -812,6 +853,7 @@ pub struct App {
     /// Whether the viewport should keep the cursor visible (false after a
     /// manual scroll via wheel/Ctrl+arrows/scrollbar).
     follow_cursor: bool,
+    line_scroll: Option<LineScroll>,
     last_click_instant: Option<Instant>,
     last_click_position: Option<(u16, u16)>,
     last_click_button: Option<MouseButton>,
@@ -873,6 +915,7 @@ impl App {
             quit_after_save: false,
             confirm_new: false,
             follow_cursor: true,
+            line_scroll: None,
             last_click_instant: None,
             last_click_position: None,
             last_click_button: None,
@@ -1816,6 +1859,7 @@ impl App {
         let (page_bg, default_fg) = self.palette();
         let mut cursor_pos: Option<(i32, i32)> = None;
         let cursor_col: Option<usize>;
+        let mut drawn = false;
         {
             let buf = frame.buffer_mut();
             let mut ctx = RatatuiDrawContext::new(buf, area)
@@ -1824,8 +1868,23 @@ impl App {
             if follow {
                 self.display.ensure_cursor_visible(&mut ctx);
             }
-            self.display.draw(&mut ctx);
+            // The layout may be outdated before drawing, so check again after.
+            for _ in 0..2 {
+                let line_scroll = find_line_scroll(&self.display, &mut ctx, self.line_scroll);
+                if drawn && line_scroll == self.line_scroll {
+                    break;
+                }
+                self.line_scroll = line_scroll;
+                ctx.set_row_scroll(line_scroll.map(|scroll| (scroll.row, scroll.offset)));
+                ctx.clear(text_area);
+                self.display.draw(&mut ctx);
+                drawn = true;
+            }
+            ctx.draw_overflow_markers(text_area);
             cursor_pos = self.display.cursor_screen_position(&mut ctx).or(cursor_pos);
+            if let (Some((x, _)), Some(scroll)) = (&mut cursor_pos, self.line_scroll) {
+                *x -= scroll.offset;
+            }
             // Logical column relative to the line's text start, so centered or
             // indented lines (e.g. a centered H1) still report a natural column.
             cursor_col = self.display.cursor_column(&mut ctx);
@@ -3187,8 +3246,13 @@ impl App {
         {
             return None;
         }
-        let x = (column - area.x) as i32;
+        let mut x = (column - area.x) as i32;
         let y = (row - area.y) as i32;
+        if let Some(scroll) = self.line_scroll
+            && scroll.row == row as i32
+        {
+            x += scroll.offset;
+        }
         Some(self.display.xy_to_position(x, y))
     }
 }

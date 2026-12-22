@@ -220,6 +220,10 @@ pub struct RatatuiDrawContext<'a> {
     /// Clip regions (engine coordinates); effective clip is their intersection.
     clip: Vec<(i32, i32, i32, i32)>,
     focus: bool,
+    /// A row whose content is shifted to the left, and by how many cells.
+    row_scroll: Option<(i32, i32)>,
+    /// The rows with text beyond the right edge.
+    overflowing_rows: Vec<i32>,
     /// Whether to report caret-affinity support to the engine (see
     /// [`DrawContext::supports_caret_affinity`]). Driven by the user's config;
     /// defaults to on.
@@ -239,6 +243,8 @@ impl<'a> RatatuiDrawContext<'a> {
             default_fg: theme.plain_text.font_color,
             clip: Vec::new(),
             focus: true,
+            row_scroll: None,
+            overflowing_rows: Vec::new(),
             caret_affinity: true,
         }
     }
@@ -253,6 +259,39 @@ impl<'a> RatatuiDrawContext<'a> {
     pub fn with_caret_affinity(mut self, enabled: bool) -> Self {
         self.caret_affinity = enabled;
         self
+    }
+
+    /// Shift the content of a single row to the left, to show the end of a line
+    /// that is too long.
+    pub fn set_row_scroll(&mut self, row_scroll: Option<(i32, i32)>) {
+        self.row_scroll = row_scroll;
+    }
+
+    /// Reset what has been drawn to `area`.
+    pub fn clear(&mut self, area: Rect) {
+        self.overflowing_rows.clear();
+        for position in area.positions() {
+            if let Some(cell) = self.buf.cell_mut(position) {
+                cell.reset();
+            }
+        }
+    }
+
+    /// Mark the rows with text beyond the left or right edge of `area`.
+    pub fn draw_overflow_markers(&mut self, area: Rect) {
+        let left = self
+            .row_scroll
+            .take()
+            .map(|(row, _)| (area.left(), row, "‹"));
+        let right = std::mem::take(&mut self.overflowing_rows)
+            .into_iter()
+            .map(|row| (area.right().saturating_sub(1), row, "›"));
+        self.modifier = Modifier::empty();
+        self.deco = Modifier::empty();
+        self.color = TERMINAL_GRAY;
+        for (x, row, marker) in left.into_iter().chain(right) {
+            self.put(x as i32, row, Some(marker), false);
+        }
     }
 
     /// Set which colors map to the terminal's defaults — the page background
@@ -284,6 +323,13 @@ impl<'a> RatatuiDrawContext<'a> {
         }
     }
 
+    fn scroll_of_row(&self, y: i32) -> i32 {
+        match self.row_scroll {
+            Some((row, offset)) if row == y => offset,
+            _ => 0,
+        }
+    }
+
     /// True if (x, y) in engine coordinates passes every active clip rect.
     fn in_clip(&self, x: i32, y: i32) -> bool {
         self.clip
@@ -294,6 +340,7 @@ impl<'a> RatatuiDrawContext<'a> {
     /// Write a single cell at engine coordinates (x, y), honoring clip + buffer
     /// bounds. `bg_only` leaves the existing glyph intact (for rectangle fills).
     fn put(&mut self, x: i32, y: i32, symbol: Option<&str>, bg_only: bool) {
+        let x = x - self.scroll_of_row(y);
         if !self.in_clip(x, y) {
             return;
         }
@@ -455,6 +502,16 @@ impl DrawContext for RatatuiDrawContext<'_> {
             let mut buf = [0u8; 4];
             self.put(col, y, Some(ch.encode_utf8(&mut buf)), false);
             col += w as i32;
+        }
+
+        let end = x + UnicodeWidthStr::width(text.trim_end()) as i32 - self.scroll_of_row(y);
+        let edge = self.clip.iter().map(|&(cx, _, cw, _)| cx + cw).min();
+        if let Some(edge) = edge
+            && end > edge
+            && self.in_clip(edge - 1, y)
+            && !self.overflowing_rows.contains(&y)
+        {
+            self.overflowing_rows.push(y);
         }
     }
 
