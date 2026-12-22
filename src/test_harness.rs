@@ -108,6 +108,11 @@ impl TestApp {
     ) -> Self {
         let mut app = App::new(document, path, DocumentFormat::Ftml, None);
         app.set_config(config);
+        Self::with_app(width, height, app)
+    }
+
+    /// Like [`TestApp::new`], but for an app that has been set up already.
+    pub fn with_app(width: u16, height: u16, mut app: App) -> Self {
         app.set_interactive(false);
         let terminal = Terminal::new(TestBackend::new(width, height)).expect("test terminal");
         let mut test_app = Self { app, terminal };

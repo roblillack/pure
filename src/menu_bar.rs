@@ -22,6 +22,7 @@ pub enum AppAction {
     SelectAll,
     MoveUp,
     MoveDown,
+    CheckLinks,
     InsertLineBreak,
     InsertSiblingParagraph,
     InsertHorizontalRule,
@@ -100,6 +101,8 @@ pub const MENU_BAR: &[MenuDef] = &[
             MenuBarEntry::Separator,
             item("Move Up", Some("Alt+Up"), AppAction::MoveUp),
             item("Move Down", Some("Alt+Down"), AppAction::MoveDown),
+            MenuBarEntry::Separator,
+            item("Check Links...", None, AppAction::CheckLinks),
         ],
     },
     MenuDef {

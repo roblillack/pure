@@ -47,10 +47,12 @@ use tdoc::{Document, InlineStyle, ParagraphType, SourceDocument, gemini, html, m
 use crate::config::Config;
 use crate::file_dialog::{FileDialogKind, FileDialogResult, FileDialogState};
 use crate::link_dialog::{LinkDialogState, LinkField};
+use crate::links::{Anchors, LinkResolver, find_links};
 use crate::menu_bar::{
     AppAction, MENU_BAR, MenuBarEntry, MenuBarState, menu_at_column, menu_title_offset,
     menu_with_accel,
 };
+use crate::picker::{PickerItem, PickerState};
 use crate::prompt::{PromptAction, PromptState};
 use crate::ratatui_draw_context::{RatatuiDrawContext, terminal_theme};
 use crate::theme::Theme;
@@ -940,6 +942,9 @@ pub struct App {
     file_dialog: Option<FileDialogState>,
     link_dialog: Option<LinkDialogState>,
     link_edit: Option<LinkEdit>,
+    /// Checks and completes targets while the link dialog is open.
+    link_resolver: Option<LinkResolver>,
+    picker: Option<PickerState>,
     prompt: Option<PromptState>,
     /// Whether to quit as soon as the document is saved.
     quit_after_save: bool,
@@ -1008,6 +1013,8 @@ impl App {
             file_dialog: None,
             link_dialog: None,
             link_edit: None,
+            link_resolver: None,
+            picker: None,
             prompt: None,
             quit_after_save: false,
             confirm_new: false,
@@ -1515,6 +1522,18 @@ impl App {
         self.follow_cursor = true;
     }
 
+    /// Move the cursor and show what follows it.
+    fn go_to(&mut self, position: DocumentPosition) {
+        if let Some((y, _)) = self.display.position_content_y(&position) {
+            let max_scroll = self
+                .last_total_lines
+                .saturating_sub(self.last_viewport_height) as i32;
+            self.display.set_scroll((y - 1).clamp(0, max_scroll));
+        }
+        self.display.editor_mut().set_cursor(position);
+        self.follow_cursor = true;
+    }
+
     fn select_all(&mut self) {
         self.display.editor_mut().select_all();
         // The cursor is at the end now, but there is no need to go there.
@@ -1585,6 +1604,41 @@ impl App {
             self.link_edit = Some(LinkEdit::Insert);
             self.link_dialog = Some(LinkDialogState::new(String::new(), String::new(), false));
         }
+        self.link_resolver = Some(self.link_resolver());
+    }
+
+    fn link_resolver(&self) -> LinkResolver {
+        let document = self.display.editor().document();
+        let format = self.document_format;
+        let text = serialize_document(format, document, self.current_source()).unwrap_or_default();
+        let anchors = Anchors::new(format, document, &String::from_utf8_lossy(&text));
+        LinkResolver::new(self.file_path.as_deref(), anchors)
+    }
+
+    /// Call after every change to the target in the link dialog.
+    fn update_link_suggestions(&mut self) {
+        if let (Some(dialog), Some(resolver)) = (&mut self.link_dialog, &self.link_resolver) {
+            dialog.set_suggestions(resolver.complete(dialog.target()));
+        }
+    }
+
+    /// List all the links to files and headings that do not exist.
+    fn check_links(&mut self) {
+        let resolver = self.link_resolver();
+        let mut items = Vec::new();
+        for link in find_links(self.display.editor().document()) {
+            if let Some(problem) = resolver.problem(&link.target) {
+                items.push(PickerItem {
+                    label: format!("{}: {problem}", link.target),
+                    position: link.position,
+                });
+            }
+        }
+        if items.is_empty() {
+            self.status("No broken links");
+        } else {
+            self.picker = Some(PickerState::new("Broken Links", items));
+        }
     }
 
     fn accept_link_dialog(&mut self) {
@@ -1594,6 +1648,10 @@ impl App {
         let text = dialog.text().to_string();
         let target = dialog.target().to_string();
         let edit = self.link_edit.take();
+        let problem = self
+            .link_resolver
+            .take()
+            .and_then(|resolver| resolver.problem(&target));
         let result = match edit {
             Some(LinkEdit::Existing { path, index }) => {
                 if target.is_empty() {
@@ -1643,11 +1701,15 @@ impl App {
         };
         if result.is_ok() {
             self.after_edit(UndoKind::Other);
+            if let Some(problem) = problem {
+                self.status(format!("Broken link: {problem}"));
+            }
         }
     }
 
     fn cancel_link_dialog(&mut self) {
         self.link_dialog = None;
+        self.link_resolver = None;
         self.link_edit = None;
     }
 
@@ -1784,6 +1846,7 @@ impl App {
             AppAction::SelectAll => self.select_all(),
             AppAction::MoveUp => self.move_paragraphs(true),
             AppAction::MoveDown => self.move_paragraphs(false),
+            AppAction::CheckLinks => self.check_links(),
             AppAction::InsertLineBreak => self.insert_line_break(),
             AppAction::InsertSiblingParagraph => self.insert_continuation(),
             AppAction::InsertHorizontalRule => self.insert_horizontal_rule(),
@@ -1902,6 +1965,14 @@ impl App {
         Ok(())
     }
 
+    /// The text the document was loaded from, if it is in the current format.
+    fn current_source(&self) -> Option<&SourceDocument> {
+        self.source
+            .as_ref()
+            .filter(|(format, _)| *format == self.document_format)
+            .map(|(_, source)| source)
+    }
+
     /// Write the document to its file, replacing whatever is there. Returns
     /// whether that worked.
     fn write_file(&mut self) -> bool {
@@ -1910,12 +1981,7 @@ impl App {
         };
         let document = self.display.editor().document();
         let format = self.document_format;
-        let source = self
-            .source
-            .as_ref()
-            .filter(|(source_format, _)| *source_format == format)
-            .map(|(_, source)| source);
-        let result = serialize_document(format, document, source)
+        let result = serialize_document(format, document, self.current_source())
             .map_err(|err| anyhow::anyhow!("{err}"))
             .and_then(|content| {
                 fs::write(&path, &content)?;
@@ -2104,6 +2170,7 @@ impl App {
             || self.menu_bar.is_some()
             || self.file_dialog.is_some()
             || self.link_dialog.is_some()
+            || self.picker.is_some()
             || self.prompt.is_some();
 
         if !overlay_active
@@ -2138,6 +2205,9 @@ impl App {
         }
         if self.link_dialog.is_some() {
             self.render_link_dialog(frame, area);
+        }
+        if self.picker.is_some() {
+            self.render_picker(frame, area);
         }
         if self.prompt.is_some() {
             self.render_prompt(frame, area);
@@ -2423,7 +2493,12 @@ impl App {
 
         // Two input rows, a separator, the button row, and a footer, plus border.
         let width = 60.min(area.width.saturating_sub(4));
-        let height = 7u16.min(area.height.saturating_sub(2));
+        let suggestions = dialog.suggestions();
+        let list_rows = suggestions
+            .len()
+            .min(6)
+            .min(area.height.saturating_sub(9).into()) as u16;
+        let height = (7 + list_rows).min(area.height.saturating_sub(2));
         let popup_area = Rect::new(
             area.x + (area.width.saturating_sub(width)) / 2,
             area.y + (area.height.saturating_sub(height)) / 2,
@@ -2495,11 +2570,22 @@ impl App {
                 Style::default().fg(Color::DarkGray),
             )))
             .style(popup_style),
-            Rect::new(inner.x, inner.y + 2, inner.width, 1),
+            Rect::new(inner.x, inner.y + 2 + list_rows, inner.width, 1),
         );
 
+        if list_rows > 0 {
+            let items = suggestions.iter().map(|target| ListItem::new(&**target));
+            let list = List::new(items)
+                .highlight_style(self.theme.menu_selected_style())
+                .style(popup_style);
+            let mut state = ListState::default();
+            state.select(dialog.selected_suggestion());
+            let list_area = Rect::new(field_x, inner.y + 2, field_width, list_rows);
+            frame.render_stateful_widget(list, list_area, &mut state);
+        }
+
         // Button row: Open on the left, Cancel and Save flush right.
-        let button_row = inner.y + 3;
+        let button_row = inner.y + 3 + list_rows;
         let has_target = !dialog.target().trim().is_empty();
         let button_style = |field: LinkField, enabled: bool| -> Style {
             if dialog.focus() == field {
@@ -2550,6 +2636,10 @@ impl App {
         // Footer hints.
         let hint = if dialog.focus().is_button() {
             "Space: activate   Enter: save   Esc: cancel"
+        } else if dialog.selected_suggestion().is_some() {
+            "Enter: use this   Esc: cancel"
+        } else if list_rows > 0 {
+            "Enter: save   Esc: cancel   Tab: complete   Down: select"
         } else {
             "Enter: save   Esc: cancel   Tab: next"
         };
@@ -2559,8 +2649,65 @@ impl App {
                 self.theme.menu_disabled_style(),
             )))
             .style(popup_style),
-            Rect::new(inner.x, inner.y + 4, inner.width, 1),
+            Rect::new(inner.x, button_row + 1, inner.width, 1),
         );
+    }
+
+    fn render_picker(&self, frame: &mut Frame, area: Rect) {
+        let Some(picker) = &self.picker else {
+            return;
+        };
+        let matches = picker.matches();
+        let width = 60.min(area.width);
+        let height = (area.height * 2 / 3).max(5).min(area.height);
+        let popup_area = Rect::new(
+            area.x + (area.width - width) / 2,
+            area.y + (area.height - height) / 2,
+            width,
+            height,
+        );
+        let popup_style = self.theme.menu_style();
+        let block = Block::default()
+            .title(picker.title)
+            .borders(Borders::ALL)
+            .style(popup_style)
+            .border_style(Style::default().fg(Color::Gray));
+        let inner = block.inner(popup_area);
+        frame.render_widget(Clear, popup_area);
+        frame.render_widget(block, popup_area);
+        if inner.height < 3 || inner.width < 10 {
+            return;
+        }
+
+        let row = |y: u16| Rect::new(inner.x, y, inner.width, 1);
+        let label = "Filter: ";
+        let visible = inner.width as usize - label.len() - 1;
+        let typed = picker.filter().chars().count();
+        let shown: String = picker
+            .filter()
+            .chars()
+            .skip(typed.saturating_sub(visible))
+            .collect();
+        let caret = label.len() + shown.chars().count();
+        let line = Line::from(vec![
+            Span::styled(label, self.theme.menu_disabled_style()),
+            Span::raw(shown),
+        ]);
+        frame.render_widget(Paragraph::new(line).style(popup_style), row(inner.y));
+        frame.set_cursor_position(Position::new(inner.x + caret as u16, inner.y));
+
+        let items = matches.iter().map(|item| ListItem::new(&*item.label));
+        let list = List::new(items)
+            .highlight_style(self.theme.menu_selected_style())
+            .style(popup_style);
+        let mut state = ListState::default();
+        state.select((!matches.is_empty()).then(|| picker.selected()));
+        let list_area = Rect::new(inner.x, inner.y + 1, inner.width, inner.height - 2);
+        frame.render_stateful_widget(list, list_area, &mut state);
+
+        let hint = Paragraph::new("Enter: go there   Esc: cancel")
+            .style(popup_style.patch(self.theme.menu_disabled_style()));
+        frame.render_widget(hint, row(inner.bottom() - 1));
     }
 
     fn render_prompt(&self, frame: &mut Frame, area: Rect) {
@@ -2893,7 +3040,10 @@ impl App {
             Event::Paste(text) => {
                 if self.prompt.is_some() || self.context_menu.is_some() || self.menu_bar.is_some() {
                     // Nothing to paste into.
-                } else if self.file_dialog.is_some() || self.link_dialog.is_some() {
+                } else if self.file_dialog.is_some()
+                    || self.link_dialog.is_some()
+                    || self.picker.is_some()
+                {
                     self.handle_dialog_paste(&text);
                 } else {
                     self.paste_text(&text);
@@ -2910,6 +3060,9 @@ impl App {
             dialog.insert_str(&clean);
         } else if let Some(dialog) = &mut self.link_dialog {
             dialog.insert_str(&clean);
+            self.update_link_suggestions();
+        } else if let Some(picker) = &mut self.picker {
+            picker.insert_str(&clean);
         }
     }
 
@@ -2927,6 +3080,10 @@ impl App {
         }
         if self.link_dialog.is_some() {
             self.handle_link_dialog_key(key);
+            return Ok(());
+        }
+        if self.picker.is_some() {
+            self.handle_picker_key(key);
             return Ok(());
         }
         if self.context_menu.is_some() {
@@ -3250,20 +3407,68 @@ impl App {
         Ok(())
     }
 
+    fn handle_picker_key(&mut self, key: KeyEvent) {
+        let Some(picker) = &mut self.picker else {
+            return;
+        };
+        let page = (self.last_viewport_height / 2).max(1) as i32;
+        match key.code {
+            KeyCode::Esc => self.picker = None,
+            KeyCode::Enter => {
+                let position = picker.selected_position();
+                self.picker = None;
+                if let Some(position) = position {
+                    self.go_to(position);
+                }
+            }
+            KeyCode::Up => picker.move_selection(-1),
+            KeyCode::Down => picker.move_selection(1),
+            KeyCode::PageUp => picker.move_selection(-page),
+            KeyCode::PageDown => picker.move_selection(page),
+            KeyCode::Backspace => picker.backspace(),
+            KeyCode::Char(ch) if !key.modifiers.contains(KeyModifiers::CONTROL) => {
+                picker.insert_str(ch.encode_utf8(&mut [0; 4]));
+            }
+            _ => {}
+        }
+    }
+
     fn handle_link_dialog_key(&mut self, key: KeyEvent) {
+        let target = |app: &Self| app.link_dialog.as_ref().map(|d| d.target().to_string());
+        let before = target(self);
+        self.edit_link_dialog(key);
+        if target(self) != before {
+            self.update_link_suggestions();
+        }
+    }
+
+    fn edit_link_dialog(&mut self, key: KeyEvent) {
         let code = key.code;
         let shift = key.modifiers.contains(KeyModifiers::SHIFT);
         let ctrl = key.modifiers.contains(KeyModifiers::CONTROL);
         match code {
             KeyCode::Esc => self.cancel_link_dialog(),
-            KeyCode::Enter => self.accept_link_dialog(),
+            KeyCode::Enter => {
+                let accepted = self.link_dialog.as_mut().map(|d| d.accept_suggestion());
+                if accepted == Some(false) {
+                    self.accept_link_dialog();
+                }
+            }
             KeyCode::Tab | KeyCode::Down => {
                 if let Some(d) = &mut self.link_dialog {
-                    d.focus_next();
+                    let handled = match code {
+                        KeyCode::Tab => d.complete_target(),
+                        _ => d.move_suggestion(1),
+                    };
+                    if !handled {
+                        d.focus_next();
+                    }
                 }
             }
             KeyCode::BackTab | KeyCode::Up => {
-                if let Some(d) = &mut self.link_dialog {
+                if let Some(d) = &mut self.link_dialog
+                    && !(code == KeyCode::Up && d.move_suggestion(-1))
+                {
                     d.focus_prev();
                 }
             }
@@ -3350,7 +3555,11 @@ impl App {
             return self.handle_menu_mouse(mouse);
         }
         // The dialogs ignore the mouse for now.
-        if self.prompt.is_some() || self.file_dialog.is_some() || self.link_dialog.is_some() {
+        if self.prompt.is_some()
+            || self.file_dialog.is_some()
+            || self.link_dialog.is_some()
+            || self.picker.is_some()
+        {
             return Ok(());
         }
 
