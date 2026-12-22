@@ -31,12 +31,15 @@ use ratatui::{
     layout::{Constraint, Direction, Layout, Position, Rect},
     style::{Color, Modifier, Style},
     text::{Line, Span},
-    widgets::{Block, Borders, Clear, List, ListItem, ListState, Paragraph},
+    widgets::{Block, Borders, Clear, List, ListItem, ListState, Paragraph, Wrap},
 };
+use rutle::editor::EditResult;
 use rutle::render_context::RenderContext as DrawContext;
 use rutle::tree_edit::ContainerKind;
-use rutle::tree_path::TreePath;
-use rutle::{BlockType, DocumentPosition, Renderer as StructuredRichDisplay, UndoKind};
+use rutle::tree_path::{PathSegment, TreePath};
+use rutle::{
+    BlockType, DocumentPosition, Editor, Renderer as StructuredRichDisplay, UndoKind, tree_walk,
+};
 use tdoc::ftml::{Writer, parse};
 use tdoc::{Document, InlineStyle, ParagraphType, SourceDocument, gemini, html, markdown};
 
@@ -46,6 +49,7 @@ use crate::link_dialog::{LinkDialogState, LinkField};
 use crate::menu_bar::{
     AppAction, MENU_BAR, MenuBarEntry, MenuBarState, menu_title_offset, menu_with_accel,
 };
+use crate::prompt::{PromptAction, PromptState};
 use crate::ratatui_draw_context::{RatatuiDrawContext, terminal_theme};
 use crate::theme::Theme;
 
@@ -96,6 +100,9 @@ pub struct LoadedDocument {
     /// The text of the file, for formats that can be saved without reformatting
     /// what wasn't edited. Pass it on to [`App::set_source`].
     pub source: Option<SourceDocument>,
+    /// What is in the file, `None` if it does not exist yet. Pass it on to
+    /// [`App::set_file_content`].
+    pub content: Option<String>,
     /// Something to tell the user, if there is anything unusual.
     pub message: Option<String>,
 }
@@ -107,6 +114,7 @@ pub fn load_document(path: &PathBuf) -> Result<LoadedDocument> {
             document: Document::new(),
             format,
             source: None,
+            content: None,
             message: Some("New document".to_string()),
         });
     }
@@ -115,12 +123,13 @@ pub fn load_document(path: &PathBuf) -> Result<LoadedDocument> {
         fs::read_to_string(path).with_context(|| format!("failed to read {}", path.display()))?;
     // Never fall back to an empty document here: it would keep the file's path,
     // so the next save would overwrite the file with nothing.
-    let (document, source) = parse_document(format, content)
+    let (document, source) = parse_document(format, content.clone())
         .map_err(|err| anyhow::anyhow!("failed to parse {}: {err}", path.display()))?;
     Ok(LoadedDocument {
         document,
         format,
         source,
+        content: Some(content),
         message: None,
     })
 }
@@ -696,6 +705,80 @@ fn open_in_browser(url: &str) -> io::Result<()> {
         .map(|_child| ())
 }
 
+/// Inserts a fragment into the heading at the cursor. `insert_document` always
+/// splits headings, so let the first paragraph flow into the text here.
+fn paste_into_heading(editor: &mut Editor, mut fragment: Document) -> EditResult {
+    let flows = match &fragment.paragraphs[..] {
+        [] => return Ok(()),
+        [only] => !matches!(
+            only,
+            tdoc::Paragraph::HorizontalRule | tdoc::Paragraph::Table { .. }
+        ),
+        [first, ..] => matches!(first, tdoc::Paragraph::Text { .. }),
+    };
+    if flows {
+        for run in tree_walk::leaf_inline(&fragment, &TreePath::root(0)) {
+            editor.insert_inline_at_cursor(run)?;
+        }
+        fragment.paragraphs.remove(0);
+    }
+    editor.insert_document(&fragment)
+}
+
+/// Decides how far to scroll the line at the cursor to keep the cursor in view,
+/// moving by half a screen at a time.
+fn find_line_scroll(
+    display: &StructuredRichDisplay,
+    ctx: &mut dyn DrawContext,
+    current: Option<LineScroll>,
+) -> Option<LineScroll> {
+    let (x, row) = display.cursor_screen_position(ctx)?;
+    let x = x - display.x();
+    // The last column holds the marker for text beyond the edge.
+    let limit = (display.w() - 1).max(1);
+    if x < limit && current.is_none() {
+        return None;
+    }
+    let line = display.content_line_metrics().cursor_line_ordinal?;
+    // Stay where we are as long as the cursor is in view.
+    if let Some(current) = current
+        && current.line == line
+        && (1..limit).contains(&(x - current.offset))
+    {
+        return Some(LineScroll { row, ..current });
+    }
+    if x < limit {
+        return None;
+    }
+    let step = (display.w() / 2).max(1);
+    let offset = ((x - limit) / step + 1) * step;
+    Some(LineScroll { line, row, offset })
+}
+
+/// Splits plain text into paragraphs, which are separated by blank lines.
+fn split_at_blank_lines(text: &str) -> Vec<&str> {
+    let mut paragraphs = Vec::new();
+    let mut start = 0;
+    let mut pos = 0;
+    while let Some(newline) = text[pos..].find('\n').map(|i| pos + i) {
+        pos = newline + 1;
+        // Skip all the blank lines that follow.
+        let mut next = pos;
+        while let Some(len) = text[next..].find('\n')
+            && text[next..next + len].trim().is_empty()
+        {
+            next += len + 1;
+        }
+        if next > pos {
+            paragraphs.push(&text[start..newline]);
+            start = next;
+            pos = next;
+        }
+    }
+    paragraphs.push(&text[start..]);
+    paragraphs
+}
+
 /// What a cut or copy leaves on the internal clipboard.
 struct ClipboardContents {
     /// Plain-text rendering — offered to the system clipboard via OSC 52.
@@ -713,6 +796,17 @@ enum LinkEdit {
     Insert,
     /// Edit an existing link span.
     Existing { path: TreePath, index: usize },
+}
+
+/// How far the line at the cursor is scrolled to the left, because it is too long
+/// to fit on the screen. Only code and words without a place to break get there.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct LineScroll {
+    /// The number of the line in the layout.
+    line: usize,
+    /// The row it is drawn in.
+    row: i32,
+    offset: i32,
 }
 
 #[derive(Clone, Debug)]
@@ -735,7 +829,13 @@ pub struct App {
     /// What the file looked like when it was last loaded or saved, along with
     /// the format it is in. Saving copies everything that wasn't edited.
     source: Option<(DocumentFormat, SourceDocument)>,
+    /// The content of the file when it was last loaded or saved, to notice when
+    /// another program changes it.
+    file_content: Option<Vec<u8>>,
+    /// The document as it was last loaded or saved.
+    saved_document: Document,
     should_quit: bool,
+    /// Whether the document differs from `saved_document`.
     dirty: bool,
     status_message: Option<(String, Instant)>,
     clipboard: Option<ClipboardContents>,
@@ -744,11 +844,16 @@ pub struct App {
     file_dialog: Option<FileDialogState>,
     link_dialog: Option<LinkDialogState>,
     link_edit: Option<LinkEdit>,
-    /// Whether the next New command may discard unsaved changes.
+    prompt: Option<PromptState>,
+    /// Whether to quit as soon as the document is saved.
+    quit_after_save: bool,
+    /// Whether the next New command may discard unsaved changes: only while the
+    /// warning about them is shown.
     confirm_new: bool,
     /// Whether the viewport should keep the cursor visible (false after a
     /// manual scroll via wheel/Ctrl+arrows/scrollbar).
     follow_cursor: bool,
+    line_scroll: Option<LineScroll>,
     last_click_instant: Option<Instant>,
     last_click_position: Option<(u16, u16)>,
     last_click_button: Option<MouseButton>,
@@ -787,6 +892,7 @@ impl App {
         // The terminal draws its own hardware caret; don't double-render.
         display.set_cursor_visible(false);
         display.editor_mut().set_document(document);
+        let saved_document = display.editor().document().clone();
 
         Self {
             display,
@@ -794,6 +900,8 @@ impl App {
             file_path: path,
             document_format: format,
             source: None,
+            file_content: None,
+            saved_document,
             should_quit: false,
             dirty: false,
             status_message: initial_status.map(|msg| (msg, Instant::now())),
@@ -803,8 +911,11 @@ impl App {
             file_dialog: None,
             link_dialog: None,
             link_edit: None,
+            prompt: None,
+            quit_after_save: false,
             confirm_new: false,
             follow_cursor: true,
+            line_scroll: None,
             last_click_instant: None,
             last_click_position: None,
             last_click_button: None,
@@ -835,6 +946,12 @@ impl App {
         self.source = source.map(|source| (self.document_format, source));
     }
 
+    /// Hand over the content of the file the document was loaded from. Call once
+    /// after [`App::new`]; without it, saving asks before it replaces the file.
+    pub fn set_file_content(&mut self, content: Option<String>) {
+        self.file_content = content.map(String::into_bytes);
+    }
+
     /// Status-bar word count, memoized on the editor's revision so the
     /// O(document) walk runs only after an edit, not on every redraw.
     fn word_count(&mut self) -> usize {
@@ -863,6 +980,12 @@ impl App {
         self.display.editor().document()
     }
 
+    /// Call when the document matches what is in the file.
+    fn mark_saved(&mut self) {
+        self.saved_document = self.display.editor().document().clone();
+        self.dirty = false;
+    }
+
     /// Whether the document counts as having unsaved changes.
     #[cfg(test)]
     pub(crate) fn is_dirty(&self) -> bool {
@@ -882,15 +1005,18 @@ impl App {
             && at.elapsed() >= STATUS_TIMEOUT
         {
             self.status_message = None;
+            self.confirm_new = false;
         }
     }
 
     fn status(&mut self, message: impl Into<String>) {
         self.status_message = Some((message.into(), Instant::now()));
+        self.confirm_new = false;
     }
 
-    fn mark_dirty(&mut self) {
-        self.dirty = true;
+    /// Call after everything that may have changed the document.
+    fn update_dirty(&mut self) {
+        self.dirty = *self.display.editor().document() != self.saved_document;
         self.confirm_new = false;
     }
 
@@ -925,7 +1051,7 @@ impl App {
         self.display
             .editor_mut()
             .commit_undo_step(kind, Instant::now());
-        self.mark_dirty();
+        self.update_dirty();
         self.follow_cursor = true;
     }
 
@@ -937,7 +1063,9 @@ impl App {
     }
 
     fn insert_paragraph_break(&mut self) {
-        let _ = self.display.editor_mut().insert_newline();
+        if !self.insert_paragraph_below_atomic_block() {
+            let _ = self.display.editor_mut().insert_newline();
+        }
         self.after_edit(UndoKind::Other);
     }
 
@@ -949,8 +1077,33 @@ impl App {
     /// A continuation paragraph (Ctrl+P): another paragraph inside the current list item /
     /// quote, rather than a new list item the way Enter would.
     fn insert_continuation(&mut self) {
-        let _ = self.display.editor_mut().insert_continuation();
+        if !self.insert_paragraph_below_atomic_block() {
+            let _ = self.display.editor_mut().insert_continuation();
+        }
         self.after_edit(UndoKind::Other);
+    }
+
+    /// Tables and rules cannot be split, so on one of them, start a paragraph
+    /// below the whole top-level block instead. Returns whether it did.
+    fn insert_paragraph_below_atomic_block(&mut self) -> bool {
+        let editor = self.display.editor_mut();
+        let atomic = matches!(
+            editor.current_block_type(),
+            BlockType::Table { .. } | BlockType::HorizontalRule
+        );
+        let cursor = editor.cursor();
+        let Some(PathSegment::Paragraph(index)) = cursor.path.segments().first() else {
+            return false;
+        };
+        if !atomic || editor.selection().is_some() {
+            return false;
+        }
+        let below = index + 1;
+        let paragraphs = &mut editor.document_mut().paragraphs;
+        paragraphs.insert(below, tdoc::Paragraph::new_text());
+        editor.after_external_change();
+        editor.set_cursor(DocumentPosition::at(TreePath::root(below), 0));
+        true
     }
 
     /// A thematic break. The engine always places it as a *top-level* block —
@@ -1072,7 +1225,7 @@ impl App {
     fn undo(&mut self) {
         if self.display.editor_mut().undo() {
             self.follow_cursor = true;
-            self.mark_dirty();
+            self.update_dirty();
         } else {
             self.status("Nothing to undo");
         }
@@ -1081,7 +1234,7 @@ impl App {
     fn redo(&mut self) {
         if self.display.editor_mut().redo() {
             self.follow_cursor = true;
-            self.mark_dirty();
+            self.update_dirty();
         } else {
             self.status("Nothing to redo");
         }
@@ -1123,28 +1276,60 @@ impl App {
             self.status("Nothing to paste — use the terminal's paste shortcut instead");
             return;
         };
-        match &contents.fragment {
-            Some(doc) => {
-                let doc = doc.clone();
-                let _ = self.display.editor_mut().insert_document(&doc);
-            }
-            None => {
-                let text = contents.text.clone();
-                let _ = self.display.editor_mut().insert_text(&text);
-            }
+        let editor = self.display.editor_mut();
+        if editor.selection().is_some() {
+            let _ = editor.delete_selection();
         }
+        let _ = match (&contents.fragment, editor.current_block_type()) {
+            // Code holds nothing but text.
+            (None, _) | (_, BlockType::CodeBlock { .. }) => editor.insert_text(&contents.text),
+            (Some(fragment), BlockType::Heading { .. }) => {
+                paste_into_heading(editor, fragment.clone())
+            }
+            (Some(fragment), _) => editor.insert_document(fragment),
+        };
         self.after_edit(UndoKind::Other);
     }
 
+    /// Insert text pasted through the terminal.
     fn paste_text(&mut self, text: &str) {
-        let _ = self.display.editor_mut().insert_text(text);
+        // Many terminals send a carriage return for every line break.
+        let text = text.replace("\r\n", "\n").replace('\r', "\n");
+        let editor = self.display.editor_mut();
+        if editor.selection().is_some() {
+            let _ = editor.delete_selection();
+        }
+        if matches!(editor.current_block_type(), BlockType::CodeBlock { .. }) {
+            let _ = editor.insert_text(&text);
+        } else {
+            for (index, paragraph) in split_at_blank_lines(&text).into_iter().enumerate() {
+                // An empty paragraph is as good as a new one.
+                if index > 0
+                    && tree_walk::leaf_text_len(editor.document(), &editor.cursor().path) > 0
+                {
+                    let _ = editor.insert_newline();
+                }
+                if !paragraph.is_empty() {
+                    let _ = editor.insert_text(paragraph);
+                }
+            }
+        }
         self.after_edit(UndoKind::Other);
     }
 
     // ----- cursor movement -------------------------------------------------
 
     fn move_horizontal(&mut self, right: bool, word: bool, extend: bool) {
+        self.follow_cursor = true;
         let editor = self.display.editor_mut();
+        if !word
+            && !extend
+            && let Some((a, b)) = editor.selection()
+            && a != b
+        {
+            editor.set_cursor(if right { a.max(b) } else { a.min(b) });
+            return;
+        }
         match (right, word, extend) {
             (true, false, false) => editor.move_cursor_right(),
             (true, false, true) => editor.move_cursor_right_extend(),
@@ -1155,7 +1340,6 @@ impl App {
             (false, true, false) => editor.move_word_left(),
             (false, true, true) => editor.move_word_left_extend(),
         }
-        self.follow_cursor = true;
     }
 
     fn move_vertical(&mut self, down: bool, extend: bool) {
@@ -1177,6 +1361,34 @@ impl App {
     fn move_line_end(&mut self, extend: bool) {
         self.with_ctx(|d, ctx| d.move_cursor_visual_line_end_precise(extend, ctx));
         self.follow_cursor = true;
+    }
+
+    fn move_document_edge(&mut self, end: bool, extend: bool) {
+        let editor = self.display.editor_mut();
+        let document = editor.document();
+        let position = if end {
+            tree_walk::last_leaf_path(document).map(|path| {
+                let len = tree_walk::leaf_text_len(document, &path);
+                DocumentPosition::at(path, len)
+            })
+        } else {
+            tree_walk::first_leaf_path(document).map(|path| DocumentPosition::at(path, 0))
+        };
+        let Some(position) = position else {
+            return;
+        };
+        if extend {
+            editor.extend_selection_to(position);
+        } else {
+            editor.set_cursor(position);
+        }
+        self.follow_cursor = true;
+    }
+
+    fn select_all(&mut self) {
+        self.display.editor_mut().select_all();
+        // The cursor is at the end now, but there is no need to go there.
+        self.follow_cursor = false;
     }
 
     fn move_page(&mut self, down: bool, extend: bool) {
@@ -1431,7 +1643,7 @@ impl App {
             AppAction::Open => self.open_file_dialog(FileDialogKind::Open),
             AppAction::Save => self.save()?,
             AppAction::SaveAs => self.open_file_dialog(FileDialogKind::SaveAs),
-            AppAction::Quit => self.should_quit = true,
+            AppAction::Quit => self.quit(),
             AppAction::Undo => self.undo(),
             AppAction::Redo => self.redo(),
             AppAction::Cut => {
@@ -1441,6 +1653,7 @@ impl App {
                 self.copy_selection();
             }
             AppAction::Paste => self.paste_from_clipboard(),
+            AppAction::SelectAll => self.select_all(),
             AppAction::InsertLineBreak => self.insert_line_break(),
             AppAction::InsertSiblingParagraph => self.insert_continuation(),
             AppAction::InsertHorizontalRule => self.insert_horizontal_rule(),
@@ -1452,13 +1665,57 @@ impl App {
 
     // ----- file I/O --------------------------------------------------------
 
+    /// Quit, but ask first if there are unsaved changes.
+    fn quit(&mut self) {
+        if self.dirty {
+            self.prompt = Some(PromptState::quit(&self.file_name()));
+        } else {
+            self.should_quit = true;
+        }
+    }
+
+    fn run_prompt_action(&mut self, action: PromptAction) -> Result<()> {
+        self.prompt = None;
+        match action {
+            PromptAction::SaveAndQuit => {
+                self.quit_after_save = true;
+                self.save()?;
+            }
+            PromptAction::Overwrite => {
+                self.write_file();
+            }
+            PromptAction::DiscardAndQuit => self.should_quit = true,
+            PromptAction::Cancel => self.quit_after_save = false,
+        }
+        Ok(())
+    }
+
+    /// The name of the file without its directory, which may be too long for a
+    /// dialog.
+    fn file_name(&self) -> String {
+        self.file_path
+            .as_ref()
+            .and_then(|p| p.file_name())
+            .map(|name| name.to_string_lossy().into_owned())
+            .unwrap_or_else(|| "Untitled".to_string())
+    }
+
+    /// The path of the document as shown to the user.
+    fn document_name(&self) -> String {
+        self.file_path
+            .as_ref()
+            .map(|p| p.display().to_string())
+            .unwrap_or_else(|| "Untitled".to_string())
+    }
+
     fn new_document(&mut self) {
+        self.prune_status_message();
         if self.dirty && !self.confirm_new {
-            self.confirm_new = true;
             self.status("Unsaved changes — select New again to discard them");
+            self.confirm_new = true;
             return;
         }
-        self.replace_document(Document::new(), None, DocumentFormat::Ftml, None);
+        self.replace_document(Document::new(), None, DocumentFormat::Ftml, None, None);
         self.status("New document");
     }
 
@@ -1468,13 +1725,15 @@ impl App {
         path: Option<PathBuf>,
         format: DocumentFormat,
         source: Option<SourceDocument>,
+        content: Option<String>,
     ) {
         self.display.editor_mut().set_document(document);
         self.display.set_scroll(0);
         self.file_path = path;
         self.document_format = format;
         self.set_source(source);
-        self.dirty = false;
+        self.set_file_content(content);
+        self.mark_saved();
         self.confirm_new = false;
         self.follow_cursor = true;
     }
@@ -1485,7 +1744,13 @@ impl App {
                 let label = loaded
                     .message
                     .unwrap_or_else(|| format!("Opened {}", path.display()));
-                self.replace_document(loaded.document, Some(path), loaded.format, loaded.source);
+                self.replace_document(
+                    loaded.document,
+                    Some(path),
+                    loaded.format,
+                    loaded.source,
+                    loaded.content,
+                );
                 self.status(label);
             }
             Err(err) => self.status(format!("Open failed: {err}")),
@@ -1493,9 +1758,25 @@ impl App {
     }
 
     pub fn save(&mut self) -> Result<()> {
-        let Some(path) = self.file_path.clone() else {
+        let Some(path) = &self.file_path else {
             self.open_file_dialog(FileDialogKind::SaveAs);
             return Ok(());
+        };
+        if let Ok(content) = fs::read(path)
+            && self.file_content.as_ref() != Some(&content)
+        {
+            self.prompt = Some(PromptState::overwrite(&self.file_name()));
+            return Ok(());
+        }
+        self.write_file();
+        Ok(())
+    }
+
+    /// Write the document to its file, replacing whatever is there. Returns
+    /// whether that worked.
+    fn write_file(&mut self) -> bool {
+        let Some(path) = self.file_path.clone() else {
+            return false;
         };
         let document = self.display.editor().document();
         let format = self.document_format;
@@ -1513,19 +1794,22 @@ impl App {
 
         match result {
             Ok(content) => {
+                self.file_content = Some(content.clone());
                 // The next save builds on what is in the file now.
                 let source = String::from_utf8(content)
                     .ok()
                     .and_then(|content| parse_document(format, content).ok())
                     .and_then(|(_, source)| source);
                 self.set_source(source);
-                self.dirty = false;
+                self.mark_saved();
+                self.should_quit |= self.quit_after_save;
                 self.status(format!("Saved {}", path.display()));
-                Ok(())
+                true
             }
             Err(err) => {
+                self.quit_after_save = false;
                 self.status(format!("Save failed: {err}"));
-                Ok(())
+                false
             }
         }
     }
@@ -1534,17 +1818,21 @@ impl App {
         let format = match DocumentFormat::from_path(&path) {
             Ok(format) => format,
             Err(err) => {
+                self.quit_after_save = false;
                 self.status(format!("Save failed: {err}"));
                 return;
             }
         };
-        let previous_path = self.file_path.take();
-        let previous_format = self.document_format;
-        self.document_format = format;
-        self.file_path = Some(path);
-        if self.save().is_err() || self.file_path.is_none() {
-            self.file_path = previous_path;
+        if self.file_path.as_deref() == Some(path.as_path()) {
+            let _ = self.save();
+            return;
+        }
+        // The dialog has already asked before replacing another file.
+        let previous_format = std::mem::replace(&mut self.document_format, format);
+        let previous_path = self.file_path.replace(path);
+        if !self.write_file() {
             self.document_format = previous_format;
+            self.file_path = previous_path;
         }
     }
 
@@ -1635,6 +1923,7 @@ impl App {
         let (page_bg, default_fg) = self.palette();
         let mut cursor_pos: Option<(i32, i32)> = None;
         let cursor_col: Option<usize>;
+        let mut drawn = false;
         {
             let buf = frame.buffer_mut();
             let mut ctx = RatatuiDrawContext::new(buf, area)
@@ -1643,8 +1932,23 @@ impl App {
             if follow {
                 self.display.ensure_cursor_visible(&mut ctx);
             }
-            self.display.draw(&mut ctx);
+            // The layout may be outdated before drawing, so check again after.
+            for _ in 0..2 {
+                let line_scroll = find_line_scroll(&self.display, &mut ctx, self.line_scroll);
+                if drawn && line_scroll == self.line_scroll {
+                    break;
+                }
+                self.line_scroll = line_scroll;
+                ctx.set_row_scroll(line_scroll.map(|scroll| (scroll.row, scroll.offset)));
+                ctx.clear(text_area);
+                self.display.draw(&mut ctx);
+                drawn = true;
+            }
+            ctx.draw_overflow_markers(text_area);
             cursor_pos = self.display.cursor_screen_position(&mut ctx).or(cursor_pos);
+            if let (Some((x, _)), Some(scroll)) = (&mut cursor_pos, self.line_scroll) {
+                *x -= scroll.offset;
+            }
             // Logical column relative to the line's text start, so centered or
             // indented lines (e.g. a centered H1) still report a natural column.
             cursor_col = self.display.cursor_column(&mut ctx);
@@ -1669,7 +1973,8 @@ impl App {
         let overlay_active = self.context_menu.is_some()
             || self.menu_bar.is_some()
             || self.file_dialog.is_some()
-            || self.link_dialog.is_some();
+            || self.link_dialog.is_some()
+            || self.prompt.is_some();
 
         if !overlay_active
             && let Some((x, y)) = cursor_pos
@@ -1702,6 +2007,9 @@ impl App {
         }
         if self.link_dialog.is_some() {
             self.render_link_dialog(frame, area);
+        }
+        if self.prompt.is_some() {
+            self.render_prompt(frame, area);
         }
     }
 
@@ -1752,11 +2060,7 @@ impl App {
 
         // Classic Pure showed the path as given (with its directory), not just
         // the file name.
-        let name = self
-            .file_path
-            .as_ref()
-            .map(|p| p.display().to_string())
-            .unwrap_or_else(|| "Untitled".to_string());
+        let name = self.document_name();
         let dirty = if self.dirty { "*" } else { "" };
         let lines = self.content_lines.max(1);
         let words = self.word_count();
@@ -2128,6 +2432,65 @@ impl App {
         );
     }
 
+    fn render_prompt(&self, frame: &mut Frame, area: Rect) {
+        let Some(prompt) = &self.prompt else {
+            return;
+        };
+        let popup_style = self.theme.menu_style();
+        let width = 60.min(area.width);
+        let height = 6.min(area.height);
+        let popup_area = Rect::new(
+            area.x + (area.width - width) / 2,
+            area.y + (area.height - height) / 2,
+            width,
+            height,
+        );
+        let block = Block::default()
+            .title(prompt.title)
+            .borders(Borders::ALL)
+            .style(popup_style)
+            .border_style(Style::default().fg(Color::Gray));
+        let inner = block.inner(popup_area);
+        frame.render_widget(Clear, popup_area);
+        frame.render_widget(block, popup_area);
+
+        frame.render_widget(
+            Paragraph::new(prompt.message.as_str())
+                .style(popup_style)
+                .wrap(Wrap { trim: true }),
+            Rect::new(
+                inner.x,
+                inner.y,
+                inner.width,
+                inner.height.saturating_sub(1).max(1),
+            )
+            .intersection(inner),
+        );
+
+        let mut spans = Vec::new();
+        for (index, button) in prompt.buttons.iter().enumerate() {
+            let style = if index == prompt.focus() {
+                self.theme.menu_selected_style()
+            } else {
+                popup_style
+            };
+            // The first letter activates the button.
+            let (key, rest) = button.label.split_at(1);
+            if index > 0 {
+                spans.push(Span::raw(" "));
+            }
+            spans.push(Span::styled("[ ", style));
+            spans.push(Span::styled(key, style.add_modifier(Modifier::UNDERLINED)));
+            spans.push(Span::styled(rest, style));
+            spans.push(Span::styled(" ]", style));
+        }
+        let buttons = Rect::new(inner.x, inner.bottom().saturating_sub(1), inner.width, 1);
+        frame.render_widget(
+            Paragraph::new(Line::from(spans).right_aligned()).style(popup_style),
+            buttons.intersection(inner),
+        );
+    }
+
     fn render_menu_bar(&self, frame: &mut Frame, area: Rect) {
         let Some(state) = &self.menu_bar else {
             return;
@@ -2391,7 +2754,9 @@ impl App {
             Event::Key(key) => self.handle_key(key)?,
             Event::Mouse(mouse) => self.handle_mouse(mouse),
             Event::Paste(text) => {
-                if self.file_dialog.is_some() || self.link_dialog.is_some() {
+                if self.prompt.is_some() {
+                    // Nothing to paste into.
+                } else if self.file_dialog.is_some() || self.link_dialog.is_some() {
                     self.handle_dialog_paste(&text);
                 } else {
                     self.paste_text(&text);
@@ -2417,6 +2782,9 @@ impl App {
         }
 
         // Modal overlays consume keys first.
+        if self.prompt.is_some() {
+            return self.handle_prompt_key(key);
+        }
         if self.file_dialog.is_some() {
             return self.handle_file_dialog_key(key);
         }
@@ -2453,10 +2821,13 @@ impl App {
 
         match (code, ctrl, alt) {
             // File / app
-            (KeyCode::Char('q'), true, _) => self.should_quit = true,
+            (KeyCode::Char('q'), true, _) => self.quit(),
             (KeyCode::Char('s'), true, _) => self.save()?,
             (KeyCode::Char('o'), true, _) => self.open_file_dialog(FileDialogKind::Open),
             (KeyCode::Char('n'), true, _) => self.new_document(),
+            // Terminals disagree on whether Shift changes the letter.
+            (KeyCode::Char('z' | 'Z'), true, _) if shift => self.redo(),
+            (KeyCode::Char('a' | 'A'), true, _) if shift => self.select_all(),
             (KeyCode::Char('z'), true, _) => self.undo(),
             (KeyCode::Char('y'), true, _) => self.redo(),
             (KeyCode::Char('c'), true, _) => {
@@ -2490,6 +2861,9 @@ impl App {
             (KeyCode::Left, true, _) => self.move_horizontal(false, true, shift),
             (KeyCode::Right, true, _) => self.move_horizontal(true, true, shift),
 
+            (KeyCode::Home, true, _) => self.move_document_edge(false, shift),
+            (KeyCode::End, true, _) => self.move_document_edge(true, shift),
+
             // Emacs-style line nav
             (KeyCode::Char('a'), true, _) => self.move_line_start(false),
             (KeyCode::Char('e'), true, _) => self.move_line_end(false),
@@ -2502,6 +2876,9 @@ impl App {
             (KeyCode::Delete, false, false) => self.delete_forward(),
             (KeyCode::Tab, false, false) => self.tab(false),
             (KeyCode::BackTab, _, _) => self.tab(true),
+            // Most terminals send the same code for Ctrl+] and Ctrl+5, which is
+            // reported as the latter.
+            (KeyCode::Char(']' | '5'), true, false) => self.tab(false),
 
             // Plain movement
             (KeyCode::Left, false, false) => self.move_horizontal(false, false, shift),
@@ -2630,11 +3007,40 @@ impl App {
         Ok(())
     }
 
+    fn handle_prompt_key(&mut self, key: KeyEvent) -> Result<()> {
+        let Some(prompt) = &mut self.prompt else {
+            return Ok(());
+        };
+        let action = match key.code {
+            KeyCode::Esc => Some(PromptAction::Cancel),
+            KeyCode::Enter => Some(prompt.focused_action()),
+            KeyCode::Char(ch) if !key.modifiers.contains(KeyModifiers::CONTROL) => {
+                prompt.action_for_key(ch)
+            }
+            KeyCode::Left | KeyCode::BackTab => {
+                prompt.move_focus(-1);
+                None
+            }
+            KeyCode::Right | KeyCode::Tab => {
+                prompt.move_focus(1);
+                None
+            }
+            _ => None,
+        };
+        match action {
+            Some(action) => self.run_prompt_action(action),
+            None => Ok(()),
+        }
+    }
+
     fn handle_file_dialog_key(&mut self, key: KeyEvent) -> Result<()> {
         let code = key.code;
         let ctrl = key.modifiers.contains(KeyModifiers::CONTROL);
         match (code, ctrl) {
-            (KeyCode::Esc, _) => self.file_dialog = None,
+            (KeyCode::Esc, _) => {
+                self.file_dialog = None;
+                self.quit_after_save = false;
+            }
             (KeyCode::Enter, _) => {
                 let result = self.file_dialog.as_mut().map(|d| d.enter());
                 if let Some(FileDialogResult::Accept(path)) = result {
@@ -2800,7 +3206,7 @@ impl App {
 
     fn handle_mouse(&mut self, mouse: MouseEvent) {
         // Overlays ignore mouse for now.
-        if self.file_dialog.is_some() || self.link_dialog.is_some() {
+        if self.prompt.is_some() || self.file_dialog.is_some() || self.link_dialog.is_some() {
             return;
         }
 
@@ -2913,8 +3319,13 @@ impl App {
         {
             return None;
         }
-        let x = (column - area.x) as i32;
+        let mut x = (column - area.x) as i32;
         let y = (row - area.y) as i32;
+        if let Some(scroll) = self.line_scroll
+            && scroll.row == row as i32
+        {
+            x += scroll.offset;
+        }
         Some(self.display.xy_to_position(x, y))
     }
 }

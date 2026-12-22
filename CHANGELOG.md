@@ -30,6 +30,19 @@ While pre-1.0, the minor version is bumped for breaking changes.
 
 ### Fixed
 
+- Quitting with unsaved changes asks whether to save them. (#52)
+- Saving asks before it overwrites changes another program made to the file. (#53)
+- A failed Save As no longer changes which file the document belongs to. (#54)
+- Selecting New twice only discards unsaved changes while the warning is shown. (#55)
+- The document only counts as modified if it differs from the saved one. (#56)
+- Line breaks in pasted text survive in terminals that send them as carriage returns. (#58)
+- Blank lines in pasted text start a new paragraph, except in code blocks. (#59)
+- Pasting with Ctrl+V into a code block or heading no longer splits it. (#60)
+- Code lines that are wider than the window scroll with the cursor, and show a marker where they continue. (#61)
+- Enter and Ctrl+P on a table or horizontal rule start a paragraph below it. (#62)
+- Left and Right move the cursor to the start and end of the selection. (#64)
+- Added missing shortcuts: Ctrl+Home and Ctrl+End, Select All (Ctrl+Shift+A or the
+  Edit menu), Ctrl+] to indent, and Ctrl+Shift+Z to redo. (#65)
 - Checklists in HTML files are read as such. They used to turn into bullet lists.
   (#85)
 - A file that cannot be parsed (for example, Markdown with invalid YAML front

@@ -37,11 +37,13 @@ fn run() -> Result<()> {
             document: Document::new(),
             format: DocumentFormat::Ftml,
             source: None,
+            content: None,
             message: Some("New document".to_string()),
         },
     };
     let mut app = App::new(loaded.document, path, loaded.format, loaded.message);
     app.set_source(loaded.source);
+    app.set_file_content(loaded.content);
     app.set_config(Config::load());
 
     enable_raw_mode().context("failed to enable raw mode")?;

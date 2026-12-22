@@ -336,6 +336,7 @@ fn open_file(name: &str, extension: &str, source: &str) -> (App, PathBuf) {
     let loaded = load_document(&path).expect("load fixture");
     let mut app = App::new(loaded.document, Some(path.clone()), loaded.format, None);
     app.set_source(loaded.source);
+    app.set_file_content(loaded.content);
     app.set_interactive(false);
     (app, path)
 }
