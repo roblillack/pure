@@ -30,6 +30,9 @@ pub enum AppAction {
     InsertSiblingParagraph,
     InsertHorizontalRule,
     FormattingMenu,
+    Bold,
+    Italic,
+    Underline,
     ToggleRevealCodes,
     GoToHeading,
 }
@@ -130,11 +133,17 @@ pub const MENU_BAR: &[MenuDef] = &[
     MenuDef {
         title: "Format",
         accel_index: 1,
-        entries: &[item(
-            "Formatting Menu...",
-            Some("^Space"),
-            AppAction::FormattingMenu,
-        )],
+        entries: &[
+            item(
+                "Formatting Menu...",
+                Some("^Space"),
+                AppAction::FormattingMenu,
+            ),
+            MenuBarEntry::Separator,
+            item("Bold", Some("^B"), AppAction::Bold),
+            item("Italic", Some("^T"), AppAction::Italic),
+            item("Underline", Some("^U"), AppAction::Underline),
+        ],
     },
     MenuDef {
         title: "View",

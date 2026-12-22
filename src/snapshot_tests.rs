@@ -729,6 +729,7 @@ fn inline_style_keeps_cursor_and_backspace_after_reveal_tag_removes_style() {
     // the styled text instead of jumping to the start of the selection.
     app.key(KeyCode::Esc);
     app.key(KeyCode::Char('i'));
+    app.key(KeyCode::Right);
     assert_svg("italic_keeps_cursor_at_selection_end", &mut app);
 
     // Enable reveal codes, move the cursor right behind the `[Italic>` tag
@@ -759,6 +760,7 @@ fn stacked_inline_styles_render_combined_and_unstack_via_reveal_tag() {
     }
     app.key(KeyCode::Esc);
     app.key(KeyCode::Char('b'));
+    app.key(KeyCode::Right);
 
     // … then highlight "gets messy" on top: both styles must render.
     for _ in 0..2 {
@@ -766,6 +768,7 @@ fn stacked_inline_styles_render_combined_and_unstack_via_reveal_tag() {
     }
     app.key(KeyCode::Esc);
     app.key_with(KeyCode::Char('H'), KeyModifiers::SHIFT);
+    app.key(KeyCode::Left);
     assert_svg("stacked_styles_render_combined", &mut app);
 
     // Reveal codes shows the highlight nested inside the bold span.
@@ -1064,6 +1067,7 @@ fn reveal_codes_backspace_removes_style_inside_a_link() {
     }
     app.key(KeyCode::Esc);
     app.key(KeyCode::Char('b'));
+    app.key(KeyCode::Right);
 
     app.key_with(KeyCode::Char('v'), KeyModifiers::ALT);
     app.key(KeyCode::Enter);

@@ -681,7 +681,6 @@ fn ctrl_bracket_indents_as_documented() {
 }
 
 #[test]
-#[ignore = "#66: inline styles cannot be switched on before typing"]
 fn bold_can_be_switched_on_before_typing() {
     let mut app = app("text\n");
     app.key(KeyCode::End);
@@ -1344,4 +1343,52 @@ fn searching_scrolls_to_the_match() {
     app.key_with(KeyCode::F(3), KeyModifiers::SHIFT);
     assert!(screen_contains(&app, "needle"));
     assert!(status(&app).contains("1 of 1"));
+}
+
+// ----- inline styles -------------------------------------------------------
+
+#[test]
+fn styles_can_be_switched_on_and_off_while_typing() {
+    let mut app = app("x\n");
+    app.key(KeyCode::End);
+    app.type_text(" ");
+    app.ctrl('b');
+    assert!(status(&app).contains("Text > Bold,"), "{}", status(&app));
+    app.type_text("bold");
+    app.ctrl('t');
+    app.type_text("both");
+    app.ctrl('b');
+    app.ctrl('t');
+    app.type_text(" none");
+    assert_eq!(text(&app), "x **bold*both*** none\n");
+}
+
+#[test]
+fn a_style_is_forgotten_when_the_cursor_moves() {
+    let mut app = app("one two\n");
+    app.ctrl('b');
+    app.key(KeyCode::Right);
+    app.key(KeyCode::Left);
+    app.type_text("x");
+    assert_eq!(text(&app), "xone two\n");
+}
+
+#[test]
+fn the_selection_is_kept_when_applying_styles() {
+    let mut app = app("word\n");
+    app.key_with(KeyCode::End, KeyModifiers::SHIFT);
+    app.ctrl('b');
+    app.ctrl('u');
+    app.ctrl('u');
+    app.ctrl('t');
+    assert_eq!(text(&app), "**_word_**\n");
+}
+
+#[test]
+fn code_blocks_cannot_be_formatted_while_typing() {
+    let mut app = app("```\ncode\n```\n");
+    app.ctrl('b');
+    assert!(status(&app).contains("cannot be formatted"));
+    app.type_text("x");
+    assert_eq!(text(&app), "```\nxcode\n```\n");
 }

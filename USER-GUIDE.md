@@ -277,7 +277,7 @@ You can emphasize important words by applying inline styles.
 2. Press **Esc** to open the context menu.
 
 3. Navigate to "Toggle bold" using the arrow keys and press **Enter**.
-   (You can also press **b** directly from the context menu)
+   (You can also press **b** directly from the context menu, or **Ctrl+B** without opening it)
 
 4. Type **very** again. The new text appears in bold.
 
@@ -289,7 +289,7 @@ Alternatively, you can select existing text and apply formatting to it:
 
 2. Position your cursor at the start of "very".
 
-3. Move the cursor to the end of "very" while selecting. (Selection features are under development).
+3. Hold **Shift** and move the cursor to the end of "very" to select it.
 
 4. Press **Esc** and toggle bold to make the selected text bold.
 
@@ -393,7 +393,7 @@ When you delete at the beginning of a paragraph, the current paragraph merges wi
 
 **Purpose:** Apply formatting to text within a paragraph to add emphasis or meaning.
 
-**Keyboard Shortcut:** Esc (to open context menu), then navigate to style option
+**Keyboard Shortcuts:** Ctrl+B (bold), Ctrl+T (italic), Ctrl+U (underline), or Esc for the context menu with all styles
 
 #### Available Inline Styles:
 
@@ -417,9 +417,11 @@ When you delete at the beginning of a paragraph, the current paragraph merges wi
 
 5. Press **Esc** and select the same style again to turn it off.
 
+The status bar shows the styles that are switched on. With the shortcuts, press **Ctrl+B**, type, and press **Ctrl+B** again.
+
 #### To apply an inline style to existing text:
 
-1. Select the text you want to format. (Selection features are under development)
+1. Select the text you want to format.
 
 2. Press **Esc** to open the context menu.
 
@@ -427,11 +429,11 @@ When you delete at the beginning of a paragraph, the current paragraph merges wi
 
 4. Press **Enter**.
 
-The formatting is applied to the selected text.
+The formatting is applied to the selected text, which stays selected, so that you can add another style.
 
 #### To remove inline formatting:
 
-Use the context menu to toggle off styles, or use the "Clear formatting" option to remove all formatting from selected text. (Coming soon)
+Use the context menu to toggle off styles, or use the "Clear formatting" option to remove all formatting from selected text.
 
 ### Links
 
@@ -1479,7 +1481,7 @@ The menu bar stays hidden while you write. When activated, it appears at the top
 - **File** - New (Ctrl+N), Open... (Ctrl+O), Save (Ctrl+S), Save As..., Document Properties..., Quit (Ctrl+Q)
 - **Edit** - Undo (Ctrl+Z), Redo (Ctrl+Y), Cut (Ctrl+X), Copy (Ctrl+C), Paste (Ctrl+V), Select All (Ctrl+Shift+A)
 - **Insert** - Line Break (Ctrl+J), Sibling Paragraph (Ctrl+P), Horizontal Rule
-- **Format** - Formatting Menu (Esc or Ctrl+Space)
+- **Format** - Formatting Menu (Esc or Ctrl+Space), Bold (Ctrl+B), Italic (Ctrl+T), Underline (Ctrl+U)
 - **View** - Reveal Codes (F9)
 
 #### To open the menu bar:
@@ -1970,6 +1972,8 @@ definition
 **Ctrl+W** / **Ctrl+Backspace** / **Alt+Backspace** - Delete word backward
 
 **Ctrl+Delete** / **Alt+Delete** - Delete word forward
+
+**Ctrl+B** / **Ctrl+T** / **Ctrl+U** - Bold/italic/underline
 
 **Ctrl+Z** - Undo last change
 

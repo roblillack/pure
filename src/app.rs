@@ -38,8 +38,8 @@ use rutle::render_context::RenderContext as DrawContext;
 use rutle::tree_edit::ContainerKind;
 use rutle::tree_path::{PathSegment, TreePath};
 use rutle::{
-    BlockType, DocumentPosition, Editor, InlineContent, Renderer as StructuredRichDisplay,
-    UndoKind, tree_walk,
+    Affinity, BlockType, DocumentPosition, Editor, InlineContent,
+    Renderer as StructuredRichDisplay, TextStyle, UndoKind, tree_walk,
 };
 use tdoc::ftml::{Writer, parse};
 use tdoc::metadata::Metadata;
@@ -460,6 +460,7 @@ struct StructureFlags {
 fn build_context_menu_entries(
     checklist_state: Option<bool>,
     has_selection: bool,
+    can_style: bool,
     structure: StructureFlags,
     allow_paragraph_change: bool,
     can_paste: bool,
@@ -517,6 +518,7 @@ fn build_context_menu_entries(
 
     entries.extend(default_context_menu_entries(
         has_selection,
+        can_style,
         allow_paragraph_change,
         can_paste,
     ));
@@ -650,6 +652,7 @@ fn inline_style_item(
 
 fn default_context_menu_entries(
     has_selection: bool,
+    can_style: bool,
     allow_paragraph_change: bool,
     can_paste: bool,
 ) -> Vec<MenuEntry> {
@@ -668,41 +671,36 @@ fn default_context_menu_entries(
         paragraph_type_item_no_shortcut("Definition List", ParagraphType::DefinitionList, a),
         MenuEntry::Separator,
         MenuEntry::Section("Inline style"),
-        inline_style_item(
-            "Bold",
-            InlineStyle::Bold,
-            MenuShortcut::new('b'),
-            has_selection,
-        ),
+        inline_style_item("Bold", InlineStyle::Bold, MenuShortcut::new('b'), can_style),
         inline_style_item(
             "Italic",
             InlineStyle::Italic,
             MenuShortcut::new('i'),
-            has_selection,
+            can_style,
         ),
         inline_style_item(
             "Underline",
             InlineStyle::Underline,
             MenuShortcut::new('u'),
-            has_selection,
+            can_style,
         ),
         inline_style_item(
             "Code",
             InlineStyle::Code,
             MenuShortcut::with_shift('C'),
-            has_selection,
+            can_style,
         ),
         inline_style_item(
             "Highlight",
             InlineStyle::Highlight,
             MenuShortcut::with_shift('H'),
-            has_selection,
+            can_style,
         ),
         inline_style_item(
             "Strikethrough",
             InlineStyle::Strike,
             MenuShortcut::with_shift('X'),
-            has_selection,
+            can_style,
         ),
         MenuEntry::Item(MenuItem::enabled_with_shortcut(
             "Edit Link...",
@@ -713,7 +711,7 @@ fn default_context_menu_entries(
             "Clear Formatting",
             InlineStyle::None,
             MenuShortcut::new('\\'),
-            has_selection,
+            can_style,
         ),
         MenuEntry::Separator,
         MenuEntry::Section("Copy & paste"),
@@ -767,6 +765,72 @@ fn open_in_browser(url: &str) -> io::Result<()> {
         .stderr(Stdio::null())
         .spawn()
         .map(|_child| ())
+}
+
+/// The style of the run that ends (or, with right affinity, begins) at `offset`.
+fn style_at(content: &[InlineContent], offset: usize, affinity: Affinity) -> TextStyle {
+    let mut start = 0;
+    for item in content {
+        let end = start + item.text_len();
+        let found = match affinity {
+            Affinity::Left => start < offset && offset <= end,
+            Affinity::Right => start <= offset && offset < end,
+        };
+        if found {
+            return match item {
+                InlineContent::Text(run) => run.style,
+                InlineContent::Link { content, .. } => style_at(content, offset - start, affinity),
+                InlineContent::HardBreak => TextStyle::plain(),
+            };
+        }
+        start = end;
+    }
+    TextStyle::plain()
+}
+
+/// Gives the last `len` bytes in front of the cursor exactly this style.
+fn style_inserted_text(editor: &mut Editor, len: usize, style: TextStyle) {
+    let end = editor.cursor();
+    let content = tree_walk::leaf_inline(editor.document(), &end.path);
+    let current = style_at(&content, end.offset, Affinity::Left);
+    let start = DocumentPosition::at(end.path.clone(), end.offset.saturating_sub(len));
+    editor.set_selection(start, end.clone());
+    type Toggle = fn(&mut Editor) -> EditResult;
+    let toggles: [(bool, Toggle); 6] = [
+        (current.bold != style.bold, Editor::toggle_bold),
+        (current.italic != style.italic, Editor::toggle_italic),
+        (
+            current.underline != style.underline,
+            Editor::toggle_underline,
+        ),
+        (current.code != style.code, Editor::toggle_code),
+        (
+            current.highlight != style.highlight,
+            Editor::toggle_highlight,
+        ),
+        (
+            current.strikethrough != style.strikethrough,
+            Editor::toggle_strikethrough,
+        ),
+    ];
+    for (_, toggle) in toggles.iter().filter(|(differs, _)| *differs) {
+        let _ = toggle(editor);
+    }
+    editor.set_cursor(end);
+}
+
+/// The names of the styles, in the order the engine lists them.
+fn style_labels(style: TextStyle) -> impl Iterator<Item = &'static str> {
+    [
+        (style.highlight, "Highlight"),
+        (style.underline, "Underline"),
+        (style.strikethrough, "Strikethrough"),
+        (style.bold, "Bold"),
+        (style.italic, "Italic"),
+        (style.code, "Code"),
+    ]
+    .into_iter()
+    .filter_map(|(set, label)| set.then_some(label))
 }
 
 /// Inserts a fragment into the heading at the cursor. `insert_document` always
@@ -989,6 +1053,8 @@ pub struct App {
     last_click_button: Option<MouseButton>,
     mouse_click_count: u8,
     drag_state: Option<DragState>,
+    /// The style for text that is typed at this position.
+    typing_style: Option<(DocumentPosition, TextStyle)>,
     /// Where the mouse was last seen while selecting text.
     drag_position: (u16, u16),
     last_text_area: Rect,
@@ -1059,6 +1125,7 @@ impl App {
             last_click_button: None,
             mouse_click_count: 0,
             drag_state: None,
+            typing_style: None,
             drag_position: (0, 0),
             last_text_area: Rect::new(0, 0, 80, 24),
             last_viewport_height: 0,
@@ -1219,7 +1286,12 @@ impl App {
     // ----- editing actions -------------------------------------------------
 
     fn insert_char(&mut self, ch: char) {
-        let _ = self.display.editor_mut().insert_text(&ch.to_string());
+        let style = self.pending_style();
+        let editor = self.display.editor_mut();
+        let _ = editor.insert_text(ch.encode_utf8(&mut [0; 4]));
+        if let Some(style) = style {
+            style_inserted_text(editor, ch.len_utf8(), style);
+        }
         self.after_edit(UndoKind::Typing);
     }
 
@@ -1305,7 +1377,54 @@ impl App {
         self.after_edit(UndoKind::Deleting);
     }
 
+    /// Code blocks, tables, and rules have no styled text to type.
+    fn can_style_typed_text(&self) -> bool {
+        !matches!(
+            self.display.editor().current_block_type(),
+            BlockType::CodeBlock { .. } | BlockType::Table { .. } | BlockType::HorizontalRule
+        )
+    }
+
+    /// The style that was switched on or off for the text typed next.
+    fn pending_style(&self) -> Option<TextStyle> {
+        let (position, style) = self.typing_style.as_ref()?;
+        (!self.has_selection() && *position == self.display.editor().cursor()).then_some(*style)
+    }
+
+    /// Switch a style on or off for the text typed next.
+    fn toggle_typing_style(&mut self, style: InlineStyle) {
+        if !self.can_style_typed_text() {
+            self.status("This text cannot be formatted");
+            return;
+        }
+        let editor = self.display.editor();
+        let cursor = editor.cursor();
+        let mut typing = self.pending_style().unwrap_or_else(|| {
+            let content = tree_walk::leaf_inline(editor.document(), &cursor.path);
+            style_at(&content, cursor.offset, editor.cursor_affinity())
+        });
+        let flag = match style {
+            InlineStyle::Bold => &mut typing.bold,
+            InlineStyle::Italic => &mut typing.italic,
+            InlineStyle::Underline => &mut typing.underline,
+            InlineStyle::Code => &mut typing.code,
+            InlineStyle::Highlight => &mut typing.highlight,
+            InlineStyle::Strike => &mut typing.strikethrough,
+            InlineStyle::None => {
+                self.typing_style = Some((cursor, TextStyle::plain()));
+                return;
+            }
+            InlineStyle::Link => return,
+        };
+        *flag = !*flag;
+        self.typing_style = Some((cursor, typing));
+    }
+
     fn apply_inline_style(&mut self, style: InlineStyle) {
+        if !self.has_selection() {
+            self.toggle_typing_style(style);
+            return;
+        }
         let editor = self.display.editor_mut();
         let result = match style {
             InlineStyle::Bold => editor.toggle_bold(),
@@ -1318,10 +1437,6 @@ impl App {
             InlineStyle::Link => Ok(()),
         };
         if result.is_ok() {
-            // Classic Pure collapsed the selection after applying a style (the
-            // caret stays at the styled run's active end), so a following style
-            // toggle starts from the caret rather than re-styling the old range.
-            self.display.editor_mut().clear_selection();
             self.after_edit(UndoKind::Other);
         }
     }
@@ -2151,6 +2266,7 @@ impl App {
         let entries = build_context_menu_entries(
             checklist_state,
             self.has_selection(),
+            self.has_selection() || self.can_style_typed_text(),
             structure,
             allow_paragraph_change,
             self.clipboard.is_some(),
@@ -2256,6 +2372,9 @@ impl App {
             AppAction::InsertSiblingParagraph => self.insert_continuation(),
             AppAction::InsertHorizontalRule => self.insert_horizontal_rule(),
             AppAction::FormattingMenu => self.open_context_menu(),
+            AppAction::Bold => self.apply_inline_style(InlineStyle::Bold),
+            AppAction::Italic => self.apply_inline_style(InlineStyle::Italic),
+            AppAction::Underline => self.apply_inline_style(InlineStyle::Underline),
             AppAction::ToggleRevealCodes => self.toggle_reveal_codes(),
             AppAction::GoToHeading => self.open_outline(),
         }
@@ -2723,7 +2842,14 @@ impl App {
                 crumbs.push(label);
             }
         }
-        crumbs.extend(self.display.editor().cursor_inline_labels());
+        let inline = self.display.editor().cursor_inline_labels();
+        match self.pending_style() {
+            Some(style) => {
+                crumbs.extend(inline.first().filter(|label| **label == "Link"));
+                crumbs.extend(style_labels(style));
+            }
+            None => crumbs.extend(inline),
+        }
         let block_part = if crumbs.is_empty() {
             String::new()
         } else {
@@ -3594,6 +3720,10 @@ impl App {
             }
             _ => {}
         }
+        // Moving away and back again starts over.
+        if self.pending_style().is_none() {
+            self.typing_style = None;
+        }
         Ok(())
     }
 
@@ -3689,6 +3819,10 @@ impl App {
                 self.cut_selection();
             }
             (KeyCode::Char('v'), true, _) => self.paste_from_clipboard(),
+            (KeyCode::Char('b'), true, _) => self.apply_inline_style(InlineStyle::Bold),
+            // Most terminals cannot tell Ctrl+I from Tab.
+            (KeyCode::Char('t' | 'i'), true, _) => self.apply_inline_style(InlineStyle::Italic),
+            (KeyCode::Char('u'), true, _) => self.apply_inline_style(InlineStyle::Underline),
             (KeyCode::Char('k'), true, _) => self.open_link_dialog(),
             (KeyCode::Char('f'), true, _) => self.open_find_bar(),
             (KeyCode::F(3), _, _) => self.find_again(!shift),
