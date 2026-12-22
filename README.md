@@ -71,11 +71,11 @@ Pure provides an intuitive editing experience:
 
 Pure is built on [tdoc](https://github.com/roblillack/tdoc) and understands a range of structured text formats — FTML, Markdown, HTML, and [Gemini](https://geminiprotocol.net/). Pure picks the format from the file extension (`.ftml`, `.md`, `.html`, `.gmi`); files with any other extension, or none, are not opened.
 
-Every document is held in tdoc's single internal representation, which no file format matches exactly. Most structure and formatting maps cleanly from one format to another, but a few formats can express things this model doesn't capture — images embedded in an HTML page, for instance. When a document relies on such a feature, that detail can't be represented and is dropped when the file is saved.
+Every document is held in tdoc's single internal representation, which no file format matches exactly. Most structure and formatting maps cleanly from one format to another, but a few formats can express things this model doesn't capture — the scripts of an HTML page, for instance. Pure keeps those when it saves a Markdown or HTML file in the format it was opened in. When you save it in another format, they are dropped.
 
 What that means in practice:
 
-- **HTML** keeps everything Pure can edit; anything in the file outside that model is not written back on save.
+- **HTML** files keep everything you didn't edit exactly as it was, including the head of the page, scripts, comments, and attributes. When you edit a paragraph, only the text between its tags is written anew. Images are kept, but other markup Pure doesn't understand is lost in the paragraphs you edit. A table or definition list counts as one paragraph.
 - **FTML** keeps everything except horizontal rules (dropped) and definition lists (flattened into paragraphs), which FTML has no elements for.
 - **Markdown** files keep everything you didn't edit exactly as it was, including comments, HTML blocks, and other markup Pure doesn't understand. Only the paragraphs you edited are written anew, also inside of lists and quotes; a table or definition list counts as one paragraph. Images, HTML tags, comments, and footnotes in the paragraphs you edit are kept, too: the cursor steps over them, and they can only be deleted as a whole.
 - **Gemini** is a much simpler format: inline styles are dropped, and checklists, tables, and definition lists are flattened on save.

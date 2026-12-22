@@ -1176,7 +1176,7 @@ dependencies = [
 [[package]]
 name = "tdoc"
 version = "0.12.4"
-source = "git+https://github.com/roblillack/tdoc?branch=raw-spans#f65ba7d315f73d6b8a46fe3555de7d06acf681b3"
+source = "git+https://github.com/roblillack/tdoc?branch=html-source-splicing#29a2fa409538842508b761c3e99003865a2487a7"
 dependencies = [
  "html-escape",
  "indexmap",

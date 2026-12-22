@@ -64,5 +64,5 @@ resvg = "0.47"
 
 # Until the next releases of tdoc and rutle.
 [patch.crates-io]
-tdoc = { git = "https://github.com/roblillack/tdoc", branch = "raw-spans" }
+tdoc = { git = "https://github.com/roblillack/tdoc", branch = "html-source-splicing" }
 rutle = { git = "https://github.com/roblillack/rutle", branch = "raw-inline-units" }
