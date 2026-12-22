@@ -2987,3 +2987,50 @@ fn only_code_has_a_language() {
     choose(&mut app, 'o', "Code Language...");
     assert!(status(&app).contains("no code block at the cursor"));
 }
+
+// ----- heading levels ------------------------------------------------------
+
+#[test]
+fn deep_headings_can_be_chosen_and_edited() {
+    let mut app = markdown_app("Text\n\n##### Deep\n");
+    app.key(KeyCode::Esc);
+    app.key(KeyCode::Char('4'));
+    assert_eq!(text(&app), "#### Text\n\n##### Deep\n");
+    assert!(status(&app).contains("Header Lvl 4"));
+
+    app.key(KeyCode::Down);
+    assert!(status(&app).contains("Header Lvl 5"));
+    app.key(KeyCode::Home);
+    app.type_text("Very ");
+    assert_eq!(saved(&mut app), "#### Text\n\n##### Very Deep\n");
+}
+
+#[test]
+fn deep_headings_are_part_of_the_outline() {
+    let mut app = markdown_app("# One\n\ntext\n\n###### Six\n\nmore\n");
+    app.ctrl('g');
+    app.type_text("six");
+    app.key(KeyCode::Enter);
+    assert!(status(&app).contains("Header Lvl 6"));
+}
+
+#[test]
+fn deep_headings_are_shown_in_order_of_their_lines() {
+    let mut app = markdown_app("#### Four\n\n##### Five\n\n###### Six\n\nEnd\n");
+    let lines = |app: &TestApp| {
+        let position = status(app).split_whitespace().next().map(str::to_string);
+        let line = position.and_then(|at| at.split(':').next().map(str::to_string));
+        line.and_then(|line| line.parse::<usize>().ok())
+    };
+    // Every heading takes one line, with two blank ones in between.
+    let row = |app: &TestApp, needle: &str| {
+        let rows = app.buffer_lines();
+        rows.iter().position(|line| line.contains(needle))
+    };
+    let first = row(&app, "Four").expect("the first heading");
+    assert_eq!(row(&app, "Five"), Some(first + 3));
+    assert_eq!(row(&app, "Six"), Some(first + 6));
+    let start = lines(&app).expect("a line number");
+    app.key(KeyCode::Down);
+    assert_eq!(lines(&app), Some(start + 3));
+}

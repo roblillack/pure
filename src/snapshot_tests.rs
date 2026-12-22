@@ -1911,9 +1911,9 @@ fn a_horizontal_rule_reports_itself_in_the_status_bar() {
 /// itself worth testing.
 fn make_definition_list_via_menu(app: &mut TestApp) {
     app.key(KeyCode::Esc);
-    // Items, in order: Wrap inside…, Text, Heading 1..3, Quote, Code,
+    // Items, in order: Wrap inside…, Text, Heading 1..6, Quote, Code,
     // Numbered List, Bullet List, Checklist, Definition List.
-    for _ in 0..10 {
+    for _ in 0..13 {
         app.key(KeyCode::Down);
     }
     app.key(KeyCode::Enter);

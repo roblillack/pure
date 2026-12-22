@@ -61,13 +61,13 @@
 <rect x="240" y="180" width="10" height="20" fill="#000000"/>
 <text x="240" y="195" fill="#e5e5e5" textLength="10" lengthAdjust="spacingAndGlyphs" xml:space="preserve">│</text>
 <rect x="250" y="180" width="210" height="20" fill="#000000"/>
-<text x="250" y="195" fill="#ffffff" textLength="210" lengthAdjust="spacingAndGlyphs" xml:space="preserve">Quote             5  </text>
+<text x="250" y="195" fill="#ffffff" textLength="210" lengthAdjust="spacingAndGlyphs" xml:space="preserve">Heading 4         4  </text>
 <rect x="460" y="180" width="10" height="20" fill="#000000"/>
 <text x="460" y="195" fill="#e5e5e5" textLength="10" lengthAdjust="spacingAndGlyphs" xml:space="preserve">│</text>
 <rect x="240" y="200" width="10" height="20" fill="#000000"/>
 <text x="240" y="215" fill="#e5e5e5" textLength="10" lengthAdjust="spacingAndGlyphs" xml:space="preserve">│</text>
 <rect x="250" y="200" width="210" height="20" fill="#000000"/>
-<text x="250" y="215" fill="#ffffff" textLength="210" lengthAdjust="spacingAndGlyphs" xml:space="preserve">Code              6  </text>
+<text x="250" y="215" fill="#ffffff" textLength="210" lengthAdjust="spacingAndGlyphs" xml:space="preserve">Heading 5            </text>
 <rect x="460" y="200" width="10" height="20" fill="#000000"/>
 <text x="460" y="215" fill="#e5e5e5" textLength="10" lengthAdjust="spacingAndGlyphs" xml:space="preserve">│</text>
 <text x="20" y="235" fill="#e5e5e5" textLength="20" lengthAdjust="spacingAndGlyphs" xml:space="preserve" opacity="0.6">• </text>
@@ -75,13 +75,13 @@
 <rect x="240" y="220" width="10" height="20" fill="#000000"/>
 <text x="240" y="235" fill="#e5e5e5" textLength="10" lengthAdjust="spacingAndGlyphs" xml:space="preserve">│</text>
 <rect x="250" y="220" width="210" height="20" fill="#000000"/>
-<text x="250" y="235" fill="#ffffff" textLength="210" lengthAdjust="spacingAndGlyphs" xml:space="preserve">Numbered List     7  </text>
+<text x="250" y="235" fill="#ffffff" textLength="210" lengthAdjust="spacingAndGlyphs" xml:space="preserve">Heading 6            </text>
 <rect x="460" y="220" width="10" height="20" fill="#000000"/>
 <text x="460" y="235" fill="#e5e5e5" textLength="10" lengthAdjust="spacingAndGlyphs" xml:space="preserve">│</text>
 <rect x="240" y="240" width="10" height="20" fill="#000000"/>
 <text x="240" y="255" fill="#e5e5e5" textLength="10" lengthAdjust="spacingAndGlyphs" xml:space="preserve">│</text>
 <rect x="250" y="240" width="210" height="20" fill="#000000"/>
-<text x="250" y="255" fill="#ffffff" textLength="210" lengthAdjust="spacingAndGlyphs" xml:space="preserve">Bullet List       8  </text>
+<text x="250" y="255" fill="#ffffff" textLength="210" lengthAdjust="spacingAndGlyphs" xml:space="preserve">Quote             5  </text>
 <rect x="460" y="240" width="10" height="20" fill="#000000"/>
 <text x="460" y="255" fill="#e5e5e5" textLength="10" lengthAdjust="spacingAndGlyphs" xml:space="preserve">│</text>
 <text x="20" y="275" fill="#e5e5e5" textLength="10" lengthAdjust="spacingAndGlyphs" xml:space="preserve" opacity="0.6">|</text>
@@ -89,26 +89,25 @@
 <rect x="240" y="260" width="10" height="20" fill="#000000"/>
 <text x="240" y="275" fill="#e5e5e5" textLength="10" lengthAdjust="spacingAndGlyphs" xml:space="preserve">│</text>
 <rect x="250" y="260" width="210" height="20" fill="#000000"/>
-<text x="250" y="275" fill="#ffffff" textLength="210" lengthAdjust="spacingAndGlyphs" xml:space="preserve">Checklist         9  </text>
+<text x="250" y="275" fill="#ffffff" textLength="210" lengthAdjust="spacingAndGlyphs" xml:space="preserve">Code              6  </text>
 <rect x="460" y="260" width="10" height="20" fill="#000000"/>
 <text x="460" y="275" fill="#e5e5e5" textLength="10" lengthAdjust="spacingAndGlyphs" xml:space="preserve">│</text>
 <rect x="240" y="280" width="10" height="20" fill="#000000"/>
 <text x="240" y="295" fill="#e5e5e5" textLength="10" lengthAdjust="spacingAndGlyphs" xml:space="preserve">│</text>
 <rect x="250" y="280" width="210" height="20" fill="#000000"/>
-<text x="250" y="295" fill="#ffffff" textLength="210" lengthAdjust="spacingAndGlyphs" xml:space="preserve">Definition List      </text>
+<text x="250" y="295" fill="#ffffff" textLength="210" lengthAdjust="spacingAndGlyphs" xml:space="preserve">Numbered List     7  </text>
 <rect x="460" y="280" width="10" height="20" fill="#000000"/>
 <text x="460" y="295" fill="#e5e5e5" textLength="10" lengthAdjust="spacingAndGlyphs" xml:space="preserve">│</text>
 <rect x="240" y="300" width="10" height="20" fill="#000000"/>
 <text x="240" y="315" fill="#e5e5e5" textLength="10" lengthAdjust="spacingAndGlyphs" xml:space="preserve">│</text>
 <rect x="250" y="300" width="210" height="20" fill="#000000"/>
-<text x="250" y="315" fill="#ffffff" textLength="210" lengthAdjust="spacingAndGlyphs" xml:space="preserve">Alert...          a  </text>
+<text x="250" y="315" fill="#ffffff" textLength="210" lengthAdjust="spacingAndGlyphs" xml:space="preserve">Bullet List       8  </text>
 <rect x="460" y="300" width="10" height="20" fill="#000000"/>
 <text x="460" y="315" fill="#e5e5e5" textLength="10" lengthAdjust="spacingAndGlyphs" xml:space="preserve">│</text>
 <rect x="240" y="320" width="10" height="20" fill="#000000"/>
 <text x="240" y="335" fill="#e5e5e5" textLength="10" lengthAdjust="spacingAndGlyphs" xml:space="preserve">│</text>
-<rect x="250" y="320" width="190" height="20" fill="#000000"/>
-<text x="250" y="335" fill="#666666" textLength="190" lengthAdjust="spacingAndGlyphs" xml:space="preserve">───────────────────</text>
-<rect x="440" y="320" width="20" height="20" fill="#000000"/>
+<rect x="250" y="320" width="210" height="20" fill="#000000"/>
+<text x="250" y="335" fill="#ffffff" textLength="210" lengthAdjust="spacingAndGlyphs" xml:space="preserve">Checklist         9  </text>
 <rect x="460" y="320" width="10" height="20" fill="#000000"/>
 <text x="460" y="335" fill="#e5e5e5" textLength="10" lengthAdjust="spacingAndGlyphs" xml:space="preserve">│</text>
 <rect x="0" y="340" width="40" height="20" fill="#2472c8"/>
