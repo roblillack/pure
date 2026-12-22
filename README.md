@@ -148,6 +148,7 @@ pure webpage.html
 - Arrow keys - Move cursor
 - Ctrl+Left/Right - Jump by word
 - Home/End - Start/end of line
+- Ctrl+Home/End - Start/end of document
 - PageUp/PageDown - Scroll by page
 
 **Editing:**
@@ -158,6 +159,7 @@ pure webpage.html
 - Ctrl+W - Delete word backward
 - Ctrl+Z - Undo
 - Ctrl+Y - Redo
+- Ctrl+Shift+A - Select all
 - Ctrl+X - Cut selection
 - Ctrl+C - Copy selection
 - Ctrl+V - Paste

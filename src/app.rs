@@ -1363,6 +1363,34 @@ impl App {
         self.follow_cursor = true;
     }
 
+    fn move_document_edge(&mut self, end: bool, extend: bool) {
+        let editor = self.display.editor_mut();
+        let document = editor.document();
+        let position = if end {
+            tree_walk::last_leaf_path(document).map(|path| {
+                let len = tree_walk::leaf_text_len(document, &path);
+                DocumentPosition::at(path, len)
+            })
+        } else {
+            tree_walk::first_leaf_path(document).map(|path| DocumentPosition::at(path, 0))
+        };
+        let Some(position) = position else {
+            return;
+        };
+        if extend {
+            editor.extend_selection_to(position);
+        } else {
+            editor.set_cursor(position);
+        }
+        self.follow_cursor = true;
+    }
+
+    fn select_all(&mut self) {
+        self.display.editor_mut().select_all();
+        // The cursor is at the end now, but there is no need to go there.
+        self.follow_cursor = false;
+    }
+
     fn move_page(&mut self, down: bool, extend: bool) {
         // Classic Pure jumped ~90% of a viewport per Page key, measured in visual
         // rows — so the blank gaps between blocks count toward the distance. The
@@ -1625,6 +1653,7 @@ impl App {
                 self.copy_selection();
             }
             AppAction::Paste => self.paste_from_clipboard(),
+            AppAction::SelectAll => self.select_all(),
             AppAction::InsertLineBreak => self.insert_line_break(),
             AppAction::InsertSiblingParagraph => self.insert_continuation(),
             AppAction::InsertHorizontalRule => self.insert_horizontal_rule(),
@@ -2796,6 +2825,9 @@ impl App {
             (KeyCode::Char('s'), true, _) => self.save()?,
             (KeyCode::Char('o'), true, _) => self.open_file_dialog(FileDialogKind::Open),
             (KeyCode::Char('n'), true, _) => self.new_document(),
+            // Terminals disagree on whether Shift changes the letter.
+            (KeyCode::Char('z' | 'Z'), true, _) if shift => self.redo(),
+            (KeyCode::Char('a' | 'A'), true, _) if shift => self.select_all(),
             (KeyCode::Char('z'), true, _) => self.undo(),
             (KeyCode::Char('y'), true, _) => self.redo(),
             (KeyCode::Char('c'), true, _) => {
@@ -2829,6 +2861,9 @@ impl App {
             (KeyCode::Left, true, _) => self.move_horizontal(false, true, shift),
             (KeyCode::Right, true, _) => self.move_horizontal(true, true, shift),
 
+            (KeyCode::Home, true, _) => self.move_document_edge(false, shift),
+            (KeyCode::End, true, _) => self.move_document_edge(true, shift),
+
             // Emacs-style line nav
             (KeyCode::Char('a'), true, _) => self.move_line_start(false),
             (KeyCode::Char('e'), true, _) => self.move_line_end(false),
@@ -2841,6 +2876,9 @@ impl App {
             (KeyCode::Delete, false, false) => self.delete_forward(),
             (KeyCode::Tab, false, false) => self.tab(false),
             (KeyCode::BackTab, _, _) => self.tab(true),
+            // Most terminals send the same code for Ctrl+] and Ctrl+5, which is
+            // reported as the latter.
+            (KeyCode::Char(']' | '5'), true, false) => self.tab(false),
 
             // Plain movement
             (KeyCode::Left, false, false) => self.move_horizontal(false, false, shift),

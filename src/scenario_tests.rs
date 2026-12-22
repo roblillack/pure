@@ -627,21 +627,52 @@ fn right_collapses_a_selection_to_its_end() {
 }
 
 #[test]
-#[ignore = "#65: Ctrl+End is not bound"]
 fn ctrl_end_jumps_to_the_end_of_the_document() {
     let mut app = app("one\n\ntwo\n");
     app.key_with(KeyCode::End, KeyModifiers::CONTROL);
     app.type_text("X");
     assert_eq!(text(&app), "one\n\ntwoX\n");
+    app.key_with(KeyCode::Home, KeyModifiers::CONTROL);
+    app.type_text("Y");
+    assert_eq!(text(&app), "Yone\n\ntwoX\n");
 }
 
 #[test]
-#[ignore = "#65: Ctrl+] is documented as Indent but not bound"]
+fn everything_can_be_selected() {
+    let ctrl_a = |app: &mut TestApp| app.key_with(KeyCode::Char('a'), CTRL_SHIFT);
+    let shift_end = |app: &mut TestApp| app.key_with(KeyCode::End, CTRL_SHIFT);
+    let menu = |app: &mut TestApp| {
+        app.key_with(KeyCode::Char('e'), KeyModifiers::ALT);
+        app.key(KeyCode::Up);
+        app.key(KeyCode::Enter);
+    };
+    for select in [ctrl_a as fn(&mut TestApp), shift_end, menu] {
+        let mut app = app("one\n\n- two\n");
+        select(&mut app);
+        app.type_text("X");
+        assert_eq!(text(&app), "X\n");
+    }
+}
+
+#[test]
+fn ctrl_shift_z_redoes() {
+    for key in ['z', 'Z'] {
+        let mut app = app("text\n");
+        app.type_text("x");
+        app.ctrl('z');
+        app.key_with(KeyCode::Char(key), CTRL_SHIFT);
+        assert_eq!(text(&app), "xtext\n");
+    }
+}
+
+#[test]
 fn ctrl_bracket_indents_as_documented() {
-    let mut app = app("- a\n- b\n");
-    app.key(KeyCode::Down);
-    app.key_with(KeyCode::Char(']'), KeyModifiers::CONTROL);
-    assert_ne!(text(&app), "- a\n- b\n");
+    for key in [']', '5'] {
+        let mut app = app("- a\n- b\n");
+        app.key(KeyCode::Down);
+        app.ctrl(key);
+        assert_ne!(text(&app), "- a\n- b\n");
+    }
 }
 
 #[test]
