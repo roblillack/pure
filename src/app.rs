@@ -3515,17 +3515,17 @@ fn classic_block_margins(pt: ParagraphType) -> (i32, i32) {
 /// Count words across the whole document (content, list entries, checklist
 /// items and nested children), matching classic Pure's status-bar word count.
 fn count_words(doc: &Document) -> usize {
+    // A word can span several spans, so collect the text first.
     fn words_in_spans(spans: &[tdoc::Span]) -> usize {
-        spans
-            .iter()
-            .map(|span| {
-                span.text
-                    .split_whitespace()
-                    .filter(|s| !s.is_empty())
-                    .count()
-                    + words_in_spans(&span.children)
-            })
-            .sum()
+        fn push_text(spans: &[tdoc::Span], text: &mut String) {
+            for span in spans {
+                text.push_str(&span.text);
+                push_text(&span.children, text);
+            }
+        }
+        let mut text = String::new();
+        push_text(spans, &mut text);
+        text.split_whitespace().count()
     }
     // A checklist item nests items, not paragraphs, so it recurses on itself.
     fn words_in_checklist_item(item: &tdoc::ChecklistItem) -> usize {
