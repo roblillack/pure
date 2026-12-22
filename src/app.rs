@@ -1489,7 +1489,9 @@ impl App {
                 self.quit_after_save = true;
                 self.save()?;
             }
-            PromptAction::Overwrite => self.write_file(),
+            PromptAction::Overwrite => {
+                self.write_file();
+            }
             PromptAction::DiscardAndQuit => self.should_quit = true,
             PromptAction::Cancel => self.quit_after_save = false,
         }
@@ -1577,10 +1579,11 @@ impl App {
         Ok(())
     }
 
-    /// Write the document to its file, replacing whatever is there.
-    fn write_file(&mut self) {
+    /// Write the document to its file, replacing whatever is there. Returns
+    /// whether that worked.
+    fn write_file(&mut self) -> bool {
         let Some(path) = self.file_path.clone() else {
-            return;
+            return false;
         };
         let document = self.display.editor().document();
         let format = self.document_format;
@@ -1608,10 +1611,12 @@ impl App {
                 self.dirty = false;
                 self.should_quit |= self.quit_after_save;
                 self.status(format!("Saved {}", path.display()));
+                true
             }
             Err(err) => {
                 self.quit_after_save = false;
                 self.status(format!("Save failed: {err}"));
+                false
             }
         }
     }
@@ -1630,9 +1635,12 @@ impl App {
             return;
         }
         // The dialog has already asked before replacing another file.
-        self.document_format = format;
-        self.file_path = Some(path);
-        self.write_file();
+        let previous_format = std::mem::replace(&mut self.document_format, format);
+        let previous_path = self.file_path.replace(path);
+        if !self.write_file() {
+            self.document_format = previous_format;
+            self.file_path = previous_path;
+        }
     }
 
     fn open_file_dialog(&mut self, kind: FileDialogKind) {
