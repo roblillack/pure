@@ -1525,6 +1525,8 @@ Click anywhere in your document. The cursor moves to the clicked position.
 
 3. Release the mouse button.
 
+Dragging to the first row or below the last one scrolls the document. To select more text than fits on the screen, you can also click at one end, scroll, and hold **Shift** while clicking at the other end. Some terminals use Shift for their own selection and do not pass these clicks on.
+
 The selected text is highlighted and can be formatted using the context menu.
 
 #### To select a word:
@@ -1563,6 +1565,7 @@ Mouse support includes:
 
 - **Click** - Position cursor
 - **Click and drag** - Select text
+- **Shift+click** - Extend the selection
 - **Double-click** - Select word
 - **Triple-click** - Select paragraph
 - **Scroll** - Navigate through document

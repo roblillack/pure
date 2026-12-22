@@ -139,7 +139,6 @@ fn run(path: Option<PathBuf>) -> Result<()> {
 }
 
 fn run_app<B: ratatui::backend::Backend>(terminal: &mut Terminal<B>, app: &mut App) -> Result<()> {
-    let tick_rate = Duration::from_millis(250);
     let mut last_tick = Instant::now();
     let mut needs_redraw = true;
 
@@ -152,6 +151,7 @@ fn run_app<B: ratatui::backend::Backend>(terminal: &mut Terminal<B>, app: &mut A
             needs_redraw = false;
         }
 
+        let tick_rate = app.tick_rate();
         let timeout = tick_rate
             .checked_sub(last_tick.elapsed())
             .unwrap_or_else(|| Duration::from_secs(0));
@@ -173,15 +173,10 @@ fn run_app<B: ratatui::backend::Backend>(terminal: &mut Terminal<B>, app: &mut A
             needs_redraw = true;
         }
 
-        // Handle tick for status message updates
+        // Handle tick for status message updates and scrolling
         if last_tick.elapsed() >= tick_rate {
-            let had_message_before = app.has_status_message();
-            app.on_tick();
+            needs_redraw |= app.on_tick();
             last_tick = Instant::now();
-            // Only redraw if status message changed (was pruned)
-            if had_message_before && !app.has_status_message() {
-                needs_redraw = true;
-            }
         }
     }
 
