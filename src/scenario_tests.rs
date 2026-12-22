@@ -1,0 +1,620 @@
+//! User-journey scenarios for writing and maintaining documents.
+//!
+//! Every test drives the real [`App`] through key, mouse, and paste events and
+//! asserts the behavior a writer would expect.
+//!
+//! Tests marked `#[ignore]` describe known problems and fail today; the reason
+//! names the issue where there is one. Drop the attribute with the fix. Run
+//! them with `cargo test --lib scenario_tests -- --ignored`.
+
+use std::io::Cursor;
+use std::path::PathBuf;
+use std::sync::atomic::{AtomicUsize, Ordering};
+
+use crossterm::event::{Event, KeyCode, KeyModifiers, MouseButton, MouseEvent, MouseEventKind};
+use tdoc::{Document, ParagraphType, markdown};
+
+use super::TestApp;
+use crate::app::{App, load_document};
+
+const CTRL_SHIFT: KeyModifiers = KeyModifiers::CONTROL.union(KeyModifiers::SHIFT);
+
+// ----- helpers -------------------------------------------------------------
+
+fn parse(source: &str) -> Document {
+    markdown::parse(Cursor::new(source)).expect("parse markdown")
+}
+
+fn app(source: &str) -> TestApp {
+    TestApp::new(72, 24, parse(source))
+}
+
+/// The document as Markdown, the way saving would write it.
+fn text(app: &TestApp) -> String {
+    let mut out = Vec::new();
+    markdown::write(&mut out, app.app.document()).expect("write markdown");
+    String::from_utf8(out).expect("utf-8")
+}
+
+fn types(app: &TestApp) -> Vec<ParagraphType> {
+    let paragraphs = &app.app.document().paragraphs;
+    paragraphs.iter().map(|p| p.paragraph_type()).collect()
+}
+
+fn status(app: &TestApp) -> String {
+    app.buffer_lines().last().expect("status bar").clone()
+}
+
+fn screen_contains(app: &TestApp, needle: &str) -> bool {
+    app.buffer_lines().iter().any(|line| line.contains(needle))
+}
+
+fn paste(app: &mut TestApp, content: &str) {
+    app.event(Event::Paste(content.to_string()));
+}
+
+fn mouse(app: &mut TestApp, kind: MouseEventKind, column: u16, row: u16, modifiers: KeyModifiers) {
+    app.event(Event::Mouse(MouseEvent {
+        kind,
+        column,
+        row,
+        modifiers,
+    }));
+}
+
+/// A fresh path in the temp dir that no parallel test shares.
+fn temp_file(extension: &str) -> PathBuf {
+    static NEXT: AtomicUsize = AtomicUsize::new(0);
+    let id = NEXT.fetch_add(1, Ordering::Relaxed);
+    let name = format!("pure_scenario_{}_{id}.{extension}", std::process::id());
+    std::env::temp_dir().join(name)
+}
+
+fn open(path: &PathBuf) -> App {
+    let (document, format, message) = load_document(path).expect("load");
+    let mut app = App::new(document, Some(path.clone()), format, message);
+    app.set_interactive(false);
+    app
+}
+
+/// Open a Markdown file holding `source`, save it untouched, return the result.
+fn resave(source: &str) -> String {
+    let path = temp_file("md");
+    std::fs::write(&path, source).expect("write fixture");
+    open(&path).save().expect("save");
+    let saved = std::fs::read_to_string(&path).expect("read back");
+    let _ = std::fs::remove_file(&path);
+    saved
+}
+
+/// Opening and saving without an edit must leave the file alone.
+#[track_caller]
+fn assert_resave_keeps(source: &str) {
+    assert_eq!(resave(source), source, "saving rewrote an untouched file");
+}
+
+/// Copy the first word of the document's first paragraph, then move to the
+/// start of the next block.
+fn copy_first_word_and_enter_next_block(app: &mut TestApp) {
+    app.key_with(KeyCode::Right, CTRL_SHIFT);
+    app.ctrl('c');
+    app.key(KeyCode::Down);
+    app.key(KeyCode::Home);
+}
+
+// ----- not losing work -----------------------------------------------------
+
+#[test]
+fn quitting_a_clean_document_is_immediate() {
+    let mut app = app("text\n");
+    app.ctrl('q');
+    assert!(app.app.should_quit());
+}
+
+#[test]
+#[ignore = "#52: Ctrl+Q discards unsaved changes without asking"]
+fn quitting_with_unsaved_changes_asks_first() {
+    let mut app = app("text\n");
+    app.type_text("x");
+    app.ctrl('q');
+    assert!(!app.app.should_quit(), "quit without asking");
+}
+
+#[test]
+#[ignore = "a file that fails to parse is emptied by the next save"]
+fn saving_after_a_parse_error_keeps_the_original_file() {
+    let source = "<h1>Broken<p>x</h2>";
+    let path = temp_file("ftml");
+    std::fs::write(&path, source).expect("write fixture");
+    let _ = open(&path).save();
+    let after = std::fs::read_to_string(&path).expect("read back");
+    let _ = std::fs::remove_file(&path);
+    assert_eq!(after, source);
+}
+
+#[test]
+#[ignore = "#53: saving overwrites changes made by other programs"]
+fn saving_does_not_silently_overwrite_external_changes() {
+    let path = temp_file("md");
+    std::fs::write(&path, "original\n").expect("write fixture");
+    let mut app = open(&path);
+    std::fs::write(&path, "pulled from git, longer than before\n").expect("external edit");
+    let _ = app.save();
+    let after = std::fs::read_to_string(&path).expect("read back");
+    let _ = std::fs::remove_file(&path);
+    assert_eq!(after, "pulled from git, longer than before\n");
+}
+
+#[test]
+#[ignore = "#54: a failed Save As leaves the document bound to the bad path"]
+fn failed_save_as_keeps_the_previous_file() {
+    let path = temp_file("md");
+    let mut app = TestApp::with_path(120, 24, parse("text\n"), path.clone());
+    app.key_with(KeyCode::Char('f'), KeyModifiers::ALT);
+    for _ in 0..3 {
+        app.key(KeyCode::Down);
+    }
+    app.key(KeyCode::Enter);
+    assert!(screen_contains(&app, "Save As"));
+    for _ in 0..path.display().to_string().chars().count() {
+        app.key(KeyCode::Backspace);
+    }
+    app.type_text("/nonexistent-pure-dir/x.md");
+    app.key(KeyCode::Enter);
+    assert!(status(&app).contains("Save failed"));
+    app.ctrl('s');
+    let saved = path.exists();
+    let _ = std::fs::remove_file(&path);
+    assert!(saved, "Ctrl+S no longer reaches the original file");
+}
+
+#[test]
+#[ignore = "#55: the discard confirmation outlives its warning"]
+fn new_document_confirmation_expires_with_its_warning() {
+    let mut app = app("text\n");
+    app.type_text("x");
+    app.ctrl('n');
+    assert!(status(&app).contains("Unsaved changes"));
+    // Longer than the status message stays on screen.
+    std::thread::sleep(std::time::Duration::from_millis(4100));
+    app.draw();
+    assert!(!status(&app).contains("Unsaved changes"));
+    app.ctrl('n');
+    assert!(text(&app).contains("xtext"), "discarded without a warning");
+}
+
+#[test]
+#[ignore = "#56: undoing back to the saved state still counts as unsaved"]
+fn undoing_every_edit_makes_the_document_clean() {
+    let mut app = app("text\n");
+    app.type_text("x");
+    app.ctrl('z');
+    assert_eq!(text(&app), "text\n");
+    assert!(!app.app.is_dirty());
+}
+
+#[test]
+#[ignore = "#56: keys that change nothing mark the document unsaved"]
+fn keys_without_effect_do_not_mark_the_document_dirty() {
+    let mut app = app("text\n");
+    app.key(KeyCode::Backspace);
+    assert_eq!(text(&app), "text\n");
+    assert!(!app.app.is_dirty());
+}
+
+// ----- Markdown survives open + save ---------------------------------------
+
+#[test]
+fn common_markdown_is_left_untouched() {
+    for source in [
+        "# Title\n\nBody with **bold**, _italic_, ~~strike~~ and `code`.\n",
+        "- [x] done\n- [ ] open\n",
+        "```\na\n\n  indented\n```\n",
+        "[`foo()`](api.md#foo) and <https://example.com>\n",
+        "``a ` b``\n",
+        "## Setup {#setup}\n",
+    ] {
+        assert_resave_keeps(source);
+    }
+}
+
+#[test]
+#[ignore = "#74: the language of fenced code blocks is dropped"]
+fn code_block_language_survives() {
+    assert_resave_keeps("```rust\nfn main() {}\n```\n");
+}
+
+#[test]
+#[ignore = "#75: headings below level 3 become plain paragraphs"]
+fn deep_headings_survive() {
+    assert_resave_keeps("#### Options\n\n##### Flags\n");
+}
+
+#[test]
+#[ignore = "#76: images are turned into links"]
+fn images_survive() {
+    assert_resave_keeps("![Diagram](img/a.png)\n");
+}
+
+#[test]
+#[ignore = "#76: linked badges break after two saves"]
+fn linked_badges_survive_repeated_saves() {
+    let once = resave("[![Build](b.svg)](https://ci.example)\n");
+    assert_eq!(
+        resave(&once),
+        once,
+        "the second save changed the file again"
+    );
+}
+
+#[test]
+#[ignore = "a code block containing a fence is written broken"]
+fn fences_inside_code_blocks_survive() {
+    let source = "````\n```\nx\n```\n````\n";
+    assert_eq!(parse(&resave(source)), parse(source));
+}
+
+#[test]
+fn escaped_pipes_in_tables_survive() {
+    let source = "| A |\n|---|\n| a \\| b |\n";
+    assert_eq!(parse(&resave(source)), parse(source));
+}
+
+#[test]
+#[ignore = "table column alignment is dropped"]
+fn table_alignment_survives() {
+    let saved = resave("| A | B |\n|:--|--:|\n| 1 | 2 |\n");
+    assert!(saved.contains("-:|"), "{saved}");
+}
+
+#[test]
+#[ignore = "HTML comments are deleted"]
+fn html_comments_survive() {
+    assert_resave_keeps("Text\n\n<!-- markdownlint-disable -->\n\nMore\n");
+}
+
+#[test]
+#[ignore = "inline HTML is escaped into visible text"]
+fn inline_html_survives() {
+    assert_resave_keeps("Press <kbd>Ctrl</kbd> now.\n");
+}
+
+#[test]
+#[ignore = "#78: footnotes are rewritten into links"]
+fn footnotes_survive() {
+    let saved = resave("Claim.[^1]\n\n[^1]: Source.\n");
+    assert!(saved.contains("[^1]: Source."), "{saved}");
+}
+
+#[test]
+#[ignore = "#78: GitHub alerts are flattened into a quote"]
+fn github_alerts_survive() {
+    let saved = resave("> [!NOTE]\n> Careful.\n");
+    assert!(saved.starts_with("> [!NOTE]\n"), "{saved}");
+}
+
+#[test]
+#[ignore = "ordered lists always restart at 1"]
+fn ordered_list_start_number_survives() {
+    assert_resave_keeps("5. five\n6. six\n");
+}
+
+#[test]
+#[ignore = "link titles are dropped"]
+fn link_titles_survive() {
+    assert_resave_keeps("[a](https://example.com \"Title\")\n");
+}
+
+#[test]
+#[ignore = "saving rewraps every paragraph"]
+fn line_breaks_inside_paragraphs_survive() {
+    assert_resave_keeps("One sentence per line.\nKeeps diffs small.\n");
+}
+
+#[test]
+#[ignore = "saving escapes characters that need no escape"]
+fn identifiers_are_not_escaped() {
+    assert_resave_keeps("Set snake_case_name to 2.\n");
+}
+
+// ----- pasting -------------------------------------------------------------
+
+#[test]
+fn pasting_into_a_code_block_keeps_indentation_and_blank_lines() {
+    let mut app = app("```\nfoo\n```\n");
+    app.key(KeyCode::End);
+    paste(&mut app, "\n  x = 1\n\n\ty = 2");
+    assert_eq!(text(&app), "```\nfoo\n  x = 1\n\n\ty = 2\n```\n");
+}
+
+#[test]
+#[ignore = "#58: carriage returns in pasted text are kept instead of breaking lines"]
+fn pasted_carriage_returns_become_line_breaks() {
+    // xterm, VTE (GNOME Terminal), and tmux send CR for every line break.
+    let mut app = app("start\n");
+    app.key(KeyCode::End);
+    paste(&mut app, "\rone\rtwo");
+    assert_eq!(text(&app), "start\\\none\\\ntwo\n");
+}
+
+#[test]
+#[ignore = "#58: pasted code collapses onto one line on screen"]
+fn code_pasted_with_carriage_returns_shows_separate_lines() {
+    let mut app = app("```\nfoo\n```\n");
+    app.key(KeyCode::End);
+    paste(&mut app, "\rbar\rbaz");
+    let rows = app.buffer_lines();
+    assert!(rows.iter().any(|row| row.trim() == "bar"), "{rows:?}");
+}
+
+#[test]
+#[ignore = "#59: pasted blank lines do not start new paragraphs"]
+fn pasted_blank_lines_start_new_paragraphs() {
+    let mut app = app("p\n");
+    app.key(KeyCode::End);
+    paste(&mut app, "\n\ntwo\n\nthree");
+    assert_eq!(app.app.document().paragraphs.len(), 3, "{}", text(&app));
+}
+
+#[test]
+#[ignore = "#60: Ctrl+V inside a code block splits it into prose"]
+fn pasting_a_word_into_a_code_block_stays_in_the_block() {
+    let mut app = app("name here\n\n```\ncode\n```\n");
+    copy_first_word_and_enter_next_block(&mut app);
+    app.ctrl('v');
+    assert_eq!(text(&app), "name here\n\n```\nnamecode\n```\n");
+}
+
+#[test]
+#[ignore = "#60: Ctrl+V inside a heading splits the heading"]
+fn pasting_a_word_into_a_heading_stays_in_the_heading() {
+    let mut app = app("name here\n\n# Head\n");
+    copy_first_word_and_enter_next_block(&mut app);
+    app.ctrl('v');
+    assert_eq!(text(&app), "name here\n\n# nameHead\n");
+}
+
+#[test]
+fn pasting_a_word_into_a_list_item_stays_in_the_item() {
+    let mut app = app("name here\n\n- item\n");
+    copy_first_word_and_enter_next_block(&mut app);
+    app.ctrl('v');
+    assert_eq!(text(&app), "name here\n\n- nameitem\n");
+}
+
+#[test]
+#[ignore = "#60: duplicating a line within a code block splits the block"]
+fn duplicating_a_code_line_keeps_one_block() {
+    let mut app = app("```\nl1\nl2\n```\n");
+    app.key_with(KeyCode::Down, KeyModifiers::SHIFT);
+    app.ctrl('c');
+    app.key(KeyCode::End);
+    app.ctrl('v');
+    assert_eq!(types(&app), [ParagraphType::CodeBlock], "{}", text(&app));
+}
+
+// ----- code blocks and tables ----------------------------------------------
+
+#[test]
+fn ctrl_j_adds_a_line_to_a_code_block() {
+    let mut app = app("```\nfoo\n```\n");
+    app.key(KeyCode::End);
+    app.ctrl('j');
+    app.type_text("bar");
+    assert_eq!(text(&app), "```\nfoo\nbar\n```\n");
+}
+
+#[test]
+#[ignore = "Enter in the middle of code splits the block"]
+fn enter_inside_a_code_block_adds_a_line() {
+    let mut app = app("```\nabcd\n```\n");
+    app.key(KeyCode::Right);
+    app.key(KeyCode::Right);
+    app.key(KeyCode::Enter);
+    assert_eq!(text(&app), "```\nab\ncd\n```\n");
+}
+
+#[test]
+#[ignore = "converting several lines to code creates one block per line"]
+fn converting_a_selection_to_code_creates_one_block() {
+    let mut app = app("a\n\nb\n\nc\n");
+    for _ in 0..2 {
+        app.key_with(KeyCode::Down, KeyModifiers::SHIFT);
+    }
+    app.key_with(KeyCode::End, KeyModifiers::SHIFT);
+    app.key(KeyCode::Esc);
+    app.key(KeyCode::Char('6'));
+    assert_eq!(types(&app), [ParagraphType::CodeBlock], "{}", text(&app));
+}
+
+#[test]
+#[ignore = "#61: text beyond the right edge of a code block is invisible"]
+fn typing_at_the_end_of_a_long_code_line_is_visible() {
+    let mut app = app(&format!("```\n{}\n```\n", "x".repeat(100)));
+    app.key(KeyCode::End);
+    app.type_text("QQQ");
+    assert!(screen_contains(&app, "QQQ"));
+}
+
+#[test]
+#[ignore = "#62: nothing can be written below a table that ends the document"]
+fn writing_can_continue_below_a_final_table() {
+    let mut app = app("| A |\n|---|\n| 1 |\n");
+    app.key(KeyCode::PageDown);
+    app.key(KeyCode::Enter);
+    app.type_text("after");
+    assert!(text(&app).contains("after"), "{}", text(&app));
+}
+
+#[test]
+#[ignore = "#63: table cells cannot be edited, and typing is dropped silently"]
+fn typing_in_a_table_edits_it_or_says_why_not() {
+    let mut app = app("| A |\n|---|\n| 1 |\n\ntext\n");
+    let before = text(&app);
+    app.type_text("z");
+    let explained = status(&app).contains("read-only");
+    assert!(text(&app) != before || explained, "keystroke vanished");
+}
+
+// ----- selecting, moving, formatting ---------------------------------------
+
+#[test]
+fn typing_over_a_multi_paragraph_selection_undoes_in_one_step() {
+    let mut app = app("one\n\ntwo\n\nthree\n");
+    for _ in 0..2 {
+        app.key_with(KeyCode::Down, KeyModifiers::SHIFT);
+    }
+    app.type_text("X");
+    assert_eq!(text(&app), "Xthree\n");
+    app.ctrl('z');
+    assert_eq!(text(&app), "one\n\ntwo\n\nthree\n");
+}
+
+#[test]
+#[ignore = "#64: Left after selecting does not return to the selection start"]
+fn left_collapses_a_selection_to_its_start() {
+    let mut app = app("one two\n");
+    app.key_with(KeyCode::Right, CTRL_SHIFT);
+    app.key(KeyCode::Left);
+    app.type_text("X");
+    assert_eq!(text(&app), "Xone two\n");
+}
+
+#[test]
+#[ignore = "#65: Ctrl+End is not bound"]
+fn ctrl_end_jumps_to_the_end_of_the_document() {
+    let mut app = app("one\n\ntwo\n");
+    app.key_with(KeyCode::End, KeyModifiers::CONTROL);
+    app.type_text("X");
+    assert_eq!(text(&app), "one\n\ntwoX\n");
+}
+
+#[test]
+#[ignore = "#65: Ctrl+] is documented as Indent but not bound"]
+fn ctrl_bracket_indents_as_documented() {
+    let mut app = app("- a\n- b\n");
+    app.key(KeyCode::Down);
+    app.key_with(KeyCode::Char(']'), KeyModifiers::CONTROL);
+    assert_ne!(text(&app), "- a\n- b\n");
+}
+
+#[test]
+#[ignore = "#66: inline styles cannot be switched on before typing"]
+fn bold_can_be_switched_on_before_typing() {
+    let mut app = app("text\n");
+    app.key(KeyCode::End);
+    app.type_text(" ");
+    app.key(KeyCode::Esc);
+    app.key(KeyCode::Char('b'));
+    app.type_text("new");
+    assert_eq!(text(&app), "text **new**\n");
+}
+
+#[test]
+#[ignore = "#67: linking a multi-paragraph selection merges the paragraphs"]
+fn linking_across_paragraphs_does_not_merge_them() {
+    let mut app = app("one two\n\nthree four\n");
+    app.key_with(KeyCode::Down, KeyModifiers::SHIFT);
+    app.key_with(KeyCode::End, KeyModifiers::SHIFT);
+    app.ctrl('k');
+    app.key(KeyCode::Tab);
+    app.type_text("https://example.com");
+    app.key(KeyCode::Enter);
+    assert_eq!(app.app.document().paragraphs.len(), 2, "{}", text(&app));
+}
+
+#[test]
+#[ignore = "#67: changing a link's URL strips the formatting of its text"]
+fn changing_a_link_url_keeps_its_formatting() {
+    let mut app = app("[**bold** plain](https://example.com)\n");
+    app.key(KeyCode::Right);
+    app.ctrl('k');
+    app.key(KeyCode::Tab);
+    app.type_text("/new");
+    app.key(KeyCode::Enter);
+    assert_eq!(text(&app), "[**bold** plain](https://example.com/new)\n");
+}
+
+// ----- mouse, menus, display -----------------------------------------------
+
+#[test]
+#[ignore = "#68: clicks go through an open menu and move the caret behind it"]
+fn clicking_outside_an_open_menu_closes_it() {
+    let mut app = app("first\n\nsecond\n");
+    app.key(KeyCode::Esc);
+    assert!(screen_contains(&app, "Paragraph type"));
+    app.click(2, 2);
+    assert!(!screen_contains(&app, "Paragraph type"));
+}
+
+#[test]
+#[ignore = "#68: pasting while a menu is open edits the document behind it"]
+fn pasting_with_an_open_menu_does_not_edit_the_document() {
+    let mut app = app("text\n");
+    app.key(KeyCode::Esc);
+    paste(&mut app, "surprise");
+    assert_eq!(text(&app), "text\n");
+}
+
+#[test]
+#[ignore = "#69: Shift+click does not extend the selection"]
+fn shift_click_extends_the_selection() {
+    let mut app = app("alpha beta gamma\n");
+    let left = MouseButton::Left;
+    app.click(2, 0);
+    mouse(
+        &mut app,
+        MouseEventKind::Down(left),
+        7,
+        0,
+        KeyModifiers::SHIFT,
+    );
+    mouse(
+        &mut app,
+        MouseEventKind::Up(left),
+        7,
+        0,
+        KeyModifiers::SHIFT,
+    );
+    app.key(KeyCode::Delete);
+    assert_eq!(text(&app), " beta gamma\n");
+}
+
+#[test]
+#[ignore = "#69: dragging past the edge does not scroll"]
+fn dragging_past_the_bottom_scrolls() {
+    let lines: Vec<String> = (0..60).map(|i| format!("line {i:02}\n")).collect();
+    let mut app = app(&lines.join("\n"));
+    let left = MouseButton::Left;
+    mouse(
+        &mut app,
+        MouseEventKind::Down(left),
+        2,
+        0,
+        KeyModifiers::NONE,
+    );
+    for _ in 0..10 {
+        mouse(
+            &mut app,
+            MouseEventKind::Drag(left),
+            2,
+            23,
+            KeyModifiers::NONE,
+        );
+    }
+    assert!(!screen_contains(&app, "line 00"), "viewport did not move");
+}
+
+#[test]
+#[ignore = "#70: a word with partial formatting counts as several words"]
+fn partially_formatted_words_count_once() {
+    let app = TestApp::new(100, 24, parse("bo**ld** word\n"));
+    assert!(status(&app).contains("2 words"), "{}", status(&app));
+}
+
+#[test]
+#[ignore = "#70: combining accents are not drawn"]
+fn combining_accents_are_drawn() {
+    let app = app("cafe\u{301}\n");
+    assert!(screen_contains(&app, "cafe\u{301}"));
+}
