@@ -36,6 +36,7 @@ While pre-1.0, the minor version is bumped for breaking changes.
 - Selecting New twice only discards unsaved changes while the warning is shown. (#55)
 - The document only counts as modified if it differs from the saved one. (#56)
 - Line breaks in pasted text survive in terminals that send them as carriage returns. (#58)
+- Blank lines in pasted text start a new paragraph, except in code blocks. (#59)
 - Checklists in HTML files are read as such. They used to turn into bullet lists.
   (#85)
 - A file that cannot be parsed (for example, Markdown with invalid YAML front
