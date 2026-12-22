@@ -77,7 +77,7 @@ What that means in practice:
 
 - **HTML** keeps everything Pure can edit; anything in the file outside that model is not written back on save.
 - **FTML** keeps everything except horizontal rules (dropped) and definition lists (flattened into paragraphs), which FTML has no elements for.
-- **Markdown** files keep everything you didn't edit exactly as it was, including comments, HTML blocks, and other markup Pure doesn't understand. Only the paragraphs you edited are written anew; a list, quote, or table counts as one paragraph.
+- **Markdown** files keep everything you didn't edit exactly as it was, including comments, HTML blocks, and other markup Pure doesn't understand. Only the paragraphs you edited are written anew, also inside of lists and quotes; a table or definition list counts as one paragraph.
 - **Gemini** is a much simpler format: inline styles are dropped, and checklists, tables, and definition lists are flattened on save.
 
 ### Keyboard-Driven Workflow

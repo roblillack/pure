@@ -15,7 +15,9 @@ While pre-1.0, the minor version is bumped for breaking changes.
 - **Saving a Markdown file only rewrites the paragraphs that were edited.**
   Everything else stays exactly as it was: line breaks, list markers, code block
   languages, comments, HTML blocks, front matter and any other markup Pure does
-  not understand. Lists, quotes and tables count as one paragraph.
+  not understand. This goes for the paragraphs inside of lists and quotes, too, and
+  new list items look like their siblings. Tables and definition lists count as
+  one paragraph.
 
 ### Fixed
 

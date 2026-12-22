@@ -64,4 +64,4 @@ resvg = "0.47"
 
 # Until the next release of tdoc.
 [patch.crates-io]
-tdoc = { git = "https://github.com/roblillack/tdoc", branch = "markdown-source-splicing" }
+tdoc = { git = "https://github.com/roblillack/tdoc", branch = "splice-inside-containers" }

@@ -325,9 +325,33 @@ fn unparseable_file_is_refused_and_leaves_the_open_document_alone() {
     let _ = fs::remove_file(&path);
 }
 
-/// Open a Markdown file with content Pure knows nothing about, and type at the
-/// start of the paragraph that contains `needle`. The result is saved after
-/// every round, so each one builds on what the previous one wrote.
+/// Write `source` to a temporary Markdown file and open it.
+fn open_markdown(name: &str, source: &str) -> (App, PathBuf) {
+    let path = std::env::temp_dir().join(format!("pure_{name}_{}.md", std::process::id()));
+    fs::write(&path, source).expect("write fixture");
+    let loaded = load_document(&path).expect("load fixture");
+    let mut app = App::new(loaded.document, Some(path.clone()), loaded.format, None);
+    app.set_source(loaded.source);
+    app.set_interactive(false);
+    (app, path)
+}
+
+/// Put the cursor into the first leaf that contains `needle`, right in front of it.
+fn move_to(app: &mut App, needle: &str) {
+    let document = app.display.editor().document();
+    let position = rutle::tree_walk::leaf_paths(document)
+        .into_iter()
+        .find_map(|path| {
+            let offset = rutle::tree_walk::leaf_plain_text(document, &path).find(needle)?;
+            Some(rutle::DocumentPosition::at(path, offset))
+        })
+        .unwrap_or_else(|| panic!("no paragraph contains {needle:?}"));
+    app.display.editor_mut().set_cursor(position);
+}
+
+/// Open a Markdown file with content Pure knows nothing about, and type into some
+/// of its paragraphs. The result is saved after every round, so each one builds on
+/// what the previous one wrote.
 #[test]
 fn saving_markdown_keeps_everything_that_was_not_edited() {
     let source = "\
@@ -353,26 +377,14 @@ First
 
 Second
 ";
-    let path = std::env::temp_dir().join(format!("pure_splice_{}.md", std::process::id()));
-    fs::write(&path, source).expect("write fixture");
-    let loaded = load_document(&path).expect("load fixture");
-    let mut app = App::new(loaded.document, Some(path.clone()), loaded.format, None);
-    app.set_source(loaded.source);
-    app.set_interactive(false);
+    let (mut app, path) = open_markdown("splice", source);
     let read = || fs::read_to_string(&path).expect("read back");
 
     app.save().expect("save without edits");
     assert_eq!(read(), source);
 
-    for (index, text) in [(2, "First"), (5, "Second")] {
-        let paragraphs = &app.display.editor().document().paragraphs;
-        assert_eq!(paragraphs[index].content()[0].text, text);
-        app.display
-            .editor_mut()
-            .set_cursor(rutle::tree_path::DocumentPosition::at(
-                rutle::tree_path::TreePath::root(index),
-                0,
-            ));
+    for text in ["First", "Second"] {
+        move_to(&mut app, text);
         app.insert_char('X');
         app.save().expect("save edit");
     }
@@ -399,4 +411,42 @@ Second
 
     let _ = fs::remove_file(&path);
     let _ = fs::remove_file(&html);
+}
+
+/// Editing one list item, with all that Pure does to the document around it,
+/// must not touch the others.
+#[test]
+fn saving_markdown_keeps_list_items_that_were_not_edited() {
+    let source = "\
+*   One *with* style
+*   Two
+    + Nested
+    + Other
+
+> 1) Quoted
+>    lazy text
+> 2) Last
+
+- [X] Task
+";
+    let (mut app, path) = open_markdown("list_items", source);
+
+    move_to(&mut app, "ested");
+    app.insert_paragraph_break();
+    app.save().expect("save split item");
+    let split = source.replace("    + Nested\n", "    + N\n    + ested\n");
+    assert_eq!(fs::read_to_string(&path).expect("read back"), split);
+
+    move_to(&mut app, "Last");
+    app.insert_paragraph_break();
+    app.save().expect("save split item");
+    let split = split.replace("> 2) Last", "> 2)\n> 3) Last");
+    assert_eq!(fs::read_to_string(&path).expect("read back"), split);
+
+    move_to(&mut app, "Task");
+    app.insert_char('A');
+    app.save().expect("save task");
+    let split = split.replace("Task", "ATask");
+    assert_eq!(fs::read_to_string(&path).expect("read back"), split);
+    let _ = fs::remove_file(&path);
 }

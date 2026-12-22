@@ -1177,7 +1177,7 @@ dependencies = [
 [[package]]
 name = "tdoc"
 version = "0.12.4"
-source = "git+https://github.com/roblillack/tdoc?branch=markdown-source-splicing#50cbb9b16894d117f3540a60346c2635bc2d9528"
+source = "git+https://github.com/roblillack/tdoc?branch=splice-inside-containers#fd49fbe993e3253783112310adcc39585d5fa73f"
 dependencies = [
  "html-escape",
  "indexmap",
