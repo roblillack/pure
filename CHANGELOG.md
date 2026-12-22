@@ -10,6 +10,13 @@ While pre-1.0, the minor version is bumped for breaking changes.
 
 ## [Unreleased] - ReleaseDate
 
+### Changed
+
+- **Saving a Markdown file only rewrites the paragraphs that were edited.**
+  Everything else stays exactly as it was: line breaks, list markers, code block
+  languages, comments, HTML blocks, front matter and any other markup Pure does
+  not understand. Lists, quotes and tables count as one paragraph.
+
 ### Fixed
 
 - A file that cannot be parsed (for example, Markdown with invalid YAML front

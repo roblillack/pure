@@ -71,8 +71,14 @@ fn temp_file(extension: &str) -> PathBuf {
 }
 
 fn open(path: &PathBuf) -> App {
-    let (document, format, message) = load_document(path).expect("load");
-    let mut app = App::new(document, Some(path.clone()), format, message);
+    let loaded = load_document(path).expect("load");
+    let mut app = App::new(
+        loaded.document,
+        Some(path.clone()),
+        loaded.format,
+        loaded.message,
+    );
+    app.set_source(loaded.source);
     app.set_interactive(false);
     app
 }
@@ -218,25 +224,21 @@ fn common_markdown_is_left_untouched() {
 }
 
 #[test]
-#[ignore = "#74: the language of fenced code blocks is dropped"]
 fn code_block_language_survives() {
     assert_resave_keeps("```rust\nfn main() {}\n```\n");
 }
 
 #[test]
-#[ignore = "#75: headings below level 3 become plain paragraphs"]
 fn deep_headings_survive() {
     assert_resave_keeps("#### Options\n\n##### Flags\n");
 }
 
 #[test]
-#[ignore = "#76: images are turned into links"]
 fn images_survive() {
     assert_resave_keeps("![Diagram](img/a.png)\n");
 }
 
 #[test]
-#[ignore = "#76: linked badges break after two saves"]
 fn linked_badges_survive_repeated_saves() {
     let once = resave("[![Build](b.svg)](https://ci.example)\n");
     assert_eq!(
@@ -247,7 +249,6 @@ fn linked_badges_survive_repeated_saves() {
 }
 
 #[test]
-#[ignore = "a code block containing a fence is written broken"]
 fn fences_inside_code_blocks_survive() {
     let source = "````\n```\nx\n```\n````\n";
     assert_eq!(parse(&resave(source)), parse(source));
@@ -260,58 +261,49 @@ fn escaped_pipes_in_tables_survive() {
 }
 
 #[test]
-#[ignore = "table column alignment is dropped"]
 fn table_alignment_survives() {
     let saved = resave("| A | B |\n|:--|--:|\n| 1 | 2 |\n");
     assert!(saved.contains("-:|"), "{saved}");
 }
 
 #[test]
-#[ignore = "HTML comments are deleted"]
 fn html_comments_survive() {
     assert_resave_keeps("Text\n\n<!-- markdownlint-disable -->\n\nMore\n");
 }
 
 #[test]
-#[ignore = "inline HTML is escaped into visible text"]
 fn inline_html_survives() {
     assert_resave_keeps("Press <kbd>Ctrl</kbd> now.\n");
 }
 
 #[test]
-#[ignore = "#78: footnotes are rewritten into links"]
 fn footnotes_survive() {
     let saved = resave("Claim.[^1]\n\n[^1]: Source.\n");
     assert!(saved.contains("[^1]: Source."), "{saved}");
 }
 
 #[test]
-#[ignore = "#78: GitHub alerts are flattened into a quote"]
 fn github_alerts_survive() {
     let saved = resave("> [!NOTE]\n> Careful.\n");
     assert!(saved.starts_with("> [!NOTE]\n"), "{saved}");
 }
 
 #[test]
-#[ignore = "ordered lists always restart at 1"]
 fn ordered_list_start_number_survives() {
     assert_resave_keeps("5. five\n6. six\n");
 }
 
 #[test]
-#[ignore = "link titles are dropped"]
 fn link_titles_survive() {
     assert_resave_keeps("[a](https://example.com \"Title\")\n");
 }
 
 #[test]
-#[ignore = "saving rewraps every paragraph"]
 fn line_breaks_inside_paragraphs_survive() {
     assert_resave_keeps("One sentence per line.\nKeeps diffs small.\n");
 }
 
 #[test]
-#[ignore = "saving escapes characters that need no escape"]
 fn identifiers_are_not_escaped() {
     assert_resave_keeps("Set snake_case_name to 2.\n");
 }

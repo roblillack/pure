@@ -19,7 +19,7 @@ use crossterm::{
 };
 use ratatui::{Terminal, backend::CrosstermBackend};
 
-use pure_tui::app::{App, DocumentFormat, load_document};
+use pure_tui::app::{App, DocumentFormat, LoadedDocument, load_document};
 use pure_tui::config::Config;
 use tdoc::Document;
 
@@ -31,15 +31,17 @@ fn run() -> Result<()> {
     // Without an argument, start with an untitled document; saving it asks
     // for a name through the Save As dialog.
     let path = env::args().nth(1).map(PathBuf::from);
-    let (document, format, initial_status) = match &path {
+    let loaded = match &path {
         Some(path) => load_document(path)?,
-        None => (
-            Document::new(),
-            DocumentFormat::Ftml,
-            Some("New document".to_string()),
-        ),
+        None => LoadedDocument {
+            document: Document::new(),
+            format: DocumentFormat::Ftml,
+            source: None,
+            message: Some("New document".to_string()),
+        },
     };
-    let mut app = App::new(document, path, format, initial_status);
+    let mut app = App::new(loaded.document, path, loaded.format, loaded.message);
+    app.set_source(loaded.source);
     app.set_config(Config::load());
 
     enable_raw_mode().context("failed to enable raw mode")?;

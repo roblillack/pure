@@ -38,7 +38,7 @@ use rutle::tree_edit::ContainerKind;
 use rutle::tree_path::TreePath;
 use rutle::{BlockType, DocumentPosition, Renderer as StructuredRichDisplay, UndoKind};
 use tdoc::ftml::{Writer, parse};
-use tdoc::{Document, InlineStyle, ParagraphType, gemini, html, markdown};
+use tdoc::{Document, InlineStyle, ParagraphType, SourceDocument, gemini, html, markdown};
 
 use crate::config::Config;
 use crate::file_dialog::{FileDialogKind, FileDialogResult, FileDialogState};
@@ -88,26 +88,78 @@ impl DocumentFormat {
     }
 }
 
-pub fn load_document(path: &PathBuf) -> Result<(Document, DocumentFormat, Option<String>)> {
+/// A document as [`load_document`] found it on disk.
+#[derive(Debug)]
+pub struct LoadedDocument {
+    pub document: Document,
+    pub format: DocumentFormat,
+    /// The text of the file, for formats that can be saved without reformatting
+    /// what wasn't edited. Pass it on to [`App::set_source`].
+    pub source: Option<SourceDocument>,
+    /// Something to tell the user, if there is anything unusual.
+    pub message: Option<String>,
+}
+
+pub fn load_document(path: &PathBuf) -> Result<LoadedDocument> {
     let format = DocumentFormat::from_path(path)?;
-    if path.exists() {
-        let content = fs::read_to_string(path)
-            .with_context(|| format!("failed to read {}", path.display()))?;
-        let parsed = match format {
-            DocumentFormat::Ftml => parse(std::io::Cursor::new(content))
-                .map_err(|err| -> Box<dyn std::error::Error + Send + Sync> { Box::new(err) }),
-            DocumentFormat::Markdown => markdown::parse(std::io::Cursor::new(content)),
-            DocumentFormat::Html => html::parse(std::io::Cursor::new(content)),
-            DocumentFormat::Gemini => gemini::parse(std::io::Cursor::new(content)),
-        };
-        // Never fall back to an empty document here: it would keep the file's
-        // path, so the next save would overwrite the file with nothing.
-        let document =
-            parsed.map_err(|err| anyhow::anyhow!("failed to parse {}: {err}", path.display()))?;
-        Ok((document, format, None))
-    } else {
-        Ok((Document::new(), format, Some("New document".to_string())))
+    if !path.exists() {
+        return Ok(LoadedDocument {
+            document: Document::new(),
+            format,
+            source: None,
+            message: Some("New document".to_string()),
+        });
     }
+
+    let content =
+        fs::read_to_string(path).with_context(|| format!("failed to read {}", path.display()))?;
+    // Never fall back to an empty document here: it would keep the file's path,
+    // so the next save would overwrite the file with nothing.
+    let (document, source) = parse_document(format, content)
+        .map_err(|err| anyhow::anyhow!("failed to parse {}: {err}", path.display()))?;
+    Ok(LoadedDocument {
+        document,
+        format,
+        source,
+        message: None,
+    })
+}
+
+fn parse_document(
+    format: DocumentFormat,
+    content: String,
+) -> tdoc::Result<(Document, Option<SourceDocument>)> {
+    let content = std::io::Cursor::new(content);
+    let document = match format {
+        DocumentFormat::Ftml => parse(content)?,
+        DocumentFormat::Markdown => {
+            let source = markdown::parse_with_source(content)?;
+            return Ok((source.document().clone(), Some(source)));
+        }
+        DocumentFormat::Html => html::parse(content)?,
+        DocumentFormat::Gemini => gemini::parse(content)?,
+    };
+    Ok((document, None))
+}
+
+/// Turns `document` into the content of a file. With the `source` it was loaded
+/// from, everything that wasn't edited is copied from there.
+fn serialize_document(
+    format: DocumentFormat,
+    document: &Document,
+    source: Option<&SourceDocument>,
+) -> tdoc::Result<Vec<u8>> {
+    let mut out = Vec::new();
+    match (format, source) {
+        (DocumentFormat::Ftml, _) => out = Writer::new().write_to_string(document)?.into_bytes(),
+        (DocumentFormat::Markdown, Some(source)) => {
+            markdown::write_spliced(&mut out, source, document)?;
+        }
+        (DocumentFormat::Markdown, None) => markdown::write(&mut out, document)?,
+        (DocumentFormat::Html, _) => html::write_document(&mut out, document)?,
+        (DocumentFormat::Gemini, _) => gemini::write(&mut out, document)?,
+    }
+    Ok(out)
 }
 
 /// Responsive horizontal page margin (in cells) for a content area `width` cells
@@ -674,6 +726,9 @@ pub struct App {
     theme: Theme,
     file_path: Option<PathBuf>,
     document_format: DocumentFormat,
+    /// What the file looked like when it was last loaded or saved, along with
+    /// the format it is in. Saving copies everything that wasn't edited.
+    source: Option<(DocumentFormat, SourceDocument)>,
     should_quit: bool,
     dirty: bool,
     status_message: Option<(String, Instant)>,
@@ -732,6 +787,7 @@ impl App {
             theme: Theme::new(),
             file_path: path,
             document_format: format,
+            source: None,
             should_quit: false,
             dirty: false,
             status_message: initial_status.map(|msg| (msg, Instant::now())),
@@ -765,6 +821,12 @@ impl App {
     /// before the first draw; tests keep the defaults.
     pub fn set_config(&mut self, config: Config) {
         self.config = config;
+    }
+
+    /// Hand over the text the document was loaded from. Call once after
+    /// [`App::new`]; without it, saving writes the whole document anew.
+    pub fn set_source(&mut self, source: Option<SourceDocument>) {
+        self.source = source.map(|source| (self.document_format, source));
     }
 
     /// Status-bar word count, memoized on the editor's revision so the
@@ -1390,7 +1452,7 @@ impl App {
             self.status("Unsaved changes — select New again to discard them");
             return;
         }
-        self.replace_document(Document::new(), None, DocumentFormat::Ftml);
+        self.replace_document(Document::new(), None, DocumentFormat::Ftml, None);
         self.status("New document");
     }
 
@@ -1399,11 +1461,13 @@ impl App {
         document: Document,
         path: Option<PathBuf>,
         format: DocumentFormat,
+        source: Option<SourceDocument>,
     ) {
         self.display.editor_mut().set_document(document);
         self.display.set_scroll(0);
         self.file_path = path;
         self.document_format = format;
+        self.set_source(source);
         self.dirty = false;
         self.confirm_new = false;
         self.follow_cursor = true;
@@ -1411,9 +1475,11 @@ impl App {
 
     fn open_file(&mut self, path: PathBuf) {
         match load_document(&path) {
-            Ok((document, format, message)) => {
-                let label = message.unwrap_or_else(|| format!("Opened {}", path.display()));
-                self.replace_document(document, Some(path), format);
+            Ok(loaded) => {
+                let label = loaded
+                    .message
+                    .unwrap_or_else(|| format!("Opened {}", path.display()));
+                self.replace_document(loaded.document, Some(path), loaded.format, loaded.source);
                 self.status(label);
             }
             Err(err) => self.status(format!("Open failed: {err}")),
@@ -1426,36 +1492,27 @@ impl App {
             return Ok(());
         };
         let document = self.display.editor().document();
-        let result: Result<()> = (|| {
-            match self.document_format {
-                DocumentFormat::Ftml => {
-                    let text = Writer::new()
-                        .write_to_string(document)
-                        .map_err(|err| anyhow::anyhow!("{err}"))?;
-                    fs::write(&path, text)?;
-                }
-                DocumentFormat::Markdown => {
-                    let mut out: Vec<u8> = Vec::new();
-                    markdown::write(&mut out, document).map_err(|err| anyhow::anyhow!("{err}"))?;
-                    fs::write(&path, out)?;
-                }
-                DocumentFormat::Html => {
-                    let mut out: Vec<u8> = Vec::new();
-                    html::write_document(&mut out, document)
-                        .map_err(|err| anyhow::anyhow!("{err}"))?;
-                    fs::write(&path, out)?;
-                }
-                DocumentFormat::Gemini => {
-                    let mut out: Vec<u8> = Vec::new();
-                    gemini::write(&mut out, document).map_err(|err| anyhow::anyhow!("{err}"))?;
-                    fs::write(&path, out)?;
-                }
-            }
-            Ok(())
-        })();
+        let format = self.document_format;
+        let source = self
+            .source
+            .as_ref()
+            .filter(|(source_format, _)| *source_format == format)
+            .map(|(_, source)| source);
+        let result = serialize_document(format, document, source)
+            .map_err(|err| anyhow::anyhow!("{err}"))
+            .and_then(|content| {
+                fs::write(&path, &content)?;
+                Ok(content)
+            });
 
         match result {
-            Ok(()) => {
+            Ok(content) => {
+                // The next save builds on what is in the file now.
+                let source = String::from_utf8(content)
+                    .ok()
+                    .and_then(|content| parse_document(format, content).ok())
+                    .and_then(|(_, source)| source);
+                self.set_source(source);
                 self.dirty = false;
                 self.status(format!("Saved {}", path.display()));
                 Ok(())

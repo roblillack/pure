@@ -43,9 +43,9 @@ fn save_then_load(extension: &str, document: Document) -> (Document, DocumentFor
     app.set_interactive(false);
     app.save().expect("save document");
 
-    let (reloaded, detected, _) = load_document(&path).expect("reload document");
+    let reloaded = load_document(&path).expect("reload document");
     let _ = fs::remove_file(&path);
-    (reloaded, detected)
+    (reloaded.document, reloaded.format)
 }
 
 #[test]
@@ -323,4 +323,80 @@ fn unparseable_file_is_refused_and_leaves_the_open_document_alone() {
     assert_eq!(doc_text(app.display.editor().document()), "Already open");
     assert_eq!(fs::read_to_string(&path).expect("read back"), source);
     let _ = fs::remove_file(&path);
+}
+
+/// Open a Markdown file with content Pure knows nothing about, and type at the
+/// start of the paragraph that contains `needle`. The result is saved after
+/// every round, so each one builds on what the previous one wrote.
+#[test]
+fn saving_markdown_keeps_everything_that_was_not_edited() {
+    let source = "\
+---
+title:   X   # comment
+---
+
+Title
+=====
+
+<!-- toc -->
+
+```rust
+fn main() {}
+```
+
+First
+
+<details>
+
+* One
+* Two
+
+Second
+";
+    let path = std::env::temp_dir().join(format!("pure_splice_{}.md", std::process::id()));
+    fs::write(&path, source).expect("write fixture");
+    let loaded = load_document(&path).expect("load fixture");
+    let mut app = App::new(loaded.document, Some(path.clone()), loaded.format, None);
+    app.set_source(loaded.source);
+    app.set_interactive(false);
+    let read = || fs::read_to_string(&path).expect("read back");
+
+    app.save().expect("save without edits");
+    assert_eq!(read(), source);
+
+    for (index, text) in [(2, "First"), (5, "Second")] {
+        let paragraphs = &app.display.editor().document().paragraphs;
+        assert_eq!(paragraphs[index].content()[0].text, text);
+        app.display
+            .editor_mut()
+            .set_cursor(rutle::tree_path::DocumentPosition::at(
+                rutle::tree_path::TreePath::root(index),
+                0,
+            ));
+        app.insert_char('X');
+        app.save().expect("save edit");
+    }
+    let edited = source
+        .replace("First", "XFirst")
+        .replace("Second", "XSecond");
+    assert_eq!(read(), edited);
+
+    // Undoing all edits restores the document, and with it the file.
+    while app.display.editor_mut().undo() {}
+    app.save().expect("save after undo");
+    assert_eq!(read(), source);
+
+    // Another format starts from scratch, and so does the way back.
+    let html = path.with_extension("html");
+    app.save_as(html.clone());
+    assert!(
+        fs::read_to_string(&html)
+            .expect("read HTML")
+            .contains("<html")
+    );
+    app.save_as(path.clone());
+    assert!(read().contains("# Title\n"), "{}", read());
+
+    let _ = fs::remove_file(&path);
+    let _ = fs::remove_file(&html);
 }

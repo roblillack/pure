@@ -93,6 +93,8 @@ pub fn terminal_theme() -> Theme {
         // Links are themed ANSI blue and keep their own weight (bold links stay
         // bold), matching classic Pure.
         link_color: TERMINAL_BLUE,
+        // HTML tags and the like are not part of the text.
+        raw_color: TERMINAL_GRAY,
         link_uses_content_style: true,
         // A terminal has no font sizes, so mark H2/H3 with `===`/`---` rules and
         // fence code blocks with `---` rules; both are drawn in gray.
