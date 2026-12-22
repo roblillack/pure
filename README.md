@@ -164,6 +164,7 @@ pure webpage.html
 - Ctrl+X - Cut selection
 - Ctrl+C - Copy selection
 - Ctrl+V - Paste
+- Ctrl+B/I/U - Bold/italic/underline (where the terminal reports Ctrl+I as Tab, use Esc, then I)
 - Ctrl+F - Find and replace
 - F3/Shift+F3 - Next/previous match
 - Alt+Up/Down - Move the paragraph or the selected ones
