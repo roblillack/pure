@@ -119,7 +119,7 @@
 <rect x="130" y="340" width="110" height="20" fill="#2472c8"/>
 <text x="130" y="355" fill="#ffffff" textLength="110" lengthAdjust="spacingAndGlyphs" xml:space="preserve"> Header Lvl</text>
 <rect x="240" y="340" width="230" height="20" fill="#000000"/>
-<text x="240" y="355" fill="#e5e5e5" textLength="230" lengthAdjust="spacingAndGlyphs" xml:space="preserve">└─────────────────────┘</text>
+<text x="240" y="355" fill="#e5e5e5" textLength="230" lengthAdjust="spacingAndGlyphs" xml:space="preserve">└───────────────▼ more┘</text>
 <rect x="470" y="340" width="250" height="20" fill="#2472c8"/>
 <text x="470" y="355" fill="#ffffff" textLength="250" lengthAdjust="spacingAndGlyphs" xml:space="preserve"> F10:Menu ^S:Save ^Q:Quit</text>
 <rect x="290" y="60" width="10" height="20" fill="#ffffff" fill-opacity="0.4"/>

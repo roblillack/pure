@@ -771,6 +771,23 @@ fn context_menu_items_can_be_clicked() {
 }
 
 #[test]
+fn format_menu_shows_that_it_scrolls() {
+    let mut small = app("text\n");
+    small.key(KeyCode::Esc);
+    assert!(screen_contains(&small, "▼ more"));
+    assert!(!screen_contains(&small, "▲ more"));
+    small.key(KeyCode::Up);
+    assert!(screen_contains(&small, "Paste"));
+    assert!(screen_contains(&small, "▲ more"));
+    assert!(!screen_contains(&small, "▼ more"));
+
+    let mut large = TestApp::new(72, 60, parse("text\n"));
+    large.key(KeyCode::Esc);
+    assert!(screen_contains(&large, "Paste"));
+    assert!(!screen_contains(&large, "more"));
+}
+
+#[test]
 fn menu_bar_items_can_be_clicked() {
     let mut app = app("text\n");
     app.type_text("x");
