@@ -779,6 +779,7 @@ dependencies = [
  "serde",
  "tdoc",
  "toml",
+ "unicode-segmentation",
  "unicode-width 0.2.0",
 ]
 

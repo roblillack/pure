@@ -19,7 +19,8 @@ use ratatui::layout::Rect;
 use ratatui::style::{Color, Modifier, Style};
 use rutle::render_context::{FontStyle, FontType, RenderContext as DrawContext};
 use rutle::theme::Theme;
-use unicode_width::{UnicodeWidthChar, UnicodeWidthStr};
+use unicode_segmentation::UnicodeSegmentation;
+use unicode_width::UnicodeWidthStr;
 
 /// A [`Theme`] with terminal-cell metrics: one row per line and no oversized
 /// pixel padding. Colors are inherited from [`Theme::default`].
@@ -494,14 +495,21 @@ impl DrawContext for RatatuiDrawContext<'_> {
 
     fn draw_text(&mut self, text: &str, x: i32, y: i32) {
         let mut col = x;
-        for ch in text.chars() {
-            let w = UnicodeWidthChar::width(ch).unwrap_or(0);
-            if w == 0 {
-                continue; // skip zero-width / control chars
+        // A cell holds everything that is shown as one character: letters with
+        // combining accents, joined emoji, …
+        for grapheme in text.graphemes(true) {
+            let width = grapheme.width();
+            if width == 0 {
+                continue;
             }
-            let mut buf = [0u8; 4];
-            self.put(col, y, Some(ch.encode_utf8(&mut buf)), false);
-            col += w as i32;
+            // Never send control characters to the terminal.
+            let symbol = if grapheme.contains(char::is_control) {
+                " "
+            } else {
+                grapheme
+            };
+            self.put(col, y, Some(symbol), false);
+            col += width as i32;
         }
 
         let end = x + UnicodeWidthStr::width(text.trim_end()) as i32 - self.scroll_of_row(y);

@@ -845,15 +845,21 @@ fn dragging_past_the_bottom_scrolls() {
 }
 
 #[test]
-#[ignore = "#70: a word with partial formatting counts as several words"]
 fn partially_formatted_words_count_once() {
     let app = TestApp::new(100, 24, parse("bo**ld** word\n"));
     assert!(status(&app).contains("2 words"), "{}", status(&app));
 }
 
 #[test]
-#[ignore = "#70: combining accents are not drawn"]
 fn combining_accents_are_drawn() {
     let app = app("cafe\u{301}\n");
     assert!(screen_contains(&app, "cafe\u{301}"));
+}
+
+#[test]
+fn joined_emoji_are_drawn_as_one() {
+    let family = "\u{1f468}\u{200d}\u{1f469}\u{200d}\u{1f467}";
+    let app = app(&format!("{family}|next\n"));
+    // The emoji takes two cells, the second of which stays empty.
+    assert!(screen_contains(&app, &format!("{family} |next")));
 }

@@ -46,6 +46,8 @@ While pre-1.0, the minor version is bumped for breaking changes.
 - Linking a selection of several paragraphs keeps them apart, and changing the URL
   of a link keeps the formatting of its text. (#67)
 - Menu items can be clicked, and clicks and pastes no longer go through an open menu. (#68)
+- Words that are only partly formatted count as one word, and combining accents and
+  joined emoji are drawn correctly. (#70)
 - Checklists in HTML files are read as such. They used to turn into bullet lists.
   (#85)
 - A file that cannot be parsed (for example, Markdown with invalid YAML front
