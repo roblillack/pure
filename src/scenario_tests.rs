@@ -396,7 +396,6 @@ fn pasting_into_a_code_block_keeps_indentation_and_blank_lines() {
 }
 
 #[test]
-#[ignore = "#58: carriage returns in pasted text are kept instead of breaking lines"]
 fn pasted_carriage_returns_become_line_breaks() {
     // xterm, VTE (GNOME Terminal), and tmux send CR for every line break.
     let mut app = app("start\n");
@@ -406,7 +405,14 @@ fn pasted_carriage_returns_become_line_breaks() {
 }
 
 #[test]
-#[ignore = "#58: pasted code collapses onto one line on screen"]
+fn pasted_windows_line_endings_become_single_line_breaks() {
+    let mut app = app("```\nfoo\n```\n");
+    app.key(KeyCode::End);
+    paste(&mut app, "\r\none\r\n\r\ntwo");
+    assert_eq!(text(&app), "```\nfoo\none\n\ntwo\n```\n");
+}
+
+#[test]
 fn code_pasted_with_carriage_returns_shows_separate_lines() {
     let mut app = app("```\nfoo\n```\n");
     app.key(KeyCode::End);

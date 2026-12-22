@@ -1172,8 +1172,11 @@ impl App {
         self.after_edit(UndoKind::Other);
     }
 
+    /// Insert text pasted through the terminal.
     fn paste_text(&mut self, text: &str) {
-        let _ = self.display.editor_mut().insert_text(text);
+        // Many terminals send a carriage return for every line break.
+        let text = text.replace("\r\n", "\n").replace('\r', "\n");
+        let _ = self.display.editor_mut().insert_text(&text);
         self.after_edit(UndoKind::Other);
     }
 
