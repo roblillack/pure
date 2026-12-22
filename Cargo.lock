@@ -966,8 +966,9 @@ dependencies = [
 
 [[package]]
 name = "rutle"
-version = "0.6.1"
-source = "git+https://github.com/roblillack/rutle?branch=raw-inline-units#f402f0760af9a10e89601a816caf522f885d133e"
+version = "0.7.0-beta.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "60d7e5cbb3879c5ba4b0db6ea2238f221dacc64a2035ea0d2ef660c5a25b436e"
 dependencies = [
  "tdoc",
  "unicode-segmentation",
