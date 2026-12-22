@@ -14,10 +14,12 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use crossterm::event::{
     Event, KeyCode, KeyEvent, KeyModifiers, MouseButton, MouseEvent, MouseEventKind,
 };
+use ratatui::style::Color;
 use tdoc::{Document, ParagraphType, markdown};
 
 use super::TestApp;
 use crate::app::{App, DocumentFormat, load_document, serialize_document};
+use crate::images;
 use crate::recovery::Recovery;
 
 const CTRL_SHIFT: KeyModifiers = KeyModifiers::CONTROL.union(KeyModifiers::SHIFT);
@@ -2406,6 +2408,7 @@ fn images_can_be_inserted() {
     app.type_text("https://example.test/cat.png");
     app.key(KeyCode::Enter);
     assert!(screen_contains(&app, "text▣ A cat"));
+    // Behind the image.
     assert!(status(&app).contains("Text, 1 lines, 3 words"));
     app.type_text("!");
     assert_eq!(
@@ -2426,6 +2429,415 @@ fn images_can_be_edited() {
         saved(&mut app),
         "![New](https://a.test/b.png \"Title\") text\n"
     );
+}
+
+fn press_times(app: &mut TestApp, code: KeyCode, count: usize) {
+    for _ in 0..count {
+        app.key(code);
+    }
+}
+
+/// The part of the screen that is highlighted because the cursor is in an image.
+fn highlighted(app: &TestApp) -> String {
+    let buffer = app.terminal.backend().buffer();
+    let is_highlighted = |cell: &&ratatui::buffer::Cell| cell.bg == Color::Indexed(237);
+    let cells = buffer.content.iter().filter(is_highlighted);
+    cells.map(|cell| cell.symbol()).collect()
+}
+
+#[test]
+fn the_text_of_an_image_is_edited_in_place() {
+    let mut app = markdown_app("a ![cat](b.png \"Title\") c\n");
+    press_times(&mut app, KeyCode::Right, 2);
+    assert_eq!(highlighted(&app), "");
+    // Over the icon and the space.
+    press_times(&mut app, KeyCode::Right, 1);
+    assert_eq!(highlighted(&app), "▣ cat");
+    assert!(status(&app).contains("> Image") || status(&app).contains(" Image,"));
+    app.type_text("Big ");
+    press_times(&mut app, KeyCode::Right, 3);
+    assert_eq!(highlighted(&app), "▣ Big cat");
+    app.type_text("s");
+    // To the outside.
+    press_times(&mut app, KeyCode::Right, 1);
+    assert_eq!(highlighted(&app), "");
+    app.type_text("!");
+    assert_eq!(saved(&mut app), "a ![Big cats](b.png \"Title\")! c\n");
+}
+
+#[test]
+fn deleting_the_icon_deletes_the_image() {
+    for (moves, key) in [(2, KeyCode::Delete), (3, KeyCode::Backspace)] {
+        let mut app = markdown_app("a ![cat](b.png)c\n");
+        press_times(&mut app, KeyCode::Right, moves);
+        app.key(key);
+        assert!(screen_contains(&app, "a c"));
+        app.type_text("x");
+        app.ctrl('z');
+        app.ctrl('z');
+        assert!(screen_contains(&app, "a ▣ catc"));
+        app.ctrl('y');
+        assert_eq!(saved(&mut app), "a c\n");
+    }
+}
+
+#[test]
+fn deleting_next_to_an_image_skips_its_invisible_end() {
+    let mut app = markdown_app("![cat](b.png)xy\n");
+    press_times(&mut app, KeyCode::Right, 5);
+    app.key(KeyCode::Backspace);
+    assert!(screen_contains(&app, "▣ caxy"));
+    app.key(KeyCode::Delete);
+    assert_eq!(saved(&mut app), "![ca](b.png)y\n");
+}
+
+#[test]
+fn an_image_without_text_is_only_an_icon() {
+    let mut app = markdown_app("![cat](b.png);\n");
+    press_times(&mut app, KeyCode::Right, 4);
+    press_times(&mut app, KeyCode::Backspace, 3);
+    assert!(screen_contains(&app, "▣;"));
+    app.ctrl('k');
+    assert!(screen_contains(&app, "Edit Image"));
+    app.type_text("dog");
+    app.key(KeyCode::Enter);
+    assert!(screen_contains(&app, "▣ dog;"));
+    assert_eq!(saved(&mut app), "![dog](b.png);\n");
+}
+
+#[test]
+fn words_of_an_image_can_be_deleted() {
+    let mut app = markdown_app("a ![big cat](b.png)c\n");
+    press_times(&mut app, KeyCode::Right, 11);
+    app.ctrl('w');
+    assert!(screen_contains(&app, "a ▣ big c"));
+    app.ctrl('w');
+    assert!(screen_contains(&app, "a ▣c"));
+    app.ctrl('w');
+    assert_eq!(saved(&mut app), "a c\n");
+}
+
+#[test]
+fn text_is_copied_out_of_and_into_images() {
+    let mut app = markdown_app("a ![cat](b.png) c\n");
+    press_times(&mut app, KeyCode::Right, 3);
+    for _ in 0..3 {
+        app.key_with(KeyCode::Right, KeyModifiers::SHIFT);
+    }
+    app.ctrl('c');
+    app.key(KeyCode::Home);
+    app.ctrl('v');
+    assert!(screen_contains(&app, "cata ▣ cat c"));
+    // The whole image.
+    press_times(&mut app, KeyCode::Right, 2);
+    for _ in 0..5 {
+        app.key_with(KeyCode::Right, KeyModifiers::SHIFT);
+    }
+    app.ctrl('c');
+    app.key(KeyCode::Home);
+    app.ctrl('v');
+    // Only its text fits in an image.
+    app.key(KeyCode::Left);
+    app.ctrl('v');
+    paste(&mut app, "\n1\n2");
+    assert_eq!(
+        saved(&mut app),
+        "![catcat 1 2](b.png)cata ![cat](b.png) c\n"
+    );
+}
+
+#[test]
+fn replacing_text_keeps_the_image() {
+    let mut app = markdown_app("![cat](b.png) cats\n");
+    press_times(&mut app, KeyCode::Right, 1);
+    for _ in 0..3 {
+        app.key_with(KeyCode::Right, KeyModifiers::SHIFT);
+    }
+    app.type_text("dog");
+    assert_eq!(saved(&mut app), "![dog](b.png) cats\n");
+}
+
+#[test]
+fn enter_in_an_image_starts_a_paragraph_behind_it() {
+    let mut app = markdown_app("![cat](b.png)c\n");
+    press_times(&mut app, KeyCode::Right, 2);
+    app.key(KeyCode::Enter);
+    assert_eq!(saved(&mut app), "![cat](b.png)\n\nc\n");
+}
+
+#[test]
+fn images_in_links_can_be_edited() {
+    // The positions are: in front of the link, in the link, then in the image.
+    for (source, moves, title) in [
+        ("[![cat](b.png)](c)\n", 0, "Edit Link"),
+        ("[![cat](b.png)](c)\n", 1, "Edit Image"),
+        ("[![cat](b.png)](c)\n", 2, "Edit Image"),
+        ("[![cat](b.png)](c)\n", 5, "Edit Image"),
+        ("[![cat](b.png)](c)\n", 6, "Edit Image"),
+        ("[![cat](b.png)](c)\n", 7, "Edit Link"),
+        ("[![](b.png)](c)\n", 0, "Edit Link"),
+        ("[![](b.png)](c)\n", 1, "Edit Image"),
+        ("[![](b.png)](c)\n", 2, "Edit Image"),
+        ("[![](b.png)](c)\n", 3, "Edit Link"),
+        ("[x![](b.png)y](c)\n", 2, "Edit Image"),
+        ("[xx![](b.png)y](c)\n", 2, "Edit Link"),
+    ] {
+        for reveal_codes in [false, true] {
+            let mut app = markdown_app(source);
+            if reveal_codes {
+                app.key(KeyCode::F(9));
+                assert!(screen_contains(&app, "[Link>"));
+            }
+            press_times(&mut app, KeyCode::Right, moves);
+            app.ctrl('k');
+            let case = format!("{source} {moves} {reveal_codes}");
+            assert!(screen_contains(&app, title), "{case}");
+        }
+    }
+
+    let mut app = markdown_app("[![cat](b.png)](c)\n");
+    press_times(&mut app, KeyCode::Right, 5);
+    app.type_text("s");
+    assert_eq!(saved(&mut app), "[![cats](b.png)](c)\n");
+    let mut app = markdown_app("[![cat](b.png)](c)\n");
+    app.ctrl('k');
+    app.key(KeyCode::Tab);
+    app.type_text("d");
+    app.key(KeyCode::Enter);
+    assert_eq!(saved(&mut app), "[![cat](b.png)](cd)\n");
+}
+
+#[test]
+fn text_can_be_typed_next_to_images_in_links() {
+    for reveal_codes in [false, true] {
+        for (alt, moves, expected) in [
+            ("cat", 0, "xy[![cat](b.png)](c)\n"),
+            ("cat", 1, "[xy![cat](b.png)](c)\n"),
+            ("cat", 5, "[![catxy](b.png)](c)\n"),
+            ("cat", 6, "[![cat](b.png)xy](c)\n"),
+            ("cat", 7, "[![cat](b.png)](c)xy\n"),
+            ("", 0, "xy[![](b.png)](c)\n"),
+            ("", 1, "[xy![](b.png)](c)\n"),
+            ("", 2, "[![](b.png)xy](c)\n"),
+            ("", 3, "[![](b.png)](c)xy\n"),
+        ] {
+            let mut app = markdown_app(&format!("[![{alt}](b.png)](c)\n"));
+            if reveal_codes {
+                app.key(KeyCode::F(9));
+            }
+            press_times(&mut app, KeyCode::Right, moves);
+            app.type_text("xy");
+            assert_eq!(saved(&mut app), expected, "{moves} {reveal_codes}");
+
+            let mut app = markdown_app(&format!("[![{alt}](b.png)](c)\n"));
+            if reveal_codes {
+                app.key(KeyCode::F(9));
+            }
+            press_times(&mut app, KeyCode::Right, moves);
+            paste(&mut app, "xy");
+            assert_eq!(saved(&mut app), expected, "pasted {moves} {reveal_codes}");
+        }
+    }
+}
+
+#[test]
+fn the_status_shows_which_side_of_an_image_the_cursor_is_on() {
+    let (link, image) = ("Text > Link", "Text > Link > Image");
+    let cases = [
+        (
+            "[![cat](b.png)](c)\n",
+            vec!["Text", link, image, image, image, image, link, "Text"],
+        ),
+        ("[![](b.png)](c)\n", vec!["Text", image, link, "Text"]),
+        (
+            "![a](b.png)\n",
+            vec!["Text", "Text > Image", "Text > Image", "Text"],
+        ),
+        ("![](b.png)\n", vec!["Text > Image", "Text"]),
+    ];
+    let mut apps = Vec::new();
+    for (source, expected) in &cases {
+        for reveal_codes in [false, true] {
+            let mut app = markdown_app(source);
+            if reveal_codes {
+                app.key(KeyCode::F(9));
+            }
+            apps.push((app, source, expected, reveal_codes));
+        }
+    }
+    // The message about reveal codes hides the status for a while.
+    std::thread::sleep(std::time::Duration::from_millis(4100));
+    for (mut app, source, expected, reveal_codes) in apps {
+        for (moves, expected) in expected.iter().enumerate() {
+            app.key(KeyCode::Home);
+            press_times(&mut app, KeyCode::Right, moves);
+            let status = status(&app);
+            let crumbs = status.split(',').next().unwrap();
+            let crumbs = crumbs.split(".md ").last().unwrap().trim();
+            assert_eq!(crumbs, *expected, "{source} {moves} {reveal_codes}");
+        }
+    }
+}
+
+#[test]
+fn reveal_codes_show_tags_around_images() {
+    let mut app = markdown_app("a ![cat](b.png)! ![](c.png) [![d](e.png)](f)\n");
+    assert!(screen_contains(&app, "a ▣ cat! ▣ ▣ d"));
+    app.key(KeyCode::F(9));
+    let line = "a [Image>cat<Image]! [Image] [Link>[Image>d<Image]<Link]";
+    assert!(screen_contains(&app, line));
+    let (x, y) = find(&app, "[Image>cat");
+    let cell = |app: &TestApp, x| app.terminal.backend().buffer()[(x, y)].clone();
+    assert_eq!(
+        (cell(&app, x).fg, cell(&app, x).bg),
+        (Color::Black, Color::Gray)
+    );
+    press_times(&mut app, KeyCode::Right, 3);
+    assert_eq!(highlighted(&app), "cat");
+    app.type_text("x");
+    assert!(screen_contains(&app, "a [Image>xcat<Image]!"));
+    // The tags can be selected, but only the whole image.
+    app.key(KeyCode::Home);
+    for _ in 0..3 {
+        app.key_with(KeyCode::Right, KeyModifiers::SHIFT);
+    }
+    assert_eq!(cell(&app, x).bg, Color::LightBlue);
+    app.key(KeyCode::F(9));
+    assert!(screen_contains(&app, "a ▣ xcat! ▣ ▣ d"));
+    assert_eq!(
+        saved(&mut app),
+        "a ![xcat](b.png)! ![](c.png) [![d](e.png)](f)\n"
+    );
+}
+
+#[test]
+fn lines_ending_with_a_link_are_continued_behind_it() {
+    let mut app = markdown_app("[![cat](b.png)](c)\n");
+    app.key(KeyCode::End);
+    app.type_text("x");
+    assert_eq!(saved(&mut app), "[![cat](b.png)](c)x\n");
+
+    let mut app = markdown_app("text\n");
+    app.key(KeyCode::End);
+    app.ctrl('k');
+    app.type_text("a");
+    app.key(KeyCode::Tab);
+    app.type_text("b.md");
+    app.key(KeyCode::Enter);
+    app.type_text("x");
+    assert_eq!(saved(&mut app), "text[a](b.md)x\n");
+}
+
+#[test]
+fn the_cursor_stays_in_the_link_when_the_image_changes() {
+    let mut app = markdown_app("[![a](b.png)](c)\n");
+    press_times(&mut app, KeyCode::Right, 3);
+    app.key(KeyCode::Backspace);
+    app.ctrl('k');
+    assert!(screen_contains(&app, "Edit Image"));
+    app.type_text("new");
+    app.key(KeyCode::Enter);
+    app.key_with(KeyCode::Char('b'), KeyModifiers::CONTROL);
+    app.type_text("xy");
+    assert_eq!(saved(&mut app), "[![new](b.png)**xy**](c)\n");
+}
+
+#[test]
+fn only_the_image_with_the_cursor_is_highlighted() {
+    let long = "word ".repeat(60);
+    let source = format!("![one](1)![two](2)\n\n![{long}end](3)![four](4)\n");
+    let mut app = markdown_app(&source);
+    press_times(&mut app, KeyCode::Right, 6);
+    assert_eq!(highlighted(&app), "▣ two");
+    app.key(KeyCode::Down);
+    app.key(KeyCode::End);
+    assert!(highlighted(&app).starts_with("▣ word"));
+    assert!(highlighted(&app).ends_with("end"));
+
+    // The start of the image is out of view.
+    app.terminal.backend_mut().resize(80, 4);
+    app.key_with(KeyCode::End, KeyModifiers::CONTROL);
+    press_times(&mut app, KeyCode::Left, 6);
+    assert_eq!(highlighted(&app), "");
+    press_times(&mut app, KeyCode::Left, 1);
+    let text = highlighted(&app);
+    assert!(text.starts_with("word") && text.ends_with("end"), "{text}");
+    press_times(&mut app, KeyCode::Right, 2);
+    assert_eq!(highlighted(&app), "▣ four");
+}
+
+#[test]
+fn links_go_around_whole_images() {
+    let mut app = markdown_app("ab ![cat](b.png)c\n");
+    press_times(&mut app, KeyCode::Right, 1);
+    for _ in 0..4 {
+        app.key_with(KeyCode::Right, KeyModifiers::SHIFT);
+    }
+    app.ctrl('k');
+    app.key(KeyCode::Tab);
+    app.type_text("d");
+    app.key(KeyCode::Enter);
+    assert_eq!(saved(&mut app), "a[b ![cat](b.png)](d)c\n");
+}
+
+#[test]
+fn images_in_html_files_are_edited_in_place() {
+    let source = "<p>a <img src=\"b.png\" alt=\"cat\" width=\"3\"/> <img src=\"c.png\"/></p>\n";
+    let path = temp_file("html");
+    std::fs::write(&path, source).expect("write fixture");
+    let mut app = TestApp::with_app(80, 24, open(&path));
+    assert!(screen_contains(&app, "a ▣ cat ▣"));
+    press_times(&mut app, KeyCode::Right, 6);
+    app.type_text("s");
+    assert_eq!(saved(&mut app), source.replace("cat", "cats"));
+}
+
+/// Whatever keys are pressed, no image falls apart.
+#[test]
+fn images_stay_complete() {
+    let source =
+        "a ![one two](1) b\n\n[![x](2)![](3)](4)**![y z](5)**\n\n- c ![d](6)\n- [e ![f](7) g](8)\n";
+    let mut random = 1u64;
+    let mut next = |count: u64| {
+        random = random
+            .wrapping_mul(6364136223846793005)
+            .wrapping_add(1442695040888963407);
+        (random >> 33) % count
+    };
+    for round in 0..60 {
+        let mut app = markdown_app(source);
+        if round % 4 == 3 {
+            app.key(KeyCode::F(9));
+        }
+        let mut keys = Vec::new();
+        for _ in 0..60 {
+            let (code, modifiers) = match next(24) {
+                0..=3 => (KeyCode::Right, KeyModifiers::NONE),
+                4..=5 => (KeyCode::Left, KeyModifiers::NONE),
+                6..=8 => (KeyCode::Right, KeyModifiers::SHIFT),
+                9 => (KeyCode::Left, KeyModifiers::SHIFT),
+                10 => (KeyCode::Down, KeyModifiers::SHIFT),
+                11 => (KeyCode::Up, KeyModifiers::NONE),
+                12 => (KeyCode::Backspace, KeyModifiers::NONE),
+                13 => (KeyCode::Delete, KeyModifiers::NONE),
+                14 => (KeyCode::Char('w'), KeyModifiers::CONTROL),
+                15 => (KeyCode::Delete, KeyModifiers::CONTROL),
+                16 => (KeyCode::Enter, KeyModifiers::NONE),
+                17 => (KeyCode::Char('c'), KeyModifiers::CONTROL),
+                18 => (KeyCode::Char('x'), KeyModifiers::CONTROL),
+                19 => (KeyCode::Char('v'), KeyModifiers::CONTROL),
+                20 => (KeyCode::Char('b'), KeyModifiers::CONTROL),
+                21 => (KeyCode::Char('z'), KeyModifiers::CONTROL),
+                _ => (KeyCode::Char('n'), KeyModifiers::NONE),
+            };
+            keys.push((code, modifiers));
+            app.key_with(code, modifiers);
+            assert!(images::is_tidy(app.app.document()), "{round}: {keys:?}");
+            let text = serialize(&app, "md");
+            assert_eq!(text, images::visible_text(&text), "{round}: {keys:?}");
+            assert!(!text.contains(images::MARK), "{round}: {text} {keys:?}");
+        }
+    }
 }
 
 #[test]

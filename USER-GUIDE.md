@@ -1424,7 +1424,11 @@ When saving as `.md`, Pure converts the document structure to Markdown syntax.
 
 #### To insert or edit an image:
 
-Choose **Image...** from the Insert menu, and enter the path or URL of the image and a text that describes it. An image is shown as **▣** and its text. To edit one, move the cursor next to it and press **Ctrl+K**. Clear the path to remove the image. This also works in HTML files.
+Choose **Image...** from the Insert menu, and enter the path or URL of the image and a text that describes it. An image is shown as **▣** and its text. This also works in HTML files.
+
+The text can be edited, selected, copied, and pasted like any other. The image is highlighted while the cursor is in it, and keeps growing when you type at its end. Press **→** once more to continue behind it. Deleting the **▣** removes the whole image.
+
+To change the path, or to add a text to an image that has none, move the cursor to the image and press **Ctrl+K**. If the image is inside of a link, there is one position in front of the link and another one in the link, right next to the image, and the same goes for the end. The status bar shows which one you are at: **Ctrl+K** edits the link from the outside, and the image from the inside. Text you type goes to that side as well. This works for all links: press **→** at the end of the text to get out of the link, or type to extend it. **End** always goes behind the link.
 
 #### To add a footnote:
 
@@ -1856,6 +1860,8 @@ In Reveal Codes mode, inline styles appear as visible tags in your document:
 - `[Code>` and `<Code]` - Inline code boundaries
 - `[Highlight>` and `<Highlight]` - Highlight boundaries
 - `[Strikethrough>` and `<Strikethrough]` - Strikethrough boundaries
+- `[Link>` and `<Link]` - Link boundaries
+- `[Image>` and `<Image]` - Around the text of an image, or just `[Image]` if there is none
 
 #### Using Reveal Codes:
 

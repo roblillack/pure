@@ -10,6 +10,8 @@ use rutle::{BlockType, DocumentPosition, Editor, InlineContent, TextRun, TextSty
 use tdoc::inline::SourceFormat;
 use tdoc::{AlertKind, Document, InlineStyle, Paragraph, Span, markdown};
 
+use crate::images::is_part_of_image;
+
 /// The kinds of alerts, as GitHub knows them.
 pub const ALERTS: [&str; 5] = ["Note", "Tip", "Important", "Warning", "Caution"];
 
@@ -30,11 +32,7 @@ pub struct Unit {
 }
 
 /// The spans that have a source or refer to a footnote, and where they are in the text.
-pub fn raw_spans(
-    content: &[InlineContent],
-    mut offset: usize,
-    spans: &mut Vec<(Range<usize>, Span)>,
-) {
+fn raw_spans(content: &[InlineContent], mut offset: usize, spans: &mut Vec<(Range<usize>, Span)>) {
     for item in content {
         let len = item.text_len();
         match item {
@@ -51,6 +49,7 @@ pub fn raw_spans(
 fn collect_units(content: &[InlineContent], units: &mut Vec<Unit>) {
     let mut spans = Vec::new();
     raw_spans(content, 0, &mut spans);
+    spans.retain(|(_, span)| !is_part_of_image(span));
     units.extend(spans.into_iter().filter_map(|(range, span)| {
         let footnote = (span.style == InlineStyle::Footnote).then(|| span.text.clone());
         let source = span.raw_source(SourceFormat::Markdown);
@@ -80,8 +79,9 @@ pub fn unit_at_cursor(editor: &Editor) -> Option<Unit> {
     units.pop()
 }
 
-/// Replaces the text in this range, which must be inside of a single run.
-fn put_unit(content: &mut Vec<InlineContent>, range: &Range<usize>, span: Option<&Span>) -> bool {
+/// Replaces the text in this range, which must be inside of a single run, with units
+/// and text.
+pub fn put_units(content: &mut Vec<InlineContent>, range: &Range<usize>, spans: &[Span]) -> bool {
     let mut offset = 0;
     for index in 0..content.len() {
         let len = content[index].text_len();
@@ -91,7 +91,7 @@ fn put_unit(content: &mut Vec<InlineContent>, range: &Range<usize>, span: Option
         }
         let (start, end) = (range.start - offset, range.end - offset);
         match &mut content[index] {
-            InlineContent::Link { content, .. } => return put_unit(content, &(start..end), span),
+            InlineContent::Link { content, .. } => return put_units(content, &(start..end), spans),
             InlineContent::HardBreak => return false,
             InlineContent::Text(run) => {
                 let style = run.style;
@@ -100,8 +100,10 @@ fn put_unit(content: &mut Vec<InlineContent>, range: &Range<usize>, span: Option
                 if start > 0 {
                     pieces.push(text(&run.text[..start]));
                 }
-                let unit = span.and_then(|span| TextRun::from_raw_span(span, style));
-                pieces.extend(unit.map(InlineContent::Text));
+                pieces.extend(spans.iter().map(|span| {
+                    let unit = TextRun::from_raw_span(span, style);
+                    unit.map_or_else(|| text(&span.text), InlineContent::Text)
+                }));
                 if end < len {
                     pieces.push(text(&run.text[end..]));
                 }
@@ -121,14 +123,16 @@ pub fn accepts_units(editor: &Editor) -> bool {
     )
 }
 
-/// Inserts a unit at the cursor, replacing the selection.
-pub fn insert_unit(editor: &mut Editor, span: &Span) {
+/// Inserts units and text at the cursor, replacing the selection.
+pub fn insert_units(editor: &mut Editor, spans: &[Span]) {
     // The engine knows where text goes at the edge of links and styles.
     const PLACEHOLDER: &str = "\u{fffc}";
     let _ = editor.insert_text(PLACEHOLDER);
     let end = editor.cursor();
+    let affinity = editor.cursor_affinity();
     let start = end.offset.saturating_sub(PLACEHOLDER.len());
-    replace_unit(editor, &end.path, &(start..end.offset), Some(span));
+    replace_with_units(editor, &end.path, &(start..end.offset), spans);
+    editor.set_cursor_with_affinity(editor.cursor(), affinity);
 }
 
 /// Replaces or removes the unit in this range, and puts the cursor behind it.
@@ -138,14 +142,21 @@ pub fn replace_unit(
     range: &Range<usize>,
     span: Option<&Span>,
 ) {
+    replace_with_units(editor, path, range, span.map_or(&[], std::slice::from_ref));
+}
+
+fn replace_with_units(editor: &mut Editor, path: &TreePath, range: &Range<usize>, spans: &[Span]) {
     let mut content = tree_walk::leaf_inline(editor.document(), path);
-    if !put_unit(&mut content, range, span) {
+    if !put_units(&mut content, range, spans) {
         return;
     }
     tree_walk::set_leaf_inline(editor.document_mut(), path, &content);
     editor.after_external_change();
-    let shown = span.and_then(|span| TextRun::from_raw_span(span, TextStyle::plain()));
-    let len = shown.map_or(0, |run| run.len());
+    let len = |span| {
+        let unit = TextRun::from_raw_span(span, TextStyle::plain());
+        unit.map_or(span.text.len(), |run| run.len())
+    };
+    let len: usize = spans.iter().map(len).sum();
     editor.set_cursor(DocumentPosition::at(path.clone(), range.start + len));
 }
 
@@ -249,7 +260,7 @@ mod tests {
         ] {
             let mut editor = editor(source);
             editor.set_cursor(DocumentPosition::at(TreePath::root(0), offset));
-            insert_unit(&mut editor, &new_unit("<x>"));
+            insert_units(&mut editor, &[new_unit("<x>")]);
             assert_eq!(text(&editor), expected);
             assert_eq!(editor.cursor().offset, offset + 3);
         }
