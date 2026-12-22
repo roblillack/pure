@@ -1320,7 +1320,16 @@ impl App {
     // ----- cursor movement -------------------------------------------------
 
     fn move_horizontal(&mut self, right: bool, word: bool, extend: bool) {
+        self.follow_cursor = true;
         let editor = self.display.editor_mut();
+        if !word
+            && !extend
+            && let Some((a, b)) = editor.selection()
+            && a != b
+        {
+            editor.set_cursor(if right { a.max(b) } else { a.min(b) });
+            return;
+        }
         match (right, word, extend) {
             (true, false, false) => editor.move_cursor_right(),
             (true, false, true) => editor.move_cursor_right_extend(),
@@ -1331,7 +1340,6 @@ impl App {
             (false, true, false) => editor.move_word_left(),
             (false, true, true) => editor.move_word_left_extend(),
         }
-        self.follow_cursor = true;
     }
 
     fn move_vertical(&mut self, down: bool, extend: bool) {
