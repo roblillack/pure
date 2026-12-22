@@ -17,23 +17,24 @@ While pre-1.0, the minor version is bumped for breaking changes.
   languages, comments, HTML blocks, front matter and any other markup Pure does
   not understand. This goes for the paragraphs inside of lists and quotes, too, and
   new list items look like their siblings. Tables and definition lists count as
-  one paragraph.
+  one paragraph. (#50, #51)
 - **Markup Pure does not understand survives in the paragraphs you edit, too.**
   Images, HTML tags, comments, footnotes and alerts in Markdown files can be
   selected, styled and deleted, but only as a whole. They are shown in gray, images
   in blue. Images used to turn into links, and HTML into text. As they are no longer
-  links, the link dialog does not change the address of an image anymore.
+  links, the link dialog does not change the address of an image anymore. (#83)
 
 - **Saving an HTML file only rewrites the text that was edited**, too. It used to
   replace the whole page, including its head, scripts, styles and attributes. Images
-  show up in the text now, and are kept when it is edited.
+  show up in the text now, and are kept when it is edited. (#85)
 
 ### Fixed
 
 - Checklists in HTML files are read as such. They used to turn into bullet lists.
+  (#85)
 - A file that cannot be parsed (for example, Markdown with invalid YAML front
   matter) is now refused with an error. It used to open as an empty document that
-  kept the file's path, so saving replaced the file's content with nothing.
+  kept the file's path, so saving replaced the file's content with nothing. (#49)
 
 ## [0.7.0] - 2026-11-18
 
