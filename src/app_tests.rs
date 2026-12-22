@@ -450,3 +450,48 @@ fn saving_markdown_keeps_list_items_that_were_not_edited() {
     assert_eq!(fs::read_to_string(&path).expect("read back"), split);
     let _ = fs::remove_file(&path);
 }
+
+/// Markup that has no equivalent in Pure survives in paragraphs that are edited.
+#[test]
+fn saving_markdown_keeps_unknown_markup_in_edited_paragraphs() {
+    let source = "\
+> [!NOTE]
+> An ![image](a.png \"Title\") and <kbd>Ctrl</kbd><!-- why? -->[^1].
+
+<details>
+<summary>More</summary>
+
+Hidden
+
+</details>
+
+[^1]: Foot *note*.
+";
+    let (mut app, path) = open_markdown("unknown_markup", source);
+
+    move_to(&mut app, " and");
+    app.insert_char('s');
+    move_to(&mut app, "Ctrl");
+    app.insert_char('^');
+    move_to(&mut app, "note");
+    app.insert_char('k');
+    app.save().expect("save edited paragraphs");
+    let edited = source
+        .replace("\") and", "\")s and")
+        .replace("Ctrl", "^Ctrl")
+        .replace("*note*", "k*note*");
+    assert_eq!(fs::read_to_string(&path).expect("read back"), edited);
+
+    // What is typed next to an HTML block does not become a part of it.
+    move_to(&mut app, "<details>");
+    app.insert_char('X');
+    // A tag goes away as a whole.
+    move_to(&mut app, "<kbd>");
+    app.display.editor_mut().delete_forward().expect("delete");
+    app.save().expect("save again");
+    let edited = edited
+        .replace("<details>", "X\n\n<details>")
+        .replace("<kbd>", "");
+    assert_eq!(fs::read_to_string(&path).expect("read back"), edited);
+    let _ = fs::remove_file(&path);
+}
