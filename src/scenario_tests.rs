@@ -562,13 +562,25 @@ fn long_code_lines_scroll_with_the_cursor() {
 }
 
 #[test]
-#[ignore = "#62: nothing can be written below a table that ends the document"]
 fn writing_can_continue_below_a_final_table() {
     let mut app = app("| A |\n|---|\n| 1 |\n");
     app.key(KeyCode::PageDown);
     app.key(KeyCode::Enter);
     app.type_text("after");
-    assert!(text(&app).contains("after"), "{}", text(&app));
+    assert!(text(&app).ends_with("|\n\nafter\n"), "{}", text(&app));
+}
+
+#[test]
+fn ctrl_p_starts_a_paragraph_below_a_table() {
+    let source = "| A   |\n|-----|\n| 1   |\n\ntext\n";
+    let mut app = app(source);
+    app.ctrl('p');
+    app.type_text("new");
+    let expected = source.replace("text", "new\n\ntext");
+    assert_eq!(text(&app), expected);
+    app.ctrl('z');
+    app.ctrl('z');
+    assert_eq!(text(&app), source);
 }
 
 #[test]
