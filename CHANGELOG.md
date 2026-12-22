@@ -45,6 +45,7 @@ While pre-1.0, the minor version is bumped for breaking changes.
   Edit menu), Ctrl+] to indent, and Ctrl+Shift+Z to redo. (#65)
 - Linking a selection of several paragraphs keeps them apart, and changing the URL
   of a link keeps the formatting of its text. (#67)
+- Menu items can be clicked, and clicks and pastes no longer go through an open menu. (#68)
 - Checklists in HTML files are read as such. They used to turn into bullet lists.
   (#85)
 - A file that cannot be parsed (for example, Markdown with invalid YAML front

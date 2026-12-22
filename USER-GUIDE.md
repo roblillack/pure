@@ -593,6 +593,7 @@ The context menu appears, showing available formatting options and paragraph typ
 - Press **Up/Down** arrow keys to move between menu items
 - Press **Enter** to execute the selected action
 - Press **Esc** to close the menu without making a change
+- Or click an item, or outside of the menu to close it
 
 #### Quick Paragraph Type Changes:
 
@@ -1425,6 +1426,7 @@ Alternatively, press **Alt** plus a menu's highlighted letter (for example, **Al
 - Press **Up/Down** arrow keys to move between items in an open menu
 - Press **Enter** to execute the selected item
 - Press **Esc** or **F10** to close the menu bar without making a choice
+- Or click a menu or an item, or anywhere else to close the menu bar
 
 #### Additional Information
 

@@ -719,17 +719,75 @@ fn changing_a_link_url_keeps_its_formatting() {
 // ----- mouse, menus, display -----------------------------------------------
 
 #[test]
-#[ignore = "#68: clicks go through an open menu and move the caret behind it"]
 fn clicking_outside_an_open_menu_closes_it() {
     let mut app = app("first\n\nsecond\n");
     app.key(KeyCode::Esc);
     assert!(screen_contains(&app, "Paragraph type"));
+    let cursor = app.app.cursor();
     app.click(2, 2);
     assert!(!screen_contains(&app, "Paragraph type"));
+    assert_eq!(app.app.cursor(), cursor);
+}
+
+/// The position of the first cell of `needle` on the screen.
+fn find(app: &TestApp, needle: &str) -> (u16, u16) {
+    for (y, line) in app.buffer_lines().iter().enumerate() {
+        if let Some(byte) = line.find(needle) {
+            return (line[..byte].chars().count() as u16, y as u16);
+        }
+    }
+    panic!("{needle:?} is not on the screen");
 }
 
 #[test]
-#[ignore = "#68: pasting while a menu is open edits the document behind it"]
+fn context_menu_items_can_be_clicked() {
+    let mut app = app("text\n");
+    app.key(KeyCode::Esc);
+    let (x, y) = find(&app, "Paragraph type");
+    app.click(x, y);
+    assert!(screen_contains(&app, "Paragraph type"), "titles do nothing");
+    let (x, y) = find(&app, "Heading 2");
+    app.click(x, y);
+    assert_eq!(text(&app), "## text\n");
+    assert!(!screen_contains(&app, "Paragraph type"));
+
+    // The end of the list is only visible after scrolling.
+    app.key(KeyCode::Esc);
+    for _ in 0..30 {
+        if screen_contains(&app, "Edit Link") {
+            break;
+        }
+        mouse(
+            &mut app,
+            MouseEventKind::ScrollDown,
+            2,
+            2,
+            KeyModifiers::NONE,
+        );
+    }
+    let (x, y) = find(&app, "Edit Link");
+    app.click(x, y);
+    assert!(screen_contains(&app, "Insert Link"));
+}
+
+#[test]
+fn menu_bar_items_can_be_clicked() {
+    let mut app = app("text\n");
+    app.type_text("x");
+    app.key(KeyCode::F(10));
+    let (x, y) = find(&app, "Edit");
+    app.click(x, y);
+    let (x, y) = find(&app, "Undo");
+    app.click(x, y);
+    assert_eq!(text(&app), "text\n");
+    assert!(!screen_contains(&app, "Insert"));
+
+    app.key(KeyCode::F(10));
+    app.click(2, 10);
+    assert!(!screen_contains(&app, "Insert"));
+}
+
+#[test]
 fn pasting_with_an_open_menu_does_not_edit_the_document() {
     let mut app = app("text\n");
     app.key(KeyCode::Esc);
