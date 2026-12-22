@@ -1998,8 +1998,6 @@ Press **F2** outside of a table. At the start of a paragraph, the new table is p
 
 Lists and quotes are not split: the table is placed above when the cursor is at the very start, and below otherwise.
 
-Editing a table in a Markdown file resets the alignment of its columns.
-
 ---
 
 ## Keyboard Shortcuts Reference

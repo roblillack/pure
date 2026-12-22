@@ -75,6 +75,7 @@ While pre-1.0, the minor version is bumped for breaking changes.
 ### Fixed
 
 - List items that start with a quote are shown with their bullet or number. (#115)
+- Editing a table in a Markdown file keeps the alignment of its columns. (#121)
 - Quitting with unsaved changes asks whether to save them. (#52)
 - Saving asks before it overwrites changes another program made to the file. (#53)
 - A failed Save As no longer changes which file the document belongs to. (#54)

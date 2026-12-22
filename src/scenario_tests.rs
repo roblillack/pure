@@ -712,6 +712,15 @@ fn table_cells_can_be_edited() {
 }
 
 #[test]
+fn editing_a_table_keeps_the_alignment() {
+    let mut app = markdown_app("| A | B |\n|:--|--:|\n| 1 | 2 |\n");
+    app.key(KeyCode::F(2));
+    app.type_text("x");
+    app.ctrl('s');
+    assert_eq!(text(&app), "| Ax  | B   |\n|:----|----:|\n| 1   | 2   |\n");
+}
+
+#[test]
 fn canceling_leaves_the_table_alone() {
     let mut app = app("| A |\n|---|\n| 1 |\n");
     app.key(KeyCode::F(2));

@@ -6,7 +6,7 @@ use std::io::Cursor;
 
 use rutle::tree_path::TreePath;
 use tdoc::paragraph::{TableCell, TableRow};
-use tdoc::{Document, Paragraph, Span, markdown};
+use tdoc::{Alignment, Document, Paragraph, Span, markdown};
 
 use crate::find::TextField;
 use crate::images::{add_marks_to_cell, remove_marks_from_cell};
@@ -66,6 +66,7 @@ pub fn table_rows<'a>(
 
 struct Cell {
     is_header: bool,
+    alignment: Option<Alignment>,
     source: String,
     /// What the cell contained originally, and the source of that.
     original: (Vec<Span>, String),
@@ -76,6 +77,7 @@ impl Cell {
         let source = cell_source(&cell.content);
         Self {
             is_header: cell.is_header,
+            alignment: cell.alignment,
             source: source.clone(),
             original: (cell.content, source),
         }
@@ -143,7 +145,9 @@ impl TableDialog {
             } else {
                 parse_cell(&cell.source)
             };
-            TableCell::new(cell.is_header).with_content(content)
+            TableCell::new(cell.is_header)
+                .with_alignment(cell.alignment)
+                .with_content(content)
         };
         self.rows
             .iter()
@@ -210,8 +214,12 @@ impl TableDialog {
         } else {
             self.row
         };
-        let row = (0..self.rows[0].len()).map(|_| Cell::empty(false));
-        self.rows.insert(at, row.collect());
+        let row = self.rows[self.row].iter().map(|cell| Cell {
+            alignment: cell.alignment,
+            ..Cell::empty(false)
+        });
+        let row: Vec<_> = row.collect();
+        self.rows.insert(at, row);
         if at == self.row {
             self.row += 1;
         }
@@ -318,6 +326,25 @@ mod tests {
             [["A", "", "B"], ["", "", ""], ["1", "x", "2"]]
         );
         assert!(dialog.is_header(0) && !dialog.is_header(1));
+    }
+
+    #[test]
+    fn columns_keep_their_alignment() {
+        let mut dialog = dialog("| A | B |\n| :-: | --: |\n| 1 | 2 |\n");
+        dialog.add_column(true);
+        dialog.add_row(true);
+        dialog.remove_row();
+        dialog.add_row(true);
+        let alignments: Vec<Vec<_>> = dialog
+            .rows()
+            .iter()
+            .map(|row| row.cells.iter().map(|cell| cell.alignment).collect())
+            .collect();
+        let expected = vec![Some(Alignment::Center), None, Some(Alignment::Right)];
+        assert_eq!(alignments, vec![expected; 3]);
+        dialog.previous_cell();
+        dialog.remove_column();
+        assert_eq!(dialog.rows()[0].cells[0].alignment, None);
     }
 
     #[test]
