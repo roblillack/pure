@@ -10,6 +10,12 @@ While pre-1.0, the minor version is bumped for breaking changes.
 
 ## [Unreleased] - ReleaseDate
 
+### Fixed
+
+- A file that cannot be parsed (for example, Markdown with invalid YAML front
+  matter) is now refused with an error. It used to open as an empty document that
+  kept the file's path, so saving replaced the file's content with nothing.
+
 ## [0.7.0] - 2026-11-18
 
 ### Added

@@ -121,12 +121,11 @@ fn quitting_with_unsaved_changes_asks_first() {
 }
 
 #[test]
-#[ignore = "a file that fails to parse is emptied by the next save"]
-fn saving_after_a_parse_error_keeps_the_original_file() {
+fn a_file_that_fails_to_parse_is_not_opened() {
     let source = "<h1>Broken<p>x</h2>";
     let path = temp_file("ftml");
     std::fs::write(&path, source).expect("write fixture");
-    let _ = open(&path).save();
+    assert!(load_document(&path).is_err(), "opened a broken file");
     let after = std::fs::read_to_string(&path).expect("read back");
     let _ = std::fs::remove_file(&path);
     assert_eq!(after, source);

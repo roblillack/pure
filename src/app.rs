@@ -100,13 +100,11 @@ pub fn load_document(path: &PathBuf) -> Result<(Document, DocumentFormat, Option
             DocumentFormat::Html => html::parse(std::io::Cursor::new(content)),
             DocumentFormat::Gemini => gemini::parse(std::io::Cursor::new(content)),
         };
-        match parsed {
-            Ok(doc) => Ok((doc, format, None)),
-            Err(err) => {
-                let message = format!("Parse error: {err}. Starting with empty document.");
-                Ok((Document::new(), format, Some(message)))
-            }
-        }
+        // Never fall back to an empty document here: it would keep the file's
+        // path, so the next save would overwrite the file with nothing.
+        let document =
+            parsed.map_err(|err| anyhow::anyhow!("failed to parse {}: {err}", path.display()))?;
+        Ok((document, format, None))
     } else {
         Ok((Document::new(), format, Some("New document".to_string())))
     }
