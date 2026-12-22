@@ -857,6 +857,18 @@ impl App {
         self.should_quit
     }
 
+    /// The document as it would be saved right now, for test assertions.
+    #[cfg(test)]
+    pub(crate) fn document(&self) -> &Document {
+        self.display.editor().document()
+    }
+
+    /// Whether the document counts as having unsaved changes.
+    #[cfg(test)]
+    pub(crate) fn is_dirty(&self) -> bool {
+        self.dirty
+    }
+
     pub fn has_status_message(&self) -> bool {
         self.status_message.is_some()
     }
