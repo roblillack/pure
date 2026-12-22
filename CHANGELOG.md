@@ -37,6 +37,7 @@ While pre-1.0, the minor version is bumped for breaking changes.
 - The document only counts as modified if it differs from the saved one. (#56)
 - Line breaks in pasted text survive in terminals that send them as carriage returns. (#58)
 - Blank lines in pasted text start a new paragraph, except in code blocks. (#59)
+- Pasting with Ctrl+V into a code block or heading no longer splits it. (#60)
 - Checklists in HTML files are read as such. They used to turn into bullet lists.
 - A file that cannot be parsed (for example, Markdown with invalid YAML front
   matter) is now refused with an error. It used to open as an empty document that
