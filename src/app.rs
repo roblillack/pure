@@ -410,6 +410,22 @@ impl MenuArea {
     }
 }
 
+/// Points out on the border of a menu that there are more entries than it shows.
+fn draw_scroll_hints(frame: &mut Frame, menu: MenuArea, entries: usize) {
+    let popup = menu.popup;
+    let visible = popup.height.saturating_sub(2) as usize;
+    let style = Style::default().fg(Color::Gray);
+    let above = (menu.offset > 0).then_some(("▲ more", popup.top()));
+    let below =
+        (menu.offset + visible < entries).then_some(("▼ more", popup.bottom().saturating_sub(1)));
+    for (hint, y) in above.into_iter().chain(below) {
+        let width = hint.chars().count() as u16;
+        let x = popup.right().saturating_sub(width + 1);
+        let area = Rect::new(x, y, width, 1).intersection(popup);
+        frame.render_widget(Paragraph::new(hint).style(style), area);
+    }
+}
+
 struct StructureFlags {
     /// Wrap the current paragraph/selection in a new container (`.`); top-level only.
     wrap_available: bool,
@@ -2713,10 +2729,12 @@ impl App {
                     .border_style(Style::default().fg(Color::Gray)),
             );
         frame.render_stateful_widget(list, popup_area, &mut list_state);
-        Some(MenuArea {
+        let menu_area = MenuArea {
             popup: popup_area,
             offset: list_state.offset(),
-        })
+        };
+        draw_scroll_hints(frame, menu_area, rows.len());
+        Some(menu_area)
     }
 
     fn render_context_menu(&self, frame: &mut Frame, area: Rect) -> Option<MenuArea> {
@@ -2828,10 +2846,12 @@ impl App {
                     .border_style(Style::default().fg(Color::Gray)),
             );
         frame.render_stateful_widget(list, popup_area, &mut state);
-        Some(MenuArea {
+        let menu_area = MenuArea {
             popup: popup_area,
             offset: state.offset(),
-        })
+        };
+        draw_scroll_hints(frame, menu_area, menu.entries().len());
+        Some(menu_area)
     }
 
     // ----- event handling --------------------------------------------------
