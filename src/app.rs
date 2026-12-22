@@ -61,6 +61,7 @@ use crate::picker::{PickerItem, PickerState};
 use crate::prompt::{PromptAction, PromptState};
 use crate::properties::{self, PropertiesDialog};
 use crate::ratatui_draw_context::{RatatuiDrawContext, terminal_theme};
+use crate::table_dialog::{TableDialog, table_rows};
 use crate::theme::Theme;
 
 const STATUS_TIMEOUT: Duration = Duration::from_secs(4);
@@ -233,6 +234,7 @@ enum MenuAction {
     SetParagraphType(ParagraphType),
     ToggleChecklistItem,
     ApplyInlineStyle(InlineStyle),
+    EditTable,
     EditLink,
     IndentMore,
     IndentLess,
@@ -741,6 +743,26 @@ fn is_context_menu_shortcut(code: KeyCode, modifiers: KeyModifiers) -> bool {
     }
 }
 
+/// The text of a cell, cut or padded to this width.
+fn fit_cell(text: &str, width: usize) -> String {
+    let mut fitted = String::from(" ");
+    let mut used = 1;
+    let too_long = Line::from(text).width() + 2 > width;
+    for ch in text.chars() {
+        let char_width = Span::raw(ch.encode_utf8(&mut [0; 4]) as &str).width();
+        if used + char_width + 1 + usize::from(too_long) > width {
+            break;
+        }
+        fitted.push(ch);
+        used += char_width;
+    }
+    if too_long {
+        fitted.push('…');
+        used += 1;
+    }
+    fitted + &" ".repeat(width.saturating_sub(used))
+}
+
 /// Launch the platform's default browser for `url`, detached.
 fn open_in_browser(url: &str) -> io::Result<()> {
     use std::process::{Command, Stdio};
@@ -1035,6 +1057,7 @@ pub struct App {
     link_resolver: Option<LinkResolver>,
     picker: Option<PickerState>,
     properties_dialog: Option<PropertiesDialog>,
+    table_dialog: Option<TableDialog>,
     find_bar: Option<FindBar>,
     /// What was last searched for, and what it was replaced with.
     last_find: (String, String),
@@ -1115,6 +1138,7 @@ impl App {
             link_resolver: None,
             picker: None,
             properties_dialog: None,
+            table_dialog: None,
             find_bar: None,
             last_find: Default::default(),
             prompt: None,
@@ -1295,6 +1319,9 @@ impl App {
     // ----- editing actions -------------------------------------------------
 
     fn insert_char(&mut self, ch: char) {
+        if self.explain_read_only() {
+            return;
+        }
         let style = self.pending_style();
         let editor = self.display.editor_mut();
         let _ = editor.insert_text(ch.encode_utf8(&mut [0; 4]));
@@ -1609,6 +1636,9 @@ impl App {
 
     /// Insert text pasted through the terminal.
     fn paste_text(&mut self, text: &str) {
+        if self.explain_read_only() {
+            return;
+        }
         // Many terminals send a carriage return for every line break.
         let text = text.replace("\r\n", "\n").replace('\r', "\n");
         let editor = self.display.editor_mut();
@@ -2239,6 +2269,227 @@ impl App {
         }
     }
 
+    // ----- tables ----------------------------------------------------------
+
+    /// Edit the table at the cursor, or insert a new one.
+    fn open_table_dialog(&mut self) {
+        let path = self.display.editor().cursor().path;
+        let is_table = self.at_table();
+        let rows = is_table
+            .then(|| table_rows(self.display.editor_mut().document_mut(), &path))
+            .flatten();
+        self.table_dialog = Some(match rows {
+            Some(rows) => TableDialog::edit(path, rows),
+            None => TableDialog::insert(),
+        });
+    }
+
+    fn at_table(&self) -> bool {
+        matches!(
+            self.display.editor().current_block_type(),
+            BlockType::Table { .. }
+        )
+    }
+
+    /// Text cannot be typed into tables and rules, so say what to do instead.
+    /// Returns whether that is the case.
+    fn explain_read_only(&mut self) -> bool {
+        if self.has_selection() {
+            return false;
+        }
+        let message = match self.display.editor().current_block_type() {
+            BlockType::Table { .. } => "Tables are read-only here, press F2 to edit this one",
+            BlockType::HorizontalRule => "Press Enter to write below the rule",
+            _ => return false,
+        };
+        self.status(message);
+        true
+    }
+
+    fn apply_table_dialog(&mut self) {
+        let Some(dialog) = self.table_dialog.take() else {
+            return;
+        };
+        let rows = dialog.rows();
+        let editor = self.display.editor_mut();
+        let path = match dialog.path {
+            Some(path) => {
+                if let Some(table) = table_rows(editor.document_mut(), &path) {
+                    *table = rows;
+                }
+                path
+            }
+            None => {
+                let cursor = editor.cursor();
+                let index = match cursor.path.segments().first() {
+                    Some(PathSegment::Paragraph(index)) => *index,
+                    _ => 0,
+                };
+                let table = tdoc::Paragraph::new_table().with_rows(rows);
+                let paragraphs = &mut editor.document_mut().paragraphs;
+                let index = match paragraphs.get_mut(index) {
+                    // Take the place of an empty paragraph.
+                    Some(tdoc::Paragraph::Text { content }) if content.is_empty() => {
+                        paragraphs[index] = table;
+                        index
+                    }
+                    Some(_) => {
+                        paragraphs.insert(index + 1, table);
+                        index + 1
+                    }
+                    None => {
+                        paragraphs.push(table);
+                        paragraphs.len() - 1
+                    }
+                };
+                TreePath::root(index)
+            }
+        };
+        editor.after_external_change();
+        editor.set_cursor(DocumentPosition::at(path, 0));
+        self.after_edit(UndoKind::Other);
+    }
+
+    fn render_table_dialog(&self, frame: &mut Frame, area: Rect) {
+        const MAX_COLUMN_WIDTH: usize = 24;
+        let Some(dialog) = &self.table_dialog else {
+            return;
+        };
+        let width = 76.min(area.width);
+        let height = (area.height * 2 / 3).max(9).min(area.height);
+        let popup_area = Rect::new(
+            area.x + (area.width - width) / 2,
+            area.y + (area.height - height) / 2,
+            width,
+            height,
+        );
+        let popup_style = self.theme.menu_style();
+        let title = if dialog.path.is_some() {
+            "Edit Table"
+        } else {
+            "Insert Table"
+        };
+        let block = Block::default()
+            .title(title)
+            .borders(Borders::ALL)
+            .style(popup_style)
+            .border_style(Style::default().fg(Color::Gray));
+        let inner = block.inner(popup_area);
+        frame.render_widget(Clear, popup_area);
+        frame.render_widget(block, popup_area);
+        if inner.height < 5 || inner.width < 10 {
+            return;
+        }
+
+        // The cells, with the selected one always visible.
+        let grid = Rect::new(inner.x, inner.y, inner.width, inner.height - 4);
+        let (selected_row, selected_column) = dialog.selected();
+        let sources: Vec<Vec<&str>> = dialog.sources().collect();
+        let widths: Vec<usize> = (0..sources[0].len())
+            .map(|column| {
+                let cells = sources.iter().map(|row| Line::from(row[column]).width());
+                cells.max().unwrap_or(0).clamp(5, MAX_COLUMN_WIDTH) + 2
+            })
+            .collect();
+        let end: usize = widths[..=selected_column].iter().map(|w| w + 1).sum();
+        let scroll_x = end.saturating_sub(grid.width as usize) as u16;
+        let scroll_y = (selected_row as u16 + 1).saturating_sub(grid.height);
+        let lines: Vec<Line> = sources
+            .iter()
+            .enumerate()
+            .map(|(row, cells)| {
+                let mut spans = Vec::new();
+                for (column, source) in cells.iter().enumerate() {
+                    let mut style = popup_style;
+                    if dialog.is_header(row) {
+                        style = style.add_modifier(Modifier::BOLD);
+                    }
+                    if (row, column) == (selected_row, selected_column) {
+                        style = self.theme.menu_selected_style();
+                    }
+                    spans.push(Span::styled(fit_cell(source, widths[column]), style));
+                    spans.push(Span::styled("│", self.theme.menu_disabled_style()));
+                }
+                Line::from(spans)
+            })
+            .collect();
+        frame.render_widget(
+            Paragraph::new(lines)
+                .style(popup_style)
+                .scroll((scroll_y, scroll_x)),
+            grid,
+        );
+
+        const LABEL: &str = "Cell: ";
+        let label_width = LABEL.len() as u16;
+        let field_row = Rect::new(inner.x, inner.bottom() - 3, inner.width, 1);
+        frame.render_widget(Paragraph::new(LABEL).style(popup_style), field_row);
+        let field_area = Rect::new(
+            inner.x + label_width,
+            field_row.y,
+            inner.width - label_width,
+            1,
+        );
+        let caret = Line::from(dialog.field.before_cursor()).width() as u16;
+        let scroll = (caret + 1).saturating_sub(field_area.width);
+        frame.render_widget(
+            Paragraph::new(dialog.field.text())
+                .style(popup_style.add_modifier(Modifier::UNDERLINED))
+                .scroll((0, scroll)),
+            field_area,
+        );
+        frame.set_cursor_position(Position::new(field_area.x + caret - scroll, field_area.y));
+
+        let hints = [
+            "Alt+Arrows: add row/column   Ctrl+D/Ctrl+K: delete row/column",
+            "Tab, Up/Down: other cell   Ctrl+S: apply   Esc: cancel",
+        ];
+        frame.render_widget(
+            Paragraph::new(hints.map(Line::from).to_vec())
+                .style(popup_style.patch(self.theme.menu_disabled_style())),
+            Rect::new(inner.x, inner.bottom() - 2, inner.width, 2),
+        );
+    }
+
+    fn handle_table_key(&mut self, key: KeyEvent) {
+        let Some(dialog) = &mut self.table_dialog else {
+            return;
+        };
+        let ctrl = key.modifiers.contains(KeyModifiers::CONTROL);
+        let alt = key.modifiers.contains(KeyModifiers::ALT);
+        match key.code {
+            KeyCode::Esc => {
+                self.table_dialog = None;
+                return;
+            }
+            KeyCode::Char('s') if ctrl => return self.apply_table_dialog(),
+            KeyCode::Up if alt => return dialog.add_row(false),
+            KeyCode::Down if alt => return dialog.add_row(true),
+            KeyCode::Left if alt => return dialog.add_column(false),
+            KeyCode::Right if alt => return dialog.add_column(true),
+            KeyCode::Char('d') if ctrl => return dialog.remove_row(),
+            KeyCode::Char('k') if ctrl => return dialog.remove_column(),
+            KeyCode::Tab => return dialog.next_cell(),
+            KeyCode::BackTab => return dialog.previous_cell(),
+            KeyCode::Up => return dialog.move_row(-1),
+            KeyCode::Down | KeyCode::Enter => return dialog.move_row(1),
+            KeyCode::Char('a') if ctrl => dialog.field.move_start(),
+            KeyCode::Char('e') if ctrl => dialog.field.move_end(),
+            KeyCode::Char('w') if ctrl => dialog.field.delete_word_backward(),
+            KeyCode::Char(ch) if !ctrl && !alt => {
+                dialog.field.insert_str(ch.encode_utf8(&mut [0; 4]))
+            }
+            KeyCode::Left => dialog.field.move_left(),
+            KeyCode::Right => dialog.field.move_right(),
+            KeyCode::Home => dialog.field.move_start(),
+            KeyCode::End => dialog.field.move_end(),
+            KeyCode::Backspace => dialog.field.backspace(),
+            KeyCode::Delete => dialog.field.delete(),
+            _ => {}
+        }
+        dialog.update_cell();
+    }
+
     // ----- context menu ----------------------------------------------------
 
     fn open_context_menu(&mut self) {
@@ -2272,7 +2523,7 @@ impl App {
             can_indent: editor.cursor_can_indent(),
             can_unnest: editor.cursor_can_unnest(),
         };
-        let entries = build_context_menu_entries(
+        let mut entries = build_context_menu_entries(
             checklist_state,
             self.has_selection(),
             self.has_selection() || self.can_style_typed_text(),
@@ -2280,6 +2531,14 @@ impl App {
             allow_paragraph_change,
             self.clipboard.is_some(),
         );
+        if self.at_table() {
+            let item = MenuItem::enabled_with_shortcut(
+                "Edit Table...",
+                MenuAction::EditTable,
+                MenuShortcut::new('t'),
+            );
+            entries.splice(0..0, [MenuEntry::Item(item), MenuEntry::Separator]);
+        }
         self.context_menu = Some(ContextMenuState::new(entries));
     }
 
@@ -2330,6 +2589,7 @@ impl App {
             MenuAction::SetParagraphType(pt) => self.set_paragraph_type(pt),
             MenuAction::ToggleChecklistItem => self.toggle_checklist_item(),
             MenuAction::ApplyInlineStyle(style) => self.apply_inline_style(style),
+            MenuAction::EditTable => self.open_table_dialog(),
             MenuAction::EditLink => {
                 // keep dialog open
                 self.open_link_dialog();
@@ -2380,6 +2640,7 @@ impl App {
             AppAction::InsertLineBreak => self.insert_line_break(),
             AppAction::InsertSiblingParagraph => self.insert_continuation(),
             AppAction::InsertHorizontalRule => self.insert_horizontal_rule(),
+            AppAction::Table => self.open_table_dialog(),
             AppAction::FormattingMenu => self.open_context_menu(),
             AppAction::Bold => self.apply_inline_style(InlineStyle::Bold),
             AppAction::Italic => self.apply_inline_style(InlineStyle::Italic),
@@ -2740,6 +3001,7 @@ impl App {
             || self.link_dialog.is_some()
             || self.picker.is_some()
             || self.properties_dialog.is_some()
+            || self.table_dialog.is_some()
             || self.find_bar.is_some()
             || self.prompt.is_some();
 
@@ -2780,6 +3042,9 @@ impl App {
         }
         if self.picker.is_some() {
             self.render_picker(frame, area);
+        }
+        if self.table_dialog.is_some() {
+            self.render_table_dialog(frame, area);
         }
         if self.properties_dialog.is_some() {
             self.render_properties_dialog(frame, area);
@@ -3724,6 +3989,7 @@ impl App {
                     || self.link_dialog.is_some()
                     || self.picker.is_some()
                     || self.properties_dialog.is_some()
+                    || self.table_dialog.is_some()
                     || self.find_bar.is_some()
                 {
                     self.handle_dialog_paste(&text);
@@ -3751,6 +4017,9 @@ impl App {
             picker.insert_str(&clean);
         } else if let Some(dialog) = &mut self.properties_dialog {
             dialog.insert_str(&clean);
+        } else if let Some(dialog) = &mut self.table_dialog {
+            dialog.field.insert_str(&clean);
+            dialog.update_cell();
         } else if let Some(bar) = &mut self.find_bar {
             bar.focused().insert_str(&clean);
             if !bar.replacing {
@@ -3781,6 +4050,10 @@ impl App {
         }
         if self.properties_dialog.is_some() {
             self.handle_properties_key(key);
+            return Ok(());
+        }
+        if self.table_dialog.is_some() {
+            self.handle_table_key(key);
             return Ok(());
         }
         if self.find_bar.is_some() {
@@ -3838,6 +4111,7 @@ impl App {
             (KeyCode::Char('u'), true, _) => self.apply_inline_style(InlineStyle::Underline),
             (KeyCode::Char('k'), true, _) => self.open_link_dialog(),
             (KeyCode::Char('f'), true, _) => self.open_find_bar(),
+            (KeyCode::F(2), _, _) => self.open_table_dialog(),
             (KeyCode::F(3), _, _) => self.find_again(!shift),
             (KeyCode::Char('g'), true, _) => self.open_outline(),
             // Reveal codes (the View menu lists F9 as the accelerator).
@@ -4295,6 +4569,7 @@ impl App {
             || self.link_dialog.is_some()
             || self.picker.is_some()
             || self.properties_dialog.is_some()
+            || self.table_dialog.is_some()
             || self.find_bar.is_some()
         {
             return Ok(());
@@ -4419,6 +4694,7 @@ impl App {
         self.last_click_button = Some(MouseButton::Left);
 
         match self.mouse_click_count {
+            2 if self.at_table() => self.open_table_dialog(),
             2 => self.display.editor_mut().select_word_at(pos),
             3 => self.display.editor_mut().select_line_at(pos),
             _ => {

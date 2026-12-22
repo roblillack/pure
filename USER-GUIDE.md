@@ -1432,7 +1432,6 @@ Some Pure features may not have exact Markdown equivalents:
 Some Markdown features are not yet supported:
 
 - Images
-- Tables
 - Inline HTML
 
 #### Additional Information:
@@ -1922,6 +1921,38 @@ There are no automatic saves or backup copies. Remember to save frequently (Ctrl
 
 ---
 
+### Tables
+
+**Purpose:** Change a table, or insert a new one.
+
+**Keyboard Shortcut:** F2 (also in the Insert menu)
+
+#### To edit a table:
+
+1. Move the cursor to the table and press **F2**, or double-click it.
+
+2. Go to a cell with **Tab**, **Shift+Tab**, **Up**, and **Down**, and edit its text at the bottom of the dialog. Styles and links are written as in Markdown, for example `**bold**`. **Tab** in the last cell adds a row.
+
+3. Press **Ctrl+S** to apply the changes, or **Esc** to discard them.
+
+#### To add or remove rows and columns:
+
+**Alt+Up** / **Alt+Down** - Add a row above/below the cell
+
+**Alt+Left** / **Alt+Right** - Add a column left/right of the cell
+
+**Ctrl+D** - Delete the row
+
+**Ctrl+K** - Delete the column
+
+#### To insert a table:
+
+Press **F2** outside of a table. The new one is placed below the current paragraph, or replaces it if it is empty.
+
+Editing a table in a Markdown file resets the alignment of its columns.
+
+---
+
 ## Keyboard Shortcuts Reference
 
 ### Navigation
@@ -1976,6 +2007,8 @@ definition
 **Ctrl+Delete** / **Alt+Delete** - Delete word forward
 
 **Ctrl+B** / **Ctrl+I** / **Ctrl+U** - Bold/italic/underline (where the terminal reports Ctrl+I as Tab, use **Esc**, then **i**)
+
+**F2** - Edit the table, or insert one
 
 **Ctrl+Z** - Undo last change
 

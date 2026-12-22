@@ -2180,3 +2180,15 @@ Press <kbd>Ctrl</kbd> to **see <br> it**.<!-- TODO --> Or[^1] not.
     app.key(KeyCode::Right);
     assert_svg("unknown_markup", &mut app);
 }
+
+#[test]
+fn table_dialog() {
+    let source = "| Name | *Notes* |\n|---|---|\n| Pure | A [word processor](https://example.com) for the terminal |\n| tdoc | |\n";
+    let document = tdoc::markdown::parse(std::io::Cursor::new(source)).unwrap();
+    let mut app = TestApp::new(WIDTH, HEIGHT, document);
+    app.key(KeyCode::Esc);
+    app.key(KeyCode::Enter);
+    app.key(KeyCode::Down);
+    app.key(KeyCode::Tab);
+    assert_svg("table_dialog", &mut app);
+}

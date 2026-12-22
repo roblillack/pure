@@ -591,13 +591,68 @@ fn ctrl_p_starts_a_paragraph_below_a_table() {
 }
 
 #[test]
-#[ignore = "#63: table cells cannot be edited, and typing is dropped silently"]
-fn typing_in_a_table_edits_it_or_says_why_not() {
+fn typing_in_a_table_says_how_to_edit_it() {
     let mut app = app("| A |\n|---|\n| 1 |\n\ntext\n");
     let before = text(&app);
     app.type_text("z");
-    let explained = status(&app).contains("read-only");
-    assert!(text(&app) != before || explained, "keystroke vanished");
+    assert!(status(&app).contains("read-only here, press F2"));
+    app.app.handle_event(Event::Paste("z".into())).unwrap();
+    assert_eq!(text(&app), before);
+    assert!(!app.app.is_dirty());
+}
+
+#[test]
+fn table_cells_can_be_edited() {
+    let mut app = app("| A | B |\n|---|---|\n| 1 | 2 |\n\ntext\n");
+    app.key(KeyCode::F(2));
+    assert!(screen_contains(&app, "Edit Table"));
+    app.key(KeyCode::Down);
+    app.key(KeyCode::Tab);
+    app.type_text(" **new**");
+    app.key_with(KeyCode::Down, KeyModifiers::ALT);
+    app.type_text("last");
+    app.ctrl('s');
+    assert_eq!(
+        text(&app),
+        "| A   | B         |\n|-----|-----------|\n| 1   | 2 **new** |\n|     | last      |\n\ntext\n"
+    );
+    app.ctrl('z');
+    assert!(!app.app.is_dirty());
+}
+
+#[test]
+fn canceling_leaves_the_table_alone() {
+    let mut app = app("| A |\n|---|\n| 1 |\n");
+    app.key(KeyCode::F(2));
+    app.type_text("x");
+    app.ctrl('d');
+    app.key(KeyCode::Esc);
+    assert!(!app.app.is_dirty());
+}
+
+#[test]
+fn tables_can_be_inserted() {
+    let mut app = app("above\n\nbelow\n");
+    choose(&mut app, 'i', "Table...");
+    for cell in ["A", "B", "1", "2", "3", "4"] {
+        app.type_text(cell);
+        app.key(KeyCode::Tab);
+    }
+    app.ctrl('d');
+    app.ctrl('s');
+    assert_eq!(
+        text(&app),
+        "above\n\n| A   | B   |\n|-----|-----|\n| 1   | 2   |\n| 3   | 4   |\n\nbelow\n"
+    );
+}
+
+#[test]
+fn a_table_can_be_the_whole_document() {
+    let mut app = app("");
+    app.key(KeyCode::F(2));
+    app.type_text("A");
+    app.ctrl('s');
+    assert!(text(&app).starts_with("| A "));
 }
 
 // ----- selecting, moving, formatting ---------------------------------------

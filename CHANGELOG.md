@@ -29,6 +29,8 @@ While pre-1.0, the minor version is bumped for breaking changes.
 - Inline styles can be switched on and off while typing, Ctrl+B, Ctrl+I, and Ctrl+U toggle bold,
   italic, and underline, and the text stays selected when applying a style. Ctrl+I needs a
   terminal that can tell it from Tab. (#112)
+- F2 edits the table at the cursor or inserts a new one, including rows, columns, and
+  formatting. Typing in a table says so. (#113)
 
 ### Changed
 

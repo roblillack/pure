@@ -12,6 +12,7 @@ pub mod picker;
 pub mod prompt;
 pub mod properties;
 pub mod ratatui_draw_context;
+pub mod table_dialog;
 pub mod theme;
 
 #[cfg(any(test, feature = "recorder"))]
