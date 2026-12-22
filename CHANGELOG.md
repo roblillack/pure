@@ -22,6 +22,9 @@ While pre-1.0, the minor version is bumped for breaking changes.
   when a document is saved in another one of these formats. (#109)
 - AsciiDoc files (`.adoc`, `.asciidoc`, `.asc`) can be opened and saved. As with
   Markdown, only what was edited is written anew. (#109)
+- Ctrl+F finds and replaces text, F3 and Shift+F3 go to the next and previous match,
+  as do Ctrl+N and Ctrl+P, or Ctrl+G and Ctrl+Shift+G, while searching or replacing.
+  All matches are highlighted, and replacing works in table cells, too. (#110)
 
 ### Changed
 

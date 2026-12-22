@@ -520,6 +520,29 @@ fn content_line_with(app: &TestApp, needle: &str) -> String {
 }
 
 #[test]
+fn find_highlights_all_matches_and_the_current_one() {
+    let source = "# Tea\n\nTea, **tea** and tea, steam. A li**ttle te**a.\n\n- Größe: tea\n\n\
+                  | Tea | Kind of tea |\n| --- | --- |\n| x | tea or tea |\n";
+    let doc = tdoc::markdown::parse(std::io::Cursor::new(source)).expect("parse markdown");
+    let mut app = TestApp::new(WIDTH, HEIGHT, doc);
+    app.ctrl('f');
+    app.type_text("tea");
+    app.ctrl('n');
+    app.ctrl('n');
+    assert_svg("find_matches", &mut app);
+
+    // The last match of the table.
+    app.ctrl('p');
+    app.ctrl('p');
+    app.ctrl('p');
+    assert_svg("find_match_in_table", &mut app);
+
+    app.key(KeyCode::Esc);
+    let svg = app.svg();
+    assert!(!svg.contains("#29b8db"), "highlights stay: {svg}");
+}
+
+#[test]
 fn backspace_deletes_the_active_selection() {
     let mut app = TestApp::new(WIDTH, HEIGHT, ftml! { p { "Hello World" } });
     // Select "Hello" (cursor anchored at the start, focus after the 'o').

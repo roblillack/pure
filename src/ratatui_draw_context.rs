@@ -120,6 +120,9 @@ pub fn terminal_theme() -> Theme {
         reveal_tag_bg: TERMINAL_REVEAL_BG,
         // Highlighted text is black on ANSI light-yellow, like classic Pure.
         highlight_color: TERMINAL_HIGHLIGHT,
+        // The same colors as in `tdoc`'s pager.
+        search_highlight_color: TERMINAL_MATCH,
+        search_current_highlight_color: TERMINAL_CURRENT_MATCH,
         ..Theme::default()
     };
     for fs in [
@@ -193,6 +196,14 @@ pub const TERMINAL_REVEAL_BG: u32 = 0xE5E5E501;
 /// alpha byte keeps it clear of any real `0xRRGGBBFF` theme color.
 pub const TERMINAL_HIGHLIGHT: u32 = 0xFFFF0001;
 
+/// Sentinel background of the places that match the search term: rendered as
+/// [`Color::LightCyan`] with [`Color::Black`] glyphs.
+pub const TERMINAL_MATCH: u32 = 0x00FFFF01;
+
+/// Sentinel background of the match that is selected while searching: rendered as
+/// [`Color::LightYellow`] with bold [`Color::Black`] glyphs.
+pub const TERMINAL_CURRENT_MATCH: u32 = 0xFFFF0002;
+
 fn to_color(rgba: u32) -> Color {
     let r = ((rgba >> 24) & 0xFF) as u8;
     let g = ((rgba >> 16) & 0xFF) as u8;
@@ -224,6 +235,10 @@ pub struct RatatuiDrawContext<'a> {
     /// Clip regions (engine coordinates); effective clip is their intersection.
     clip: Vec<(i32, i32, i32, i32)>,
     focus: bool,
+    /// Whether to draw the background of selected text.
+    selection_shown: bool,
+    /// Set as soon as a part of the current match is drawn.
+    pub current_match_drawn: bool,
     /// A row whose content is shifted to the left, and by how many cells.
     row_scroll: Option<(i32, i32)>,
     /// The rows with text beyond the right edge.
@@ -247,6 +262,8 @@ impl<'a> RatatuiDrawContext<'a> {
             default_fg: theme.plain_text.font_color,
             clip: Vec::new(),
             focus: true,
+            selection_shown: true,
+            current_match_drawn: false,
             row_scroll: None,
             overflowing_rows: Vec::new(),
             caret_affinity: true,
@@ -255,6 +272,13 @@ impl<'a> RatatuiDrawContext<'a> {
 
     pub fn with_focus(mut self, focus: bool) -> Self {
         self.focus = focus;
+        self
+    }
+
+    /// While searching, the selection is the current match, which has a color of
+    /// its own that the selection would cover.
+    pub fn with_selection_shown(mut self, shown: bool) -> Self {
+        self.selection_shown = shown;
         self
     }
 
@@ -376,19 +400,26 @@ impl<'a> RatatuiDrawContext<'a> {
                     Color::LightBlue
                 } else if self.color == TERMINAL_REVEAL_BG {
                     Color::Gray
-                } else if self.color == TERMINAL_HIGHLIGHT {
+                } else if self.color == TERMINAL_HIGHLIGHT || self.color == TERMINAL_CURRENT_MATCH {
                     Color::LightYellow
+                } else if self.color == TERMINAL_MATCH {
+                    Color::LightCyan
                 } else {
                     to_color(self.color)
                 });
+                // The glyph drawn over it keeps this.
+                if self.color == TERMINAL_CURRENT_MATCH {
+                    cell.modifier.insert(Modifier::BOLD);
+                    self.current_match_drawn = true;
+                }
             } else if let Some(sym) = symbol {
                 // Glyphs drawn over the selection fill (painted just before, in
                 // the same run) are forced white, matching classic Pure's
-                // white-on-light-blue selection; over a highlight fill they're
-                // forced black (black-on-yellow `<mark>`).
+                // white-on-light-blue selection; over a highlight or match
+                // fill they're forced black (black-on-yellow `<mark>`).
                 let fg = if cell.bg == Color::LightBlue {
                     Color::White
-                } else if cell.bg == Color::LightYellow {
+                } else if matches!(cell.bg, Color::LightYellow | Color::LightCyan) {
                     Color::Black
                 } else {
                     fg
@@ -527,6 +558,9 @@ impl DrawContext for RatatuiDrawContext<'_> {
     }
 
     fn draw_rect_filled(&mut self, x: i32, y: i32, w: i32, h: i32) {
+        if self.color == TERMINAL_SELECTION && !self.selection_shown {
+            return;
+        }
         for dy in 0..h {
             for dx in 0..w {
                 self.put(x + dx, y + dy, None, true);

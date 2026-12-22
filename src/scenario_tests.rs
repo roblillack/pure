@@ -1143,3 +1143,173 @@ fn asciidoc_files_only_change_where_they_were_edited() {
             .replace("Hello", "XHello")
     );
 }
+
+// ----- find and replace ----------------------------------------------------
+
+#[test]
+fn matches_can_be_found_and_replaced_one_by_one() {
+    let mut app = app("# Cat\n\nA **cat** and a cat.\n\n- cat\n");
+    app.ctrl('f');
+    app.type_text("cat");
+    assert!(screen_contains(&app, "1 of 4"));
+    app.key(KeyCode::Up);
+    assert!(screen_contains(&app, "4 of 4"));
+    app.key(KeyCode::Enter);
+    app.key(KeyCode::Enter);
+    assert!(screen_contains(&app, "2 of 4"));
+
+    app.key(KeyCode::Tab);
+    app.type_text("dog");
+    app.key(KeyCode::Enter);
+    assert!(screen_contains(&app, "2 of 3"));
+    app.key(KeyCode::Esc);
+    assert_eq!(text(&app), "# Cat\n\nA **dog** and a cat.\n\n- cat\n");
+
+    // The next match is still selected.
+    app.type_text("cow");
+    assert_eq!(text(&app), "# Cat\n\nA **dog** and a cow.\n\n- cat\n");
+    app.key(KeyCode::F(3));
+    app.type_text("X");
+    assert_eq!(text(&app), "# Cat\n\nA **dog** and a cow.\n\n- X\n");
+}
+
+#[test]
+fn matches_can_be_skipped_while_replacing() {
+    let mut app = app("one one one\n");
+    app.ctrl('f');
+    app.type_text("one");
+    app.ctrl('n');
+    assert!(screen_contains(&app, "2 of 3"));
+    app.ctrl('p');
+    assert!(screen_contains(&app, "1 of 3"));
+    app.key(KeyCode::Tab);
+    app.type_text("two");
+    app.ctrl('p');
+    assert!(screen_contains(&app, "3 of 3"));
+    app.ctrl('p');
+    assert!(screen_contains(&app, "2 of 3"));
+    app.key(KeyCode::Enter);
+    app.ctrl('n');
+    assert_eq!(text(&app), "one two one\n");
+    assert!(screen_contains(&app, "1 of 2"));
+}
+
+#[test]
+fn replacing_everything_is_a_single_undo_step() {
+    let source = "one two one\n\n1. one\n\n| one |\n| --- |\n| x |\n";
+    let mut app = app(source);
+    let before = text(&app);
+    app.ctrl('f');
+    app.type_text("one");
+    app.key(KeyCode::Tab);
+    app.type_text("oneone");
+    app.ctrl('r');
+    assert!(text(&app).starts_with("oneone two oneone\n\n1. oneone\n\n| oneone |\n"));
+    assert!(status(&app).contains("Replaced 4"));
+    app.ctrl('z');
+    assert_eq!(text(&app), before);
+}
+
+#[test]
+fn table_cells_are_replaced_one_by_one() {
+    let mut app = app("| a | a a |\n| --- | --- |\n| x | a |\n\na\n");
+    app.ctrl('f');
+    app.type_text("a");
+    app.key(KeyCode::Tab);
+    app.type_text("aa");
+    app.key(KeyCode::Enter);
+    app.ctrl('n');
+    app.key(KeyCode::Enter);
+    // Each replacement contains two new matches.
+    assert!(screen_contains(&app, "6 of 7"));
+    app.key(KeyCode::Enter);
+    assert!(screen_contains(&app, "8 of 8"));
+    app.key(KeyCode::Enter);
+    let text = text(&app);
+    let cells: Vec<_> = text
+        .split_whitespace()
+        .filter(|s| s.contains('a'))
+        .collect();
+    assert_eq!(cells, ["aa", "a", "aa", "aa", "aa"], "{text}");
+}
+
+#[test]
+fn replacements_can_be_undone_while_replacing() {
+    let mut app = app("one\n\none one\n");
+    let before = text(&app);
+    app.ctrl('f');
+    app.type_text("one");
+    app.ctrl('n');
+    app.key(KeyCode::Tab);
+    app.type_text("two");
+    app.key(KeyCode::Enter);
+    let first = text(&app);
+    app.key(KeyCode::Enter);
+    assert!(screen_contains(&app, "1 of 1"));
+    let second = text(&app);
+    assert_eq!(second, "one\n\ntwo two\n");
+
+    app.ctrl('z');
+    assert_eq!(text(&app), first);
+    assert!(screen_contains(&app, "2 of 2"));
+    app.ctrl('z');
+    assert_eq!(text(&app), before);
+    assert!(screen_contains(&app, "2 of 3"));
+    app.ctrl('z');
+    assert!(status(&app).contains("Nothing to undo"));
+    assert!(screen_contains(&app, "2 of 3"));
+
+    app.ctrl('y');
+    assert_eq!(text(&app), first);
+    let shift = KeyModifiers::CONTROL | KeyModifiers::SHIFT;
+    app.key_with(KeyCode::Char('Z'), shift);
+    assert_eq!(text(&app), second);
+    assert!(screen_contains(&app, "1 of 1"));
+}
+
+#[test]
+fn there_are_other_keys_to_go_to_matches() {
+    let mut app = app("one one one\n");
+    app.ctrl('f');
+    app.type_text("one");
+    let shift = KeyModifiers::CONTROL | KeyModifiers::SHIFT;
+    for _ in 0..2 {
+        app.ctrl('g');
+        assert!(screen_contains(&app, "2 of 3"));
+        app.key(KeyCode::F(3));
+        assert!(screen_contains(&app, "3 of 3"));
+        app.key_with(KeyCode::Char('G'), shift);
+        assert!(screen_contains(&app, "2 of 3"));
+        app.key_with(KeyCode::Char('g'), shift);
+        assert!(screen_contains(&app, "1 of 3"));
+        app.key_with(KeyCode::F(3), KeyModifiers::SHIFT);
+        assert!(screen_contains(&app, "3 of 3"));
+        app.key(KeyCode::F(3));
+        app.key(KeyCode::Tab);
+    }
+}
+
+#[test]
+fn searching_scrolls_to_matches_in_long_tables() {
+    let rows = "| hay |\n".repeat(60);
+    let mut app = app(&format!("| x |\n| --- |\n{rows}| needle |\n{rows}"));
+    app.ctrl('f');
+    app.type_text("needle");
+    assert!(find(&app, "needle").1 < 21, "only visible in the find bar");
+}
+
+#[test]
+fn searching_scrolls_to_the_match() {
+    let mut app = app(&format!("{}needle\n", "hay\n\n".repeat(60)));
+    app.ctrl('f');
+    app.type_text("nothing");
+    assert!(screen_contains(&app, "not found"));
+    app.ctrl('w');
+    app.type_text("needle");
+    assert!(find(&app, "needle").1 < 21, "only visible in the find bar");
+    app.key(KeyCode::Esc);
+    app.key_with(KeyCode::Home, KeyModifiers::CONTROL);
+    app.key_with(KeyCode::F(3), KeyModifiers::SHIFT);
+    assert!(screen_contains(&app, "needle"));
+    assert!(status(&app).contains("1 of 1"));
+}

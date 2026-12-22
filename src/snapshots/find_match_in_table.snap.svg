@@ -1,0 +1,62 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="720" height="360" viewBox="0 0 720 360" font-family="'DejaVu Sans Mono', Menlo, Consolas, monospace" font-size="16px">
+<rect width="100%" height="100%" fill="#101010"/>
+<rect x="330" y="60" width="30" height="20" fill="#29b8db"/>
+<text x="330" y="75" fill="#000000" textLength="30" lengthAdjust="spacingAndGlyphs" xml:space="preserve" font-weight="bold">Tea</text>
+<rect x="20" y="140" width="30" height="20" fill="#29b8db"/>
+<text x="20" y="155" fill="#000000" textLength="30" lengthAdjust="spacingAndGlyphs" xml:space="preserve">Tea</text>
+<text x="50" y="155" fill="#d8d8d8" textLength="20" lengthAdjust="spacingAndGlyphs" xml:space="preserve">, </text>
+<rect x="70" y="140" width="30" height="20" fill="#29b8db"/>
+<text x="70" y="155" fill="#000000" textLength="30" lengthAdjust="spacingAndGlyphs" xml:space="preserve" font-weight="bold">tea</text>
+<text x="100" y="155" fill="#d8d8d8" textLength="50" lengthAdjust="spacingAndGlyphs" xml:space="preserve"> and </text>
+<rect x="150" y="140" width="30" height="20" fill="#29b8db"/>
+<text x="150" y="155" fill="#000000" textLength="30" lengthAdjust="spacingAndGlyphs" xml:space="preserve">tea</text>
+<text x="180" y="155" fill="#d8d8d8" textLength="30" lengthAdjust="spacingAndGlyphs" xml:space="preserve">, s</text>
+<rect x="210" y="140" width="30" height="20" fill="#29b8db"/>
+<text x="210" y="155" fill="#000000" textLength="30" lengthAdjust="spacingAndGlyphs" xml:space="preserve">tea</text>
+<text x="240" y="155" fill="#d8d8d8" textLength="70" lengthAdjust="spacingAndGlyphs" xml:space="preserve">m. A li</text>
+<text x="310" y="155" fill="#d8d8d8" textLength="50" lengthAdjust="spacingAndGlyphs" xml:space="preserve" font-weight="bold">ttle </text>
+<rect x="360" y="140" width="20" height="20" fill="#29b8db"/>
+<text x="360" y="155" fill="#000000" textLength="20" lengthAdjust="spacingAndGlyphs" xml:space="preserve" font-weight="bold">te</text>
+<rect x="380" y="140" width="10" height="20" fill="#29b8db"/>
+<text x="380" y="155" fill="#000000" textLength="10" lengthAdjust="spacingAndGlyphs" xml:space="preserve">a</text>
+<text x="390" y="155" fill="#d8d8d8" textLength="330" lengthAdjust="spacingAndGlyphs" xml:space="preserve">.                                </text>
+<text x="20" y="195" fill="#e5e5e5" textLength="20" lengthAdjust="spacingAndGlyphs" xml:space="preserve" opacity="0.6">• </text>
+<text x="40" y="195" fill="#d8d8d8" textLength="70" lengthAdjust="spacingAndGlyphs" xml:space="preserve">Größe: </text>
+<rect x="110" y="180" width="30" height="20" fill="#29b8db"/>
+<text x="110" y="195" fill="#000000" textLength="30" lengthAdjust="spacingAndGlyphs" xml:space="preserve">tea</text>
+<text x="0" y="235" fill="#d8d8d8" textLength="720" lengthAdjust="spacingAndGlyphs" xml:space="preserve">  ┌─────┬─────────────┐                                                 </text>
+<text x="0" y="255" fill="#d8d8d8" textLength="40" lengthAdjust="spacingAndGlyphs" xml:space="preserve">  │ </text>
+<rect x="40" y="240" width="30" height="20" fill="#29b8db"/>
+<text x="40" y="255" fill="#000000" textLength="30" lengthAdjust="spacingAndGlyphs" xml:space="preserve" font-weight="bold">Tea</text>
+<text x="70" y="255" fill="#d8d8d8" textLength="30" lengthAdjust="spacingAndGlyphs" xml:space="preserve"> │ </text>
+<text x="100" y="255" fill="#d8d8d8" textLength="80" lengthAdjust="spacingAndGlyphs" xml:space="preserve" font-weight="bold">Kind of </text>
+<rect x="180" y="240" width="30" height="20" fill="#29b8db"/>
+<text x="180" y="255" fill="#000000" textLength="30" lengthAdjust="spacingAndGlyphs" xml:space="preserve" font-weight="bold">tea</text>
+<text x="210" y="255" fill="#d8d8d8" textLength="510" lengthAdjust="spacingAndGlyphs" xml:space="preserve"> │                                                 </text>
+<text x="0" y="275" fill="#d8d8d8" textLength="720" lengthAdjust="spacingAndGlyphs" xml:space="preserve">  ├─────┼─────────────┤                                                 </text>
+<text x="0" y="295" fill="#d8d8d8" textLength="100" lengthAdjust="spacingAndGlyphs" xml:space="preserve">  │ x   │ </text>
+<rect x="100" y="280" width="30" height="20" fill="#29b8db"/>
+<text x="100" y="295" fill="#000000" textLength="30" lengthAdjust="spacingAndGlyphs" xml:space="preserve">tea</text>
+<text x="130" y="295" fill="#d8d8d8" textLength="40" lengthAdjust="spacingAndGlyphs" xml:space="preserve"> or </text>
+<rect x="170" y="280" width="30" height="20" fill="#f5f543"/>
+<text x="170" y="295" fill="#000000" textLength="30" lengthAdjust="spacingAndGlyphs" xml:space="preserve" font-weight="bold">tea</text>
+<text x="200" y="295" fill="#d8d8d8" textLength="520" lengthAdjust="spacingAndGlyphs" xml:space="preserve">  │                                                 </text>
+<rect x="0" y="300" width="100" height="20" fill="#000000"/>
+<text x="0" y="315" fill="#666666" textLength="100" lengthAdjust="spacingAndGlyphs" xml:space="preserve"> Find:    </text>
+<rect x="100" y="300" width="520" height="20" fill="#000000"/>
+<text x="100" y="315" fill="#ffffff" textLength="520" lengthAdjust="spacingAndGlyphs" xml:space="preserve">tea                                                 </text>
+<rect x="620" y="300" width="100" height="20" fill="#000000"/>
+<text x="620" y="315" fill="#666666" textLength="100" lengthAdjust="spacingAndGlyphs" xml:space="preserve"> 11 of 11 </text>
+<rect x="0" y="320" width="100" height="20" fill="#000000"/>
+<text x="0" y="335" fill="#666666" textLength="100" lengthAdjust="spacingAndGlyphs" xml:space="preserve"> Replace: </text>
+<rect x="100" y="320" width="120" height="20" fill="#000000"/>
+<rect x="220" y="320" width="500" height="20" fill="#000000"/>
+<text x="220" y="335" fill="#666666" textLength="500" lengthAdjust="spacingAndGlyphs" xml:space="preserve"> ^N/^P: next/previous   Tab: replace   Esc: close </text>
+<rect x="0" y="340" width="50" height="20" fill="#2472c8"/>
+<text x="0" y="355" fill="#ffffff" textLength="50" lengthAdjust="spacingAndGlyphs" xml:space="preserve">12:1 </text>
+<rect x="50" y="340" width="90" height="20" fill="#2472c8"/>
+<text x="50" y="355" fill="#f5f543" textLength="90" lengthAdjust="spacingAndGlyphs" xml:space="preserve">test.ftml</text>
+<rect x="140" y="340" width="580" height="20" fill="#2472c8"/>
+<text x="140" y="355" fill="#ffffff" textLength="580" lengthAdjust="spacingAndGlyphs" xml:space="preserve"> Table, 16 lines, 19 words        F10:Menu ^S:Save ^Q:Quit</text>
+<rect x="130" y="300" width="10" height="20" fill="#ffffff" fill-opacity="0.4"/>
+</svg>
