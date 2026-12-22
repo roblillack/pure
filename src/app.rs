@@ -36,7 +36,7 @@ use ratatui::{
 use rutle::editor::EditResult;
 use rutle::render_context::RenderContext as DrawContext;
 use rutle::tree_edit::ContainerKind;
-use rutle::tree_path::TreePath;
+use rutle::tree_path::{PathSegment, TreePath};
 use rutle::{
     BlockType, DocumentPosition, Editor, Renderer as StructuredRichDisplay, UndoKind, tree_walk,
 };
@@ -1063,7 +1063,9 @@ impl App {
     }
 
     fn insert_paragraph_break(&mut self) {
-        let _ = self.display.editor_mut().insert_newline();
+        if !self.insert_paragraph_below_atomic_block() {
+            let _ = self.display.editor_mut().insert_newline();
+        }
         self.after_edit(UndoKind::Other);
     }
 
@@ -1075,8 +1077,33 @@ impl App {
     /// A continuation paragraph (Ctrl+P): another paragraph inside the current list item /
     /// quote, rather than a new list item the way Enter would.
     fn insert_continuation(&mut self) {
-        let _ = self.display.editor_mut().insert_continuation();
+        if !self.insert_paragraph_below_atomic_block() {
+            let _ = self.display.editor_mut().insert_continuation();
+        }
         self.after_edit(UndoKind::Other);
+    }
+
+    /// Tables and rules cannot be split, so on one of them, start a paragraph
+    /// below the whole top-level block instead. Returns whether it did.
+    fn insert_paragraph_below_atomic_block(&mut self) -> bool {
+        let editor = self.display.editor_mut();
+        let atomic = matches!(
+            editor.current_block_type(),
+            BlockType::Table { .. } | BlockType::HorizontalRule
+        );
+        let cursor = editor.cursor();
+        let Some(PathSegment::Paragraph(index)) = cursor.path.segments().first() else {
+            return false;
+        };
+        if !atomic || editor.selection().is_some() {
+            return false;
+        }
+        let below = index + 1;
+        let paragraphs = &mut editor.document_mut().paragraphs;
+        paragraphs.insert(below, tdoc::Paragraph::new_text());
+        editor.after_external_change();
+        editor.set_cursor(DocumentPosition::at(TreePath::root(below), 0));
+        true
     }
 
     /// A thematic break. The engine always places it as a *top-level* block —
