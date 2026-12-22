@@ -164,6 +164,8 @@ pure webpage.html
 - Ctrl+X - Cut selection
 - Ctrl+C - Copy selection
 - Ctrl+V - Paste
+- Ctrl+F - Find and replace
+- F3/Shift+F3 - Next/previous match
 - Alt+Up/Down - Move the paragraph or the selected ones
 
 **Formatting:**
@@ -281,7 +283,7 @@ Pure is under active development. Current status:
 **Advanced Features:**
 
 - [x] Undo/Redo (Ctrl+Z / Ctrl+Y)
-- [ ] Find and replace
+- [x] Find and replace (Ctrl+F)
 - [ ] Multiple documents with tabs
 - [ ] System clipboard integration
 - [ ] Interactive hyperlink editing

@@ -1143,3 +1143,64 @@ fn asciidoc_files_only_change_where_they_were_edited() {
             .replace("Hello", "XHello")
     );
 }
+
+// ----- find and replace ----------------------------------------------------
+
+#[test]
+fn matches_can_be_found_and_replaced_one_by_one() {
+    let mut app = app("# Cat\n\nA **cat** and a cat.\n\n- cat\n");
+    app.ctrl('f');
+    app.type_text("cat");
+    assert!(screen_contains(&app, "1 of 4"));
+    app.key(KeyCode::Up);
+    assert!(screen_contains(&app, "4 of 4"));
+    app.key(KeyCode::Enter);
+    app.key(KeyCode::Enter);
+    assert!(screen_contains(&app, "2 of 4"));
+
+    app.key(KeyCode::Tab);
+    app.type_text("dog");
+    app.key(KeyCode::Enter);
+    assert!(screen_contains(&app, "2 of 3"));
+    app.key(KeyCode::Esc);
+    assert_eq!(text(&app), "# Cat\n\nA **dog** and a cat.\n\n- cat\n");
+
+    // The next match is still selected.
+    app.type_text("cow");
+    assert_eq!(text(&app), "# Cat\n\nA **dog** and a cow.\n\n- cat\n");
+    app.key(KeyCode::F(3));
+    app.type_text("X");
+    assert_eq!(text(&app), "# Cat\n\nA **dog** and a cow.\n\n- X\n");
+}
+
+#[test]
+fn replacing_everything_is_a_single_undo_step() {
+    let source = "one two one\n\n1. one\n\n| one |\n| --- |\n| x |\n";
+    let mut app = app(source);
+    let before = text(&app);
+    app.ctrl('f');
+    app.type_text("one");
+    app.key(KeyCode::Tab);
+    app.type_text("oneone");
+    app.ctrl('r');
+    assert!(text(&app).starts_with("oneone two oneone\n\n1. oneone\n"));
+    assert!(status(&app).contains("Replaced 3, but not 1 in tables"));
+    app.ctrl('z');
+    assert_eq!(text(&app), before);
+}
+
+#[test]
+fn searching_scrolls_to_the_match() {
+    let mut app = app(&format!("{}needle\n", "hay\n\n".repeat(60)));
+    app.ctrl('f');
+    app.type_text("nothing");
+    assert!(screen_contains(&app, "not found"));
+    app.ctrl('w');
+    app.type_text("needle");
+    assert!(find(&app, "needle").1 < 21, "only visible in the find bar");
+    app.key(KeyCode::Esc);
+    app.key_with(KeyCode::Home, KeyModifiers::CONTROL);
+    app.key_with(KeyCode::F(3), KeyModifiers::SHIFT);
+    assert!(screen_contains(&app, "needle"));
+    assert!(status(&app).contains("1 of 1"));
+}

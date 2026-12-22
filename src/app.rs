@@ -50,6 +50,7 @@ use unicode_width::UnicodeWidthStr;
 
 use crate::config::Config;
 use crate::file_dialog::{FileDialogKind, FileDialogResult, FileDialogState};
+use crate::find::{self, FindBar, TextField};
 use crate::link_dialog::{LinkDialogState, LinkField};
 use crate::links::{Anchors, LinkResolver, find_links};
 use crate::menu_bar::{
@@ -961,6 +962,9 @@ pub struct App {
     link_resolver: Option<LinkResolver>,
     picker: Option<PickerState>,
     properties_dialog: Option<PropertiesDialog>,
+    find_bar: Option<FindBar>,
+    /// What was last searched for, and what it was replaced with.
+    last_find: (String, String),
     prompt: Option<PromptState>,
     /// Whether to quit as soon as the document is saved.
     quit_after_save: bool,
@@ -1032,6 +1036,8 @@ impl App {
             link_resolver: None,
             picker: None,
             properties_dialog: None,
+            find_bar: None,
+            last_find: Default::default(),
             prompt: None,
             quit_after_save: false,
             confirm_new: false,
@@ -1759,6 +1765,265 @@ impl App {
         self.link_edit = None;
     }
 
+    // ----- find and replace ------------------------------------------------
+
+    fn open_find_bar(&mut self) {
+        let (last_term, replacement) = self.last_find.clone();
+        let selected = self.display.editor().get_selection_text();
+        let term = if selected.is_empty() || selected.contains('\n') {
+            last_term
+        } else {
+            selected
+        };
+        self.find_bar = Some(FindBar {
+            term: TextField::new(term),
+            replacement: TextField::new(replacement),
+            replacing: false,
+            matches: Vec::new(),
+            current: None,
+        });
+        self.update_find_matches();
+    }
+
+    fn close_find_bar(&mut self) {
+        if let Some(bar) = self.find_bar.take() {
+            self.last_find = (
+                bar.term.text().to_string(),
+                bar.replacement.text().to_string(),
+            );
+        }
+    }
+
+    /// Search again after the term or the document changed, and select the first
+    /// match that isn't in front of the cursor or selection.
+    fn update_find_matches(&mut self) {
+        let Some(bar) = &mut self.find_bar else {
+            return;
+        };
+        let editor = self.display.editor();
+        bar.matches = find::find(editor.document(), bar.term.text());
+        let from = match editor.selection() {
+            Some((a, b)) => a.min(b),
+            None => editor.cursor(),
+        };
+        let next = bar
+            .matches
+            .iter()
+            .position(|found| (&found.path, found.range.start) >= (&from.path, from.offset));
+        bar.current = next.or((!bar.matches.is_empty()).then_some(0));
+        if bar.current.is_some() {
+            self.show_current_match();
+        } else {
+            self.display.editor_mut().set_cursor(from);
+        }
+    }
+
+    /// Select the current match in the document.
+    fn show_current_match(&mut self) {
+        let Some(bar) = &self.find_bar else {
+            return;
+        };
+        let Some(found) = bar.current.and_then(|index| bar.matches.get(index)) else {
+            return;
+        };
+        let editor = self.display.editor_mut();
+        editor.set_cursor(DocumentPosition::at(found.path.clone(), found.range.start));
+        if !found.range.is_empty() {
+            editor.extend_selection_to(DocumentPosition::at(found.path.clone(), found.range.end));
+        }
+        self.follow_cursor = true;
+    }
+
+    fn move_to_match(&mut self, forward: bool) {
+        if let Some(bar) = &mut self.find_bar
+            && let Some(current) = bar.current
+        {
+            let count = bar.matches.len();
+            let step = if forward { 1 } else { count - 1 };
+            bar.current = Some((current + step) % count);
+            self.show_current_match();
+        }
+    }
+
+    /// Go to the next or previous match without the find bar.
+    fn find_again(&mut self, forward: bool) {
+        if self.last_find.0.is_empty() {
+            self.open_find_bar();
+            return;
+        }
+        let selection = self.display.editor().selection();
+        self.display.editor_mut().clear_selection();
+        let mut bar = FindBar {
+            term: TextField::new(self.last_find.0.clone()),
+            replacement: TextField::new(self.last_find.1.clone()),
+            replacing: false,
+            matches: find::find(self.display.editor().document(), &self.last_find.0),
+            current: None,
+        };
+        // The cursor is at the end of a match that is selected already.
+        let cursor = self.display.editor().cursor();
+        let start = match selection {
+            Some((a, b)) => a.min(b),
+            None => cursor.clone(),
+        };
+        let count = bar.matches.len();
+        let position =
+            |found: &find::Match| DocumentPosition::at(found.path.clone(), found.range.start);
+        bar.current = if forward {
+            let in_table =
+                |found: &&find::Match| found.range.is_empty() && found.path == cursor.path;
+            let next = bar
+                .matches
+                .iter()
+                .position(|found| position(found) >= cursor && !in_table(&found));
+            next.or((count > 0).then_some(0))
+        } else {
+            let previous = bar
+                .matches
+                .iter()
+                .rposition(|found| position(found) < start);
+            previous.or(count.checked_sub(1))
+        };
+        let summary = bar.summary();
+        self.find_bar = Some(bar);
+        self.show_current_match();
+        self.find_bar = None;
+        self.status(format!("“{}”: {summary}", self.last_find.0));
+    }
+
+    /// Replace the current match, and go to the next one.
+    fn replace_match(&mut self) {
+        let Some(bar) = &self.find_bar else {
+            return;
+        };
+        let Some(found) = bar
+            .current
+            .and_then(|index| bar.matches.get(index))
+            .cloned()
+        else {
+            return;
+        };
+        if !found.replaceable {
+            self.move_to_match(true);
+            return;
+        }
+        let text = bar.replacement.text().to_string();
+        let end = found.range.start + text.len();
+        let editor = self.display.editor_mut();
+        find::replace(editor, std::slice::from_ref(&found), &text);
+        editor.set_cursor(DocumentPosition::at(found.path, end));
+        self.after_edit(UndoKind::Other);
+        self.update_find_matches();
+    }
+
+    fn replace_all_matches(&mut self) {
+        let Some(bar) = &self.find_bar else {
+            return;
+        };
+        let editor = self.display.editor_mut();
+        let count = find::replace(editor, &bar.matches, bar.replacement.text());
+        let skipped = bar.matches.len() - count;
+        editor.clear_selection();
+        self.after_edit(UndoKind::Other);
+        self.close_find_bar();
+        self.status(match skipped {
+            0 => format!("Replaced {count}"),
+            _ => format!("Replaced {count}, but not {skipped} in tables or markup"),
+        });
+    }
+
+    fn render_find_bar(&self, frame: &mut Frame, area: Rect) {
+        let Some(bar) = &self.find_bar else {
+            return;
+        };
+        let style = self.theme.menu_style();
+        let hint_style = style.patch(self.theme.menu_disabled_style());
+        let hint = if bar.replacing {
+            "Enter: replace   ^R: replace all   Esc: close"
+        } else {
+            "Enter/Up: next/previous   Tab: replace   Esc: close"
+        };
+        let rows = [
+            ("Find: ", &bar.term, bar.summary(), !bar.replacing),
+            (
+                "Replace: ",
+                &bar.replacement,
+                hint.to_string(),
+                bar.replacing,
+            ),
+        ];
+        for (y, (label, field, info, focused)) in (area.y..area.bottom()).zip(rows) {
+            const LABEL_WIDTH: u16 = 10;
+            let row = Rect::new(area.x, y, area.width, 1);
+            frame.render_widget(Clear, row);
+            frame.render_widget(Paragraph::new(format!(" {label}")).style(hint_style), row);
+            let info_width = info.chars().count() as u16 + 1;
+            let field_area = Rect::new(
+                area.x + LABEL_WIDTH,
+                y,
+                area.width.saturating_sub(LABEL_WIDTH + info_width + 1),
+                1,
+            )
+            .intersection(row);
+            // Without enough space, what is typed is more important.
+            let (field_area, show_info) = if field_area.width < 12 {
+                let wide = Rect::new(field_area.x, y, area.width.saturating_sub(LABEL_WIDTH), 1);
+                (wide.intersection(row), false)
+            } else {
+                (field_area, true)
+            };
+            let caret = Line::from(field.before_cursor()).width() as u16;
+            let scroll = (caret + 1).saturating_sub(field_area.width);
+            frame.render_widget(
+                Paragraph::new(field.text())
+                    .style(style)
+                    .scroll((0, scroll)),
+                field_area,
+            );
+            if show_info {
+                let info_area = Rect::new(area.right() - info_width, y, info_width, 1);
+                frame.render_widget(Paragraph::new(info).style(hint_style), info_area);
+            }
+            if focused {
+                let x = (field_area.x + caret - scroll).min(row.right().saturating_sub(1));
+                frame.set_cursor_position(Position::new(x, y));
+            }
+        }
+    }
+
+    fn handle_find_key(&mut self, key: KeyEvent) {
+        let Some(bar) = &mut self.find_bar else {
+            return;
+        };
+        let ctrl = key.modifiers.contains(KeyModifiers::CONTROL);
+        let shift = key.modifiers.contains(KeyModifiers::SHIFT);
+        let before = bar.term.text().to_string();
+        match key.code {
+            KeyCode::Esc => return self.close_find_bar(),
+            KeyCode::Char('r') if ctrl => return self.replace_all_matches(),
+            KeyCode::Enter if bar.replacing => return self.replace_match(),
+            KeyCode::Enter | KeyCode::F(3) => return self.move_to_match(!shift),
+            KeyCode::Char('f') if ctrl => return self.move_to_match(true),
+            KeyCode::Down => return self.move_to_match(true),
+            KeyCode::Up => return self.move_to_match(false),
+            KeyCode::Tab | KeyCode::BackTab => bar.replacing = !bar.replacing,
+            KeyCode::Char('a') if ctrl => bar.focused().move_start(),
+            KeyCode::Char('e') if ctrl => bar.focused().move_end(),
+            KeyCode::Char('w') if ctrl => bar.focused().delete_word_backward(),
+            KeyCode::Char(ch) if !ctrl => bar.focused().insert_str(ch.encode_utf8(&mut [0; 4])),
+            KeyCode::Left => bar.focused().move_left(),
+            KeyCode::Right => bar.focused().move_right(),
+            KeyCode::Home => bar.focused().move_start(),
+            KeyCode::End => bar.focused().move_end(),
+            KeyCode::Backspace => bar.focused().backspace(),
+            KeyCode::Delete => bar.focused().delete(),
+            _ => {}
+        }
+        if bar.term.text() != before {
+            self.update_find_matches();
+        }
+    }
+
     // ----- document properties ---------------------------------------------
 
     fn open_properties_dialog(&mut self) {
@@ -1931,6 +2196,8 @@ impl App {
             AppAction::SelectAll => self.select_all(),
             AppAction::MoveUp => self.move_paragraphs(true),
             AppAction::MoveDown => self.move_paragraphs(false),
+            AppAction::Find => self.open_find_bar(),
+            AppAction::FindNext => self.find_again(true),
             AppAction::CheckLinks => self.check_links(),
             AppAction::InsertLineBreak => self.insert_line_break(),
             AppAction::InsertSiblingParagraph => self.insert_continuation(),
@@ -2173,10 +2440,15 @@ impl App {
 
         let vertical = Layout::default()
             .direction(Direction::Vertical)
-            .constraints([Constraint::Min(1), Constraint::Length(1)])
+            .constraints([
+                Constraint::Min(1),
+                Constraint::Length(if self.find_bar.is_some() { 2 } else { 0 }),
+                Constraint::Length(1),
+            ])
             .split(area);
         let editor_area = vertical[0];
-        let status_area = vertical[1];
+        let find_area = vertical[1];
+        let status_area = vertical[2];
 
         let horizontal = Layout::default()
             .direction(Direction::Horizontal)
@@ -2258,6 +2530,7 @@ impl App {
             || self.link_dialog.is_some()
             || self.picker.is_some()
             || self.properties_dialog.is_some()
+            || self.find_bar.is_some()
             || self.prompt.is_some();
 
         if !overlay_active
@@ -2279,6 +2552,8 @@ impl App {
         let status = self.status_line(status_area.width as usize);
         let status_widget = Paragraph::new(status).style(self.theme.status_bar_style());
         frame.render_widget(status_widget, status_area);
+
+        self.render_find_bar(frame, find_area);
 
         self.menu_area = None;
         if self.context_menu.is_some() {
@@ -3228,6 +3503,7 @@ impl App {
                     || self.link_dialog.is_some()
                     || self.picker.is_some()
                     || self.properties_dialog.is_some()
+                    || self.find_bar.is_some()
                 {
                     self.handle_dialog_paste(&text);
                 } else {
@@ -3250,6 +3526,11 @@ impl App {
             picker.insert_str(&clean);
         } else if let Some(dialog) = &mut self.properties_dialog {
             dialog.insert_str(&clean);
+        } else if let Some(bar) = &mut self.find_bar {
+            bar.focused().insert_str(&clean);
+            if !bar.replacing {
+                self.update_find_matches();
+            }
         }
     }
 
@@ -3275,6 +3556,10 @@ impl App {
         }
         if self.properties_dialog.is_some() {
             self.handle_properties_key(key);
+            return Ok(());
+        }
+        if self.find_bar.is_some() {
+            self.handle_find_key(key);
             return Ok(());
         }
         if self.context_menu.is_some() {
@@ -3323,6 +3608,8 @@ impl App {
             }
             (KeyCode::Char('v'), true, _) => self.paste_from_clipboard(),
             (KeyCode::Char('k'), true, _) => self.open_link_dialog(),
+            (KeyCode::Char('f'), true, _) => self.open_find_bar(),
+            (KeyCode::F(3), _, _) => self.find_again(!shift),
             (KeyCode::Char('g'), true, _) => self.open_outline(),
             // Reveal codes (the View menu lists F9 as the accelerator).
             (KeyCode::F(9), _, _) => self.toggle_reveal_codes(),
@@ -3779,6 +4066,7 @@ impl App {
             || self.link_dialog.is_some()
             || self.picker.is_some()
             || self.properties_dialog.is_some()
+            || self.find_bar.is_some()
         {
             return Ok(());
         }

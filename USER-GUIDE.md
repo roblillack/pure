@@ -975,6 +975,32 @@ Currently, Pure works with one document at a time. Future versions may support m
 
 ---
 
+### Find and Replace
+
+**Purpose:** Find text in the document, and replace it.
+
+**Keyboard Shortcuts:** Ctrl+F, F3 (also in the Edit menu)
+
+#### To find text:
+
+1. Press **Ctrl+F** and type what you are looking for. Pure selects the first match after the cursor.
+
+2. Press **Enter** or **Down** for the next match, and **Up** for the previous one.
+
+3. Press **Esc** to continue editing. The match stays selected.
+
+**F3** and **Shift+F3** go to the next and previous match later on. Letter case only matters if you type capital letters.
+
+#### To replace text:
+
+1. Press **Ctrl+F**, type the text to find, press **Tab**, and type the replacement.
+
+2. Press **Enter** to replace the selected match and go to the next one, **Down** to skip it, or **Ctrl+R** to replace all of them.
+
+The new text gets the formatting of the old one. Text in tables and in markup that Pure does not understand is found, but not replaced.
+
+---
+
 ### FTML Format
 
 **Purpose:** Understand the FTML document format.
@@ -1906,6 +1932,10 @@ There are no automatic saves or backup copies. Remember to save frequently (Ctrl
 **Ctrl+Home** / **Ctrl+End** - Move to start/end of document
 
 **Ctrl+G** - List all headings and go to one of them
+
+**Ctrl+F** - Find and replace
+
+**F3** / **Shift+F3** - Go to the next/previous match
 
 **Ctrl+Shift+A** - Select everything
 
