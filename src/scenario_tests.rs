@@ -14,6 +14,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use crossterm::event::{
     Event, KeyCode, KeyEvent, KeyModifiers, MouseButton, MouseEvent, MouseEventKind,
 };
+use ratatui::layout::Position;
 use ratatui::style::Color;
 use tdoc::{Document, ParagraphType, markdown};
 
@@ -3085,4 +3086,58 @@ fn deep_headings_are_shown_in_order_of_their_lines() {
     let start = lines(&app).expect("a line number");
     app.key(KeyCode::Down);
     assert_eq!(lines(&app), Some(start + 3));
+}
+
+#[test]
+fn full_lines_show_the_cursor_in_the_margin() {
+    // The text area is one column narrower than the window, for the scrollbar.
+    for (width, margin) in [(41, 1), (71, 2)] {
+        let columns = width - 1 - 2 * margin;
+        let word = "x".repeat(columns as usize - 5);
+        let document = tdoc::Document::new();
+        let mut app = TestApp::new(width, 12, document);
+        app.type_text(&format!("four {word}"));
+        let row = app.cursor_position().expect("a cursor").y;
+        let line = |app: &TestApp| app.buffer_lines()[row as usize].clone();
+        assert!(line(&app).contains(&format!("four {word}")));
+        assert_eq!(
+            app.cursor_position(),
+            Some(Position::new(margin + columns, row))
+        );
+
+        // Spaces neither scroll the line nor move the cursor off the text area.
+        app.type_text("   ");
+        assert!(line(&app).contains(&format!("four {word}")));
+        assert_eq!(app.cursor_position(), Some(Position::new(width - 2, row)));
+
+        // The next word starts a line, and End on the first one goes to its end.
+        app.type_text("next");
+        assert_eq!(
+            app.cursor_position(),
+            Some(Position::new(margin + 4, row + 1))
+        );
+        app.key(KeyCode::Up);
+        app.key(KeyCode::End);
+        assert!(line(&app).contains(&format!("four {word}")));
+    }
+}
+
+#[test]
+fn the_comma_after_a_link_stays_with_it() {
+    let source = "My window manager [Canoe](https://example.com), but also others.\n";
+    let document = markdown::parse(Cursor::new(source)).expect("parse fixture");
+    for width in 20..80 {
+        let mut app = TestApp::new(width, 12, document.clone());
+        app.draw();
+        assert!(screen_contains(&app, "Canoe,"), "at width {width}");
+        // Every line can be reached.
+        let lines = app.buffer_lines();
+        let is_last = |line: &String| line.contains("others.");
+        let last = lines.iter().position(is_last).expect("the last line");
+        for row in 1..=last {
+            app.key(KeyCode::Down);
+            let position = app.cursor_position().expect("a cursor");
+            assert_eq!(position.y as usize, row, "at width {width}");
+        }
+    }
 }

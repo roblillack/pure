@@ -34,11 +34,10 @@ use crate::images;
 pub fn terminal_theme() -> Theme {
     let mut t = Theme {
         line_height: 1,
-        // Classic Pure reserved one trailing column for the end-of-line cursor,
-        // so it wrapped at `wrap_width - 1`. Match that so prose wraps to the
-        // same lines (and the document is the same number of lines tall, which
-        // keeps scrolling in lockstep).
-        wrap_width_reduction: 1,
+        // The cursor behind the last character of a full line is shown in the page
+        // margin, which is at least one column (see `app::page_margin`), so the
+        // text doesn't have to leave room for it.
+        wrap_width_reduction: 0,
         // Classic Pure dropped the inter-word space at a wrap rather than letting
         // it force an early break, so a word's trailing space never costs a column.
         wrap_defer_trailing_space: true,

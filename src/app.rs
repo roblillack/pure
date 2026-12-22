@@ -986,6 +986,9 @@ fn find_line_scroll(
     if x < limit && current.is_none() {
         return None;
     }
+    if x >= limit && line_fits_at_cursor(display, x, row, limit) {
+        return None;
+    }
     let line = display.content_line_metrics().cursor_line_ordinal?;
     // Stay where we are as long as the cursor is in view.
     if let Some(current) = current
@@ -1007,6 +1010,26 @@ fn shows_current_match(display: &mut StructuredRichDisplay, ctx: &mut RatatuiDra
     ctx.current_match_drawn = false;
     display.draw(ctx);
     ctx.current_match_drawn
+}
+
+/// Whether the cursor is behind the text of its line, with only whitespace between
+/// them, and the text ends within `limit` columns. The cursor is shown in the margin
+/// then, and there is nothing to scroll to.
+fn line_fits_at_cursor(display: &StructuredRichDisplay, x: i32, row: i32, limit: i32) -> bool {
+    let cursor = display.editor().cursor();
+    let end = display.xy_to_position(i32::MAX, row - display.y());
+    if end.path != cursor.path || end.offset < cursor.offset {
+        return false;
+    }
+    let text = tree_walk::leaf_plain_text(display.editor().document(), &cursor.path);
+    let (Some(before), Some(after)) = (
+        text.get(..cursor.offset),
+        text.get(cursor.offset..end.offset),
+    ) else {
+        return false;
+    };
+    let spaces = &before[before.trim_end().len()..];
+    after.trim().is_empty() && x - spaces.width() as i32 <= limit
 }
 
 /// Changes an existing link. Its text keeps its formatting unless it changed.
@@ -3702,8 +3725,12 @@ impl App {
             }
             ctx.draw_overflow_markers(text_area);
             cursor_pos = self.display.cursor_screen_position(&mut ctx).or(cursor_pos);
-            if let (Some((x, _)), Some(scroll)) = (&mut cursor_pos, self.line_scroll) {
-                *x -= scroll.offset;
+            if let Some((x, _)) = &mut cursor_pos {
+                match self.line_scroll {
+                    Some(scroll) => *x -= scroll.offset,
+                    // Spaces at the end of a line can reach past the margin.
+                    None => *x = (*x).min(text_area.right() as i32 - 1),
+                }
             }
             // Logical column relative to the line's text start, so centered or
             // indented lines (e.g. a centered H1) still report a natural column.
