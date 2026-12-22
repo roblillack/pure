@@ -966,9 +966,8 @@ dependencies = [
 
 [[package]]
 name = "rutle"
-version = "0.6.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "f195eb71ca951342fd3d7105302db56534ad5df74eded7efa8c1fc44da8b2984"
+version = "0.6.1"
+source = "git+https://github.com/roblillack/rutle?branch=raw-inline-units#f402f0760af9a10e89601a816caf522f885d133e"
 dependencies = [
  "tdoc",
  "unicode-segmentation",
@@ -1176,8 +1175,9 @@ dependencies = [
 
 [[package]]
 name = "tdoc"
-version = "0.12.4"
-source = "git+https://github.com/roblillack/tdoc?branch=markdown-source-splicing#50cbb9b16894d117f3540a60346c2635bc2d9528"
+version = "0.13.0-beta.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "0a3a737da8200c1e3b26045103d6441f8c6c78d184e1db40a8f0331b437c81b0"
 dependencies = [
  "html-escape",
  "indexmap",
