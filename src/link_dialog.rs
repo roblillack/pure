@@ -40,6 +40,10 @@ pub struct LinkDialogState {
     /// Whether an existing link is being edited (vs. a new one created); only
     /// affects the dialog title.
     editing: bool,
+    /// What the target may become, shown while its field has focus.
+    suggestions: Vec<String>,
+    /// The highlighted suggestion.
+    selected: Option<usize>,
 }
 
 impl LinkDialogState {
@@ -56,7 +60,76 @@ impl LinkDialogState {
             // starting on the text field keeps the behaviour predictable.
             focus: LinkField::Text,
             editing,
+            suggestions: Vec::new(),
+            selected: None,
         }
+    }
+
+    /// The suggestions to show at the moment.
+    pub fn suggestions(&self) -> &[String] {
+        match self.focus {
+            LinkField::Target => &self.suggestions,
+            _ => &[],
+        }
+    }
+
+    pub fn selected_suggestion(&self) -> Option<usize> {
+        self.selected
+    }
+
+    /// Call with new suggestions whenever the target changes.
+    pub fn set_suggestions(&mut self, suggestions: Vec<String>) {
+        self.suggestions = suggestions;
+        self.selected = None;
+    }
+
+    /// Move through the suggestions. Returns `false` if there is nowhere to go,
+    /// so that the focus can move on.
+    pub fn move_suggestion(&mut self, delta: i32) -> bool {
+        let next = match self.selected {
+            None if delta > 0 => Some(0),
+            None => return false,
+            Some(current) => current.checked_add_signed(delta as isize),
+        };
+        if next.is_some_and(|next| next >= self.suggestions().len()) {
+            self.selected = None;
+            return false;
+        }
+        self.selected = next;
+        true
+    }
+
+    /// Replace the target with the highlighted suggestion, if there is one.
+    pub fn accept_suggestion(&mut self) -> bool {
+        let Some(target) = self.selected.and_then(|at| self.suggestions.get(at)) else {
+            return false;
+        };
+        self.target = target.clone();
+        self.target_cursor = self.target.chars().count();
+        self.selected = None;
+        true
+    }
+
+    /// Complete the target as far as all the suggestions agree. Returns whether
+    /// that changed it.
+    pub fn complete_target(&mut self) -> bool {
+        if self.accept_suggestion() {
+            return true;
+        }
+        let Some((first, others)) = self.suggestions().split_first() else {
+            return false;
+        };
+        let common = others.iter().fold(first.as_str(), |common, other| {
+            let mut ends = common.char_indices().zip(other.chars());
+            let end = ends.find(|((_, a), b)| a != b).map(|((at, _), _)| at);
+            &common[..end.unwrap_or(common.len().min(other.len()))]
+        });
+        if common.chars().count() <= self.target.chars().count() {
+            return false;
+        }
+        self.target = common.to_string();
+        self.target_cursor = self.target.chars().count();
+        true
     }
 
     pub fn text(&self) -> &str {
@@ -278,6 +351,27 @@ mod tests {
         dialog.backspace();
         assert_eq!(dialog.text(), "hi");
         assert_eq!(dialog.target(), "url");
+    }
+
+    #[test]
+    fn suggestions_complete_the_target() {
+        let suggest = |names: &[&str]| names.iter().map(|name| name.to_string()).collect();
+        let mut dialog = LinkDialogState::new(String::new(), "g".to_string(), false);
+        dialog.set_suggestions(suggest(&["guide.md", "guideline.md"]));
+        assert!(dialog.suggestions().is_empty(), "shown for another field");
+        dialog.focus_next();
+
+        assert!(dialog.complete_target());
+        assert_eq!(dialog.target(), "guide");
+        assert!(!dialog.complete_target());
+
+        assert!(!dialog.move_suggestion(-1));
+        assert!(dialog.move_suggestion(1));
+        assert!(dialog.move_suggestion(1));
+        assert!(!dialog.move_suggestion(1), "went past the last one");
+        dialog.move_suggestion(1);
+        assert!(dialog.accept_suggestion());
+        assert_eq!(dialog.target(), "guide.md");
     }
 
     #[test]

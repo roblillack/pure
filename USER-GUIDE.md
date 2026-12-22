@@ -477,6 +477,14 @@ the visible text.
 Open the link with **Ctrl+K** and clear the **URL** field, then press
 **Enter**. The text stays, but it is no longer a link.
 
+#### To link to a file or a heading:
+
+Type the path of the file, relative to the document, or **#** and the name of a heading. Pure shows what matches: **Tab** completes the target, and **Down** and **Enter** pick one from the list. Both can be combined, as in `guide.md#setup`.
+
+#### To find broken links:
+
+Choose **Check Links...** from the Edit menu. It lists all links and images that point to files or headings that do not exist. Select one and press **Enter** to go there. Links to other servers and those starting with a slash are not checked.
+
 #### To open a link:
 
 In the Edit Link dialog, Tab to the **Open** button and press **Space**. Pure

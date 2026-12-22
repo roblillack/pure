@@ -102,6 +102,13 @@ fn assert_resave_keeps(source: &str) {
     assert_eq!(resave(source), source, "saving rewrote an untouched file");
 }
 
+/// Open a menu and click one of its items.
+fn choose(app: &mut TestApp, menu: char, item: &str) {
+    app.key_with(KeyCode::Char(menu), KeyModifiers::ALT);
+    let (column, row) = find(app, item);
+    app.click(column, row);
+}
+
 /// Copy the first word of the document's first paragraph, then move to the
 /// start of the next block.
 fn copy_first_word_and_enter_next_block(app: &mut TestApp) {
@@ -642,11 +649,7 @@ fn everything_can_be_selected() {
     let ctrl_a = |app: &mut TestApp| app.key_with(KeyCode::Char('a'), CTRL_SHIFT);
     let shift_end = |app: &mut TestApp| app.key_with(KeyCode::End, CTRL_SHIFT);
     let menu = |app: &mut TestApp| {
-        app.key_with(KeyCode::Char('e'), KeyModifiers::ALT);
-        for _ in 0..3 {
-            app.key(KeyCode::Up);
-        }
-        app.key(KeyCode::Enter);
+        choose(app, 'e', "Select All");
     };
     for select in [ctrl_a as fn(&mut TestApp), shift_end, menu] {
         let mut app = app("one\n\n- two\n");
@@ -915,4 +918,68 @@ fn selected_paragraphs_move_together() {
     app.key_with(KeyCode::Up, KeyModifiers::ALT);
     assert_eq!(text(&app), "one\n\ntwo\n\nthree\n");
     assert!(!app.app.is_dirty());
+}
+
+// ----- link targets --------------------------------------------------------
+
+/// A directory with a document and other files to link to.
+fn linked_files(source: &str) -> (PathBuf, App) {
+    let directory = temp_file("dir");
+    std::fs::create_dir_all(directory.join("sub")).expect("create directory");
+    std::fs::write(directory.join("other page.md"), "## Setup\n").expect("write");
+    let path = directory.join("doc.md");
+    std::fs::write(&path, source).expect("write");
+    let app = open(&path);
+    (directory, app)
+}
+
+#[test]
+fn broken_links_are_listed() {
+    let source = "# Intro\n\n[ok](#intro) [ok](other%20page.md#setup) [ok](sub) \
+                  [ok](https://example.test)\n\n[bad](gone.md) [worse](#outro)\n\n\
+                  [deep](other%20page.md#nope)\n";
+    let (directory, app) = linked_files(source);
+    let mut app = TestApp::with_app(72, 24, app);
+    choose(&mut app, 'e', "Check Links");
+    assert!(screen_contains(&app, "gone.md: no file gone.md"));
+    assert!(screen_contains(&app, "#outro: no heading #outro"));
+    assert!(screen_contains(&app, "no heading #nope in other page.md"));
+    assert!(!screen_contains(&app, "#intro:"));
+
+    // The link can be edited right away.
+    app.type_text("outro");
+    app.key(KeyCode::Enter);
+    app.ctrl('k');
+    app.key(KeyCode::Tab);
+    app.ctrl('w');
+    app.type_text("#i");
+    assert!(screen_contains(&app, "#intro"));
+    app.key(KeyCode::Tab);
+    app.key(KeyCode::Enter);
+    assert!(text(&app).contains("[worse](#intro)"), "{}", text(&app));
+    let _ = std::fs::remove_dir_all(directory);
+}
+
+#[test]
+fn files_and_headings_are_completed_in_the_link_dialog() {
+    let (directory, app) = linked_files("text\n");
+    let mut app = TestApp::with_app(72, 24, app);
+    app.ctrl('k');
+    app.key(KeyCode::Tab);
+    app.type_text("ot");
+    app.key(KeyCode::Tab);
+    app.type_text("#");
+    app.key(KeyCode::Down);
+    app.key(KeyCode::Enter);
+    assert!(screen_contains(&app, "other%20page.md#setup"));
+    app.key(KeyCode::Enter);
+    assert!(text(&app).contains("(other%20page.md#setup)"));
+
+    // A target that does not exist is saved, but not without a warning.
+    app.ctrl('k');
+    app.key(KeyCode::Tab);
+    app.type_text("x");
+    app.key(KeyCode::Enter);
+    assert!(status(&app).contains("Broken link: no heading #setupx"));
+    let _ = std::fs::remove_dir_all(directory);
 }
