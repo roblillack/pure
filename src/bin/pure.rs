@@ -1,10 +1,12 @@
 use std::{
-    env, io,
+    env,
+    ffi::OsString,
+    io,
     path::PathBuf,
     time::{Duration, Instant},
 };
 
-use anyhow::{Context, Result};
+use anyhow::{Context, Result, bail};
 use crossterm::{
     cursor::SetCursorStyle,
     event::{
@@ -23,14 +25,61 @@ use pure_tui::app::{App, DocumentFormat, LoadedDocument, load_document};
 use pure_tui::config::Config;
 use tdoc::Document;
 
-fn main() -> Result<()> {
-    run()
+const HELP: &str = "\
+A modern terminal-based word processor
+
+Usage: pure [FILE]
+
+Opens FILE, or a new document if it does not exist. The extension picks the
+format: .ftml, .md, .html, or .gmi. Without FILE, starts an untitled document.
+
+Options:
+  -h, --help     Show this help
+  -V, --version  Show the version
+";
+
+#[derive(Debug, PartialEq)]
+enum Command {
+    Edit(Option<PathBuf>),
+    Help,
+    Version,
 }
 
-fn run() -> Result<()> {
-    // Without an argument, start with an untitled document; saving it asks
-    // for a name through the Save As dialog.
-    let path = env::args().nth(1).map(PathBuf::from);
+fn parse_args(args: impl IntoIterator<Item = OsString>) -> Result<Command> {
+    let mut path = None;
+    let mut options = true;
+    for arg in args {
+        match arg.to_str() {
+            Some("--") if options => options = false,
+            Some("-h" | "--help") if options => return Ok(Command::Help),
+            Some("-V" | "--version") if options => return Ok(Command::Version),
+            Some(option) if options && option.starts_with('-') => {
+                bail!("unknown option {option} (see pure --help)")
+            }
+            _ if path.is_some() => bail!("only one file can be opened at a time"),
+            _ => path = Some(PathBuf::from(arg)),
+        }
+    }
+    Ok(Command::Edit(path))
+}
+
+fn main() -> Result<()> {
+    match parse_args(env::args_os().skip(1))? {
+        Command::Edit(path) => run(path),
+        Command::Help => {
+            print!("{HELP}");
+            Ok(())
+        }
+        Command::Version => {
+            println!("pure {}", env!("CARGO_PKG_VERSION"));
+            Ok(())
+        }
+    }
+}
+
+fn run(path: Option<PathBuf>) -> Result<()> {
+    // Without a path, start with an untitled document; saving it asks for a name
+    // through the Save As dialog.
     let loaded = match &path {
         Some(path) => load_document(path)?,
         None => LoadedDocument {
@@ -137,4 +186,33 @@ fn run_app<B: ratatui::backend::Backend>(terminal: &mut Terminal<B>, app: &mut A
     }
 
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn parse(args: &[&str]) -> Result<Command> {
+        parse_args(args.iter().map(OsString::from))
+    }
+
+    #[test]
+    fn arguments_select_what_to_do() {
+        let edit = |path: &str| Command::Edit(Some(PathBuf::from(path)));
+        assert_eq!(parse(&[]).unwrap(), Command::Edit(None));
+        assert_eq!(parse(&["a.md"]).unwrap(), edit("a.md"));
+        assert_eq!(parse(&["--", "-a.md"]).unwrap(), edit("-a.md"));
+        for help in ["-h", "--help"] {
+            assert_eq!(parse(&[help]).unwrap(), Command::Help);
+        }
+        for version in ["-V", "--version"] {
+            assert_eq!(parse(&["a.md", version]).unwrap(), Command::Version);
+        }
+    }
+
+    #[test]
+    fn extra_files_and_unknown_options_are_rejected() {
+        assert!(parse(&["a.md", "b.md"]).is_err());
+        assert!(parse(&["--frobnicate"]).is_err());
+    }
 }
