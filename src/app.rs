@@ -36,7 +36,7 @@ use ratatui::{
 use rutle::render_context::RenderContext as DrawContext;
 use rutle::tree_edit::ContainerKind;
 use rutle::tree_path::TreePath;
-use rutle::{BlockType, DocumentPosition, Renderer as StructuredRichDisplay, UndoKind};
+use rutle::{BlockType, DocumentPosition, Renderer as StructuredRichDisplay, UndoKind, tree_walk};
 use tdoc::ftml::{Writer, parse};
 use tdoc::{Document, InlineStyle, ParagraphType, SourceDocument, gemini, html, markdown};
 
@@ -702,6 +702,30 @@ fn open_in_browser(url: &str) -> io::Result<()> {
         .map(|_child| ())
 }
 
+/// Splits plain text into paragraphs, which are separated by blank lines.
+fn split_at_blank_lines(text: &str) -> Vec<&str> {
+    let mut paragraphs = Vec::new();
+    let mut start = 0;
+    let mut pos = 0;
+    while let Some(newline) = text[pos..].find('\n').map(|i| pos + i) {
+        pos = newline + 1;
+        // Skip all the blank lines that follow.
+        let mut next = pos;
+        while let Some(len) = text[next..].find('\n')
+            && text[next..next + len].trim().is_empty()
+        {
+            next += len + 1;
+        }
+        if next > pos {
+            paragraphs.push(&text[start..newline]);
+            start = next;
+            pos = next;
+        }
+    }
+    paragraphs.push(&text[start..]);
+    paragraphs
+}
+
 /// What a cut or copy leaves on the internal clipboard.
 struct ClipboardContents {
     /// Plain-text rendering — offered to the system clipboard via OSC 52.
@@ -1176,7 +1200,25 @@ impl App {
     fn paste_text(&mut self, text: &str) {
         // Many terminals send a carriage return for every line break.
         let text = text.replace("\r\n", "\n").replace('\r', "\n");
-        let _ = self.display.editor_mut().insert_text(&text);
+        let editor = self.display.editor_mut();
+        if editor.selection().is_some() {
+            let _ = editor.delete_selection();
+        }
+        if matches!(editor.current_block_type(), BlockType::CodeBlock { .. }) {
+            let _ = editor.insert_text(&text);
+        } else {
+            for (index, paragraph) in split_at_blank_lines(&text).into_iter().enumerate() {
+                // An empty paragraph is as good as a new one.
+                if index > 0
+                    && tree_walk::leaf_text_len(editor.document(), &editor.cursor().path) > 0
+                {
+                    let _ = editor.insert_newline();
+                }
+                if !paragraph.is_empty() {
+                    let _ = editor.insert_text(paragraph);
+                }
+            }
+        }
         self.after_edit(UndoKind::Other);
     }
 

@@ -422,12 +422,22 @@ fn code_pasted_with_carriage_returns_shows_separate_lines() {
 }
 
 #[test]
-#[ignore = "#59: pasted blank lines do not start new paragraphs"]
 fn pasted_blank_lines_start_new_paragraphs() {
     let mut app = app("p\n");
     app.key(KeyCode::End);
     paste(&mut app, "\n\ntwo\n\nthree");
     assert_eq!(app.app.document().paragraphs.len(), 3, "{}", text(&app));
+
+    app.ctrl('z');
+    assert_eq!(text(&app), "p\n", "a paste is a single edit");
+}
+
+#[test]
+fn single_line_breaks_stay_inside_the_pasted_paragraph() {
+    let mut app = app("start end\n");
+    app.key_with(KeyCode::Right, KeyModifiers::CONTROL);
+    paste(&mut app, " a\nb\n \n\nc");
+    assert_eq!(text(&app), "start a\\\nb\n\nc end\n");
 }
 
 #[test]
