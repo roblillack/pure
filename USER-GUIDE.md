@@ -1407,7 +1407,7 @@ Saving can reformat or rewrap a Markdown file. If you work primarily with Markdo
 The menu bar stays hidden while you write. When activated, it appears at the top of the screen with these menus:
 
 - **File** - New (Ctrl+N), Open... (Ctrl+O), Save (Ctrl+S), Save As..., Quit (Ctrl+Q)
-- **Edit** - Undo (Ctrl+Z), Redo (Ctrl+Y), Cut (Ctrl+X), Copy (Ctrl+C), Paste (Ctrl+V)
+- **Edit** - Undo (Ctrl+Z), Redo (Ctrl+Y), Cut (Ctrl+X), Copy (Ctrl+C), Paste (Ctrl+V), Select All (Ctrl+Shift+A)
 - **Insert** - Line Break (Ctrl+J), Sibling Paragraph (Ctrl+P), Horizontal Rule
 - **Format** - Formatting Menu (Esc or Ctrl+Space)
 - **View** - Reveal Codes (F9)
@@ -1847,6 +1847,10 @@ There are no automatic saves or backup copies. Remember to save frequently (Ctrl
 
 **End** / **Ctrl+E** - Move to end of visual line
 
+**Ctrl+Home** / **Ctrl+End** - Move to start/end of document
+
+**Ctrl+Shift+A** - Select everything
+
 **PageUp** / **PageDown** - Scroll viewport up/down by one page
 
 **Ctrl+Up** / **Ctrl+Down** - Scroll viewport up/down by one page
@@ -1862,7 +1866,7 @@ There are no automatic saves or backup copies. Remember to save frequently (Ctrl
 **Ctrl+P** - Insert a continuation paragraph in the current list item / quote /
 definition
 
-**Tab** - Indent (nest a list item deeper, or a paragraph into the container above)
+**Tab** / **Ctrl+]** - Indent (nest a list item deeper, or a paragraph into the container above)
 
 **Shift+Tab** - Unindent (lift a paragraph out of its container one level)
 
@@ -1876,7 +1880,7 @@ definition
 
 **Ctrl+Z** - Undo last change
 
-**Ctrl+Y** - Redo last undone change
+**Ctrl+Y** / **Ctrl+Shift+Z** - Redo last undone change
 
 ### File Operations
 
