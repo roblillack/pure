@@ -1502,6 +1502,16 @@ Selection boundaries respect formatting structure. When you select text, you can
 
 ---
 
+### Move Paragraphs
+
+**Purpose:** Change the order of paragraphs and list items.
+
+**Keyboard Shortcuts:** Alt+Up, Alt+Down (also in the Edit menu)
+
+Press **Alt+Up** or **Alt+Down** to move the paragraph at the cursor. If several paragraphs are selected, they move together. List items take their nested items along, and leave the list when they are moved past its end.
+
+---
+
 ### New Document
 
 **Purpose:** Start a new, untitled document.
@@ -1871,6 +1881,8 @@ definition
 **Tab** / **Ctrl+]** - Indent (nest a list item deeper, or a paragraph into the container above)
 
 **Shift+Tab** - Unindent (lift a paragraph out of its container one level)
+
+**Alt+Up** / **Alt+Down** - Move the current or the selected paragraphs up/down
 
 **Backspace** - Delete character before cursor
 

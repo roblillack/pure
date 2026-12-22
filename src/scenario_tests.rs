@@ -643,7 +643,9 @@ fn everything_can_be_selected() {
     let shift_end = |app: &mut TestApp| app.key_with(KeyCode::End, CTRL_SHIFT);
     let menu = |app: &mut TestApp| {
         app.key_with(KeyCode::Char('e'), KeyModifiers::ALT);
-        app.key(KeyCode::Up);
+        for _ in 0..3 {
+            app.key(KeyCode::Up);
+        }
         app.key(KeyCode::Enter);
     };
     for select in [ctrl_a as fn(&mut TestApp), shift_end, menu] {
@@ -879,4 +881,38 @@ fn joined_emoji_are_drawn_as_one() {
     let app = app(&format!("{family}|next\n"));
     // The emoji takes two cells, the second of which stays empty.
     assert!(screen_contains(&app, &format!("{family} |next")));
+}
+
+// ----- moving paragraphs ---------------------------------------------------
+
+#[test]
+fn alt_up_and_down_move_the_paragraph() {
+    let mut app = app("one\n\ntwo\n\nthree\n");
+    app.key(KeyCode::Right);
+    app.key_with(KeyCode::Down, KeyModifiers::ALT);
+    assert_eq!(text(&app), "two\n\none\n\nthree\n");
+
+    // The cursor stays with the paragraph.
+    app.type_text("X");
+    assert_eq!(text(&app), "two\n\noXne\n\nthree\n");
+    app.key_with(KeyCode::Up, KeyModifiers::ALT);
+    assert_eq!(text(&app), "oXne\n\ntwo\n\nthree\n");
+
+    app.ctrl('z');
+    assert_eq!(text(&app), "two\n\noXne\n\nthree\n");
+}
+
+#[test]
+fn selected_paragraphs_move_together() {
+    let mut app = app("one\n\ntwo\n\nthree\n");
+    app.key_with(KeyCode::Down, KeyModifiers::SHIFT);
+    app.key_with(KeyCode::Down, KeyModifiers::ALT);
+    assert_eq!(text(&app), "three\n\none\n\ntwo\n");
+    app.key_with(KeyCode::Up, KeyModifiers::ALT);
+    assert_eq!(text(&app), "one\n\ntwo\n\nthree\n");
+
+    // There is nowhere left to go, so they have to stay in order.
+    app.key_with(KeyCode::Up, KeyModifiers::ALT);
+    assert_eq!(text(&app), "one\n\ntwo\n\nthree\n");
+    assert!(!app.app.is_dirty());
 }
