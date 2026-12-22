@@ -2,7 +2,8 @@
 //! everything else that is kept as its source.
 //!
 //! Each piece of such markup is a *unit*, a span with the source attached. The
-//! engine treats it like a single character. A footnote is a paragraph starting
+//! engine treats it like a single character. See [`footnotes`] for the ones that are
+//! footnotes. If nothing in the text refers to a footnote, it is a paragraph starting
 //! with the unit `[^1]: `.
 
 use std::io::Cursor;
@@ -12,6 +13,8 @@ use rutle::tree_path::{PathSegment, TreePath};
 use rutle::{BlockType, DocumentPosition, Editor, InlineContent, TextRun, TextStyle, tree_walk};
 use tdoc::inline::SourceFormat;
 use tdoc::{AlertKind, Document, Paragraph, Span, markdown};
+
+use crate::footnotes::{self, Footnote};
 
 /// The kinds of alerts, as GitHub knows them.
 pub const ALERTS: [&str; 5] = ["Note", "Tip", "Important", "Warning", "Caution"];
@@ -41,9 +44,14 @@ impl Unit {
         Some(name)
     }
 
+    /// The footnote this is, unless it is defined by a paragraph of the document.
+    pub fn footnote(&self) -> Option<Footnote> {
+        Footnote::from_source(&self.source)
+    }
+
     /// What to call it in the status bar.
     pub fn label(&self) -> &'static str {
-        if self.source.starts_with("[^") {
+        if self.source.starts_with("[^") || self.footnote().is_some() {
             "Footnote"
         } else {
             "Markup"
@@ -58,7 +66,11 @@ fn collect_units(content: &[InlineContent], mut offset: usize, units: &mut Vec<U
             InlineContent::Text(TextRun {
                 raw: Some(span), ..
             }) => {
-                if let Some(source) = span.raw_source(SourceFormat::Markdown) {
+                // Of the markup in AsciiDoc files, only footnotes can be edited.
+                let footnote = span
+                    .raw_source(SourceFormat::AsciiDoc)
+                    .filter(|source| Footnote::from_source(source).is_some());
+                if let Some(source) = span.raw_source(SourceFormat::Markdown).or(footnote) {
                     units.push(Unit {
                         source: source.to_string(),
                         range: offset..offset + len,
@@ -248,60 +260,56 @@ pub fn paragraph_mut<'a>(document: &'a mut Document, path: &TreePath) -> Option<
 
 // ----- footnotes -----------------------------------------------------------------
 
-/// Goes from a reference to its footnote or back, or inserts a new footnote if the
-/// cursor is at neither of them.
-pub fn go_to_or_insert_footnote(editor: &mut Editor) {
+/// Goes from a reference to the paragraph with its footnote, or back. Returns whether the
+/// cursor is at one of them. Other footnotes have no such paragraph.
+pub fn go_to_footnote(editor: &mut Editor) -> bool {
     let cursor = editor.cursor();
-    let unit = unit_at_cursor(editor).filter(|_| editor.selection().is_none());
+    let mut all = all_units(editor.document()).into_iter();
+    let unit = unit_at_cursor(editor);
     if let Some(name) = unit.as_ref().and_then(Unit::reference) {
-        go_to_footnote(editor, name);
-        return;
+        if let Some((path, _)) = all.find(|(_, unit)| unit.definition() == Some(name)) {
+            let end = tree_walk::leaf_text_len(editor.document(), &path);
+            editor.set_cursor(DocumentPosition::at(path, end));
+        }
+        return true;
     }
     let units = units_in(editor.document(), &cursor.path);
-    if let Some(name) = units.first().and_then(Unit::definition) {
-        let mut all = all_units(editor.document()).into_iter();
-        if let Some((path, unit)) = all.find(|(_, unit)| unit.reference() == Some(name)) {
-            editor.set_cursor(DocumentPosition::at(path, unit.range.end));
-        }
-        return;
+    let Some(name) = units.first().and_then(Unit::definition) else {
+        return false;
+    };
+    if let Some((path, unit)) = all.find(|(_, unit)| unit.reference() == Some(name)) {
+        editor.set_cursor(DocumentPosition::at(path, unit.range.end));
     }
-    let used = all_units(editor.document())
-        .into_iter()
-        .filter_map(|(_, unit)| {
-            let name = unit.reference().or(unit.definition())?;
-            name.parse::<u32>().ok()
-        });
-    let name = (used.max().unwrap_or(0) + 1).to_string();
-    insert_unit(editor, &new_unit(&format!("[^{name}]")));
-    go_to_footnote(editor, &name);
+    true
 }
 
-/// Puts the cursor at the end of the footnote, which is created if necessary.
-fn go_to_footnote(editor: &mut Editor, name: &str) {
-    let existing = all_units(editor.document())
-        .into_iter()
-        .find(|(_, unit)| unit.definition() == Some(name));
-    let path = match existing {
-        Some((path, _)) => path,
-        None => {
-            let definition = new_unit(&format!("[^{name}]: "));
-            let paragraph = Paragraph::new_text().with_content(vec![definition]);
-            let paragraphs = &mut editor.document_mut().paragraphs;
-            paragraphs.push(paragraph);
-            let path = TreePath::root(paragraphs.len() - 1);
-            editor.after_external_change();
-            path
-        }
-    };
-    let end = tree_walk::leaf_text_len(editor.document(), &path);
-    editor.set_cursor(DocumentPosition::at(path, end));
+/// The name for a new footnote in a Markdown file.
+pub fn next_footnote_name(document: &Document) -> String {
+    let used = all_units(document).into_iter().filter_map(|(_, unit)| {
+        let footnote = unit.footnote().map(|footnote| footnote.name);
+        let name = unit.reference().or(unit.definition()).map(str::to_string);
+        footnote.or(name)?.parse::<u32>().ok()
+    });
+    (used.max().unwrap_or(0) + 1).to_string()
+}
+
+/// Changes the text of the footnote at this place, or removes it from there.
+pub fn set_footnote(editor: &mut Editor, path: &TreePath, unit: &Unit, footnote: &Footnote) {
+    if footnote.text.is_empty() {
+        replace_unit(editor, path, &unit.range, None);
+    } else if footnote.name.is_empty() {
+        replace_unit(editor, path, &unit.range, Some(&footnote.to_span()));
+    } else {
+        footnotes::set_text(editor.document_mut(), footnote);
+        editor.after_external_change();
+    }
 }
 
 // ----- alerts --------------------------------------------------------------------
 
-/// Turns what is at the cursor into an alert of this kind, or an alert into a quote.
-pub fn set_alert(editor: &mut Editor, kind: Option<&str>) {
-    let _ = editor.set_alert(kind.and_then(AlertKind::from_name));
+/// Turns what is at the cursor into an alert of this kind.
+pub fn set_alert(editor: &mut Editor, kind: &str) {
+    let _ = editor.set_alert(AlertKind::from_name(kind));
 }
 
 #[cfg(test)]
@@ -336,14 +344,10 @@ mod tests {
 
     #[test]
     fn footnotes_get_the_next_number() {
-        let mut editor = editor("a[^2]\n\n| b[^7] |\n| --- |\n\n[^2]: Two\n\n[^7]: Seven\n");
-        editor.set_cursor(DocumentPosition::at(TreePath::root(0), 1));
-        editor.set_cursor(DocumentPosition::at(TreePath::root(0), 0));
-        go_to_or_insert_footnote(&mut editor);
-        editor.insert_text("Eight").unwrap();
-        let text = text(&editor);
-        assert!(text.starts_with("[^8]a[^2]\n"), "{text}");
-        assert!(text.ends_with("[^7]: Seven\n\n[^8]: Eight\n"), "{text}");
+        let name = |source| next_footnote_name(editor(source).document());
+        assert_eq!(name("a\n"), "1");
+        let source = "a[^2] [^x]\n\n| b[^7] |\n| --- |\n\n[^2]: Two\n\n[^7]: Seven\n\n[^x]: X\n";
+        assert_eq!(name(source), "8");
     }
 
     #[test]
@@ -368,12 +372,12 @@ mod tests {
     fn quotes_turn_into_alerts_and_back() {
         let mut editor = editor("> text\n");
         editor.set_cursor(DocumentPosition::at(editor.cursor().path, 2));
-        set_alert(&mut editor, Some("Note"));
+        set_alert(&mut editor, "Note");
         assert_eq!(text(&editor), "> [!NOTE]\n> text\n");
         assert_eq!(editor.cursor_alert(), Some(&AlertKind::Note));
-        set_alert(&mut editor, Some("Tip"));
+        set_alert(&mut editor, "Tip");
         assert_eq!(text(&editor), "> [!TIP]\n> text\n");
-        set_alert(&mut editor, None);
+        let _ = editor.set_block_type(BlockType::BlockQuote);
         assert_eq!(text(&editor), "> text\n");
         assert_eq!(editor.cursor().offset, 2);
         assert_eq!(editor.cursor_alert(), None);
@@ -384,12 +388,10 @@ mod tests {
         let mut editor = editor("> - one\n> - two\n");
         let last = tree_walk::last_leaf_path(editor.document()).unwrap();
         editor.set_cursor(DocumentPosition::at(last.clone(), 1));
-        set_alert(&mut editor, Some("Note"));
+        set_alert(&mut editor, "Note");
         assert!(text(&editor).starts_with("> [!NOTE]\n"));
         editor.insert_text("x").unwrap();
         assert!(text(&editor).contains("> - txwo\n"));
-        set_alert(&mut editor, None);
-        assert_eq!(text(&editor), "> - one\n> - txwo\n");
         assert_eq!(editor.cursor(), DocumentPosition::at(last, 2));
     }
 }

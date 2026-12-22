@@ -42,6 +42,7 @@ use rutle::{
     Renderer as StructuredRichDisplay, TextStyle, UndoKind, tree_walk,
 };
 use tdoc::ftml::{Writer, parse};
+use tdoc::inline::SourceFormat;
 use tdoc::metadata::Metadata;
 use tdoc::{
     AlertKind, Document, InlineStyle, ParagraphType, SourceDocument, asciidoc, gemini, html,
@@ -52,6 +53,7 @@ use unicode_width::UnicodeWidthStr;
 use crate::config::Config;
 use crate::file_dialog::{FileDialogKind, FileDialogResult, FileDialogState};
 use crate::find::{self, FindBar, TextField};
+use crate::footnotes::{self, Footnote};
 use crate::link_dialog::{LinkDialogState, LinkField};
 use crate::links::{Anchors, LinkResolver, find_links};
 use crate::markup::{self, Unit};
@@ -164,11 +166,15 @@ fn parse_document(
         DocumentFormat::Ftml => parse(content)?,
         DocumentFormat::Markdown => {
             let source = markdown::parse_with_source(content)?;
-            return Ok((source.document().clone(), Some(source)));
+            let mut document = source.document().clone();
+            footnotes::collapse(&mut document);
+            return Ok((document, Some(source)));
         }
         DocumentFormat::AsciiDoc => {
             let source = asciidoc::parse_with_source(content)?;
-            return Ok((source.document().clone(), Some(source)));
+            let mut document = source.document().clone();
+            footnotes::collapse(&mut document);
+            return Ok((document, Some(source)));
         }
         DocumentFormat::Html => {
             let source = html::parse_with_source(content)?;
@@ -189,10 +195,18 @@ fn serialize_document(
     source: Option<&SourceDocument>,
 ) -> tdoc::Result<Vec<u8>> {
     let mut out = Vec::new();
+    let source_format = match format {
+        DocumentFormat::Markdown => SourceFormat::Markdown,
+        DocumentFormat::AsciiDoc => SourceFormat::AsciiDoc,
+        _ => SourceFormat::Html,
+    };
+    let original = source.map(SourceDocument::document);
+    let document = &footnotes::expand(document, source_format, original);
     match (format, source) {
         (DocumentFormat::Ftml, _) => out = Writer::new().write_to_string(document)?.into_bytes(),
         (DocumentFormat::Markdown, source) => {
             out = properties::write_markdown(document, source)?;
+            out = footnotes::join_definitions(out, source.map(SourceDocument::source));
         }
         (DocumentFormat::AsciiDoc, Some(source)) => {
             asciidoc::write_spliced(&mut out, source, document)?;
@@ -239,7 +253,7 @@ enum MenuAction {
     ToggleChecklistItem,
     ApplyInlineStyle(InlineStyle),
     EditTable,
-    SetAlert(Option<&'static str>),
+    SetAlert(&'static str),
     OpenAlertMenu,
     EditLink,
     IndentMore,
@@ -1069,8 +1083,11 @@ pub struct App {
     picker: Option<PickerState>,
     properties_dialog: Option<PropertiesDialog>,
     table_dialog: Option<TableDialog>,
-    /// What the front matter dialog edits instead, if set.
+    /// What the markup dialog edits.
     markup_edit: Option<(TreePath, Unit)>,
+    /// The footnote whose text is in the markup dialog. It is a new one without
+    /// `markup_edit`.
+    footnote_edit: Option<Footnote>,
     markup_dialog: Option<MarkupDialog>,
     /// Keeps unsaved changes, if set.
     recovery: Option<Recovery>,
@@ -1158,6 +1175,7 @@ impl App {
             properties_dialog: None,
             table_dialog: None,
             markup_edit: None,
+            footnote_edit: None,
             markup_dialog: None,
             recovery: None,
             leftover: None,
@@ -2314,29 +2332,83 @@ impl App {
         }
     }
 
-    /// Whether the document can contain Markdown source. Explains it, if not.
-    fn check_markdown(&mut self) -> bool {
-        let is_markdown = self.document_format == DocumentFormat::Markdown;
-        if !is_markdown {
-            self.status("This is only possible in Markdown files");
-        }
-        is_markdown
-    }
-
     fn go_to_or_insert_footnote(&mut self) {
-        if !self.check_markdown() {
+        let is_asciidoc = self.document_format == DocumentFormat::AsciiDoc;
+        if !is_asciidoc && self.document_format != DocumentFormat::Markdown {
+            self.status("Footnotes are only possible in Markdown and AsciiDoc files");
             return;
         }
         if !markup::accepts_units(self.display.editor()) {
             self.status("There can be no footnote here");
             return;
         }
-        markup::go_to_or_insert_footnote(self.display.editor_mut());
+        let editor = self.display.editor_mut();
+        let has_selection = editor.selection().is_some();
+        let unit = markup::unit_at_cursor(editor)
+            .filter(|_| !has_selection)
+            .and_then(|unit| Some((unit.footnote()?, unit)));
+        if let Some((footnote, unit)) = unit {
+            self.markup_edit = Some((editor.cursor().path, unit));
+            self.open_footnote_dialog(footnote);
+        } else if !has_selection && markup::go_to_footnote(editor) {
+            self.follow_cursor = true;
+        } else if is_asciidoc {
+            self.open_footnote_dialog(Footnote::new(SourceFormat::AsciiDoc, "", ""));
+        } else {
+            let name = markup::next_footnote_name(editor.document());
+            self.open_footnote_dialog(Footnote::new(SourceFormat::Markdown, &name, ""));
+        }
+    }
+
+    fn open_footnote_dialog(&mut self, footnote: Footnote) {
+        let mut dialog = MarkupDialog::new(&footnote.text);
+        dialog.move_line_end();
+        self.markup_dialog = Some(dialog);
+        self.footnote_edit = Some(footnote);
+    }
+
+    /// Whether the markup dialog has a footnote without line breaks, as most are.
+    fn is_single_line_footnote(&self) -> bool {
+        let footnote = self.footnote_edit.as_ref();
+        footnote.is_some_and(|footnote| !footnote.text.contains('\n'))
+    }
+
+    fn apply_footnote(&mut self) {
+        let (Some(dialog), Some(old)) = (&self.markup_dialog, &self.footnote_edit) else {
+            return;
+        };
+        let footnote = Footnote::new(old.format, &old.name, dialog.text().trim());
+        let is_unchanged = footnote == *old;
+        if !is_unchanged && !footnote.text.is_empty() && !footnote.is_valid() {
+            self.status("This text is not possible in a footnote");
+            return;
+        }
+        let edit = self.markup_edit.take();
+        self.close_markup_dialog();
+        if is_unchanged {
+            return;
+        }
+        let editor = self.display.editor_mut();
+        match edit {
+            Some((path, unit)) => markup::set_footnote(editor, &path, &unit, &footnote),
+            None => markup::insert_unit(editor, &footnote.to_span()),
+        }
         self.after_edit(UndoKind::Other);
     }
 
+    fn close_markup_dialog(&mut self) {
+        self.markup_dialog = None;
+        self.markup_edit = None;
+        self.footnote_edit = None;
+    }
+
     fn open_alert_menu(&mut self) {
-        if !self.check_markdown() {
+        // The other formats save alerts as quotes that start with the title.
+        if !matches!(
+            self.document_format,
+            DocumentFormat::Markdown | DocumentFormat::AsciiDoc | DocumentFormat::Html
+        ) {
+            self.status("Alerts are only possible in Markdown, AsciiDoc, and HTML files");
             return;
         }
         if !markup::accepts_units(self.display.editor()) {
@@ -2355,21 +2427,13 @@ impl App {
             entries.push(MenuEntry::Item(if is_current {
                 MenuItem::disabled_with_shortcut(kind, key(kind))
             } else {
-                MenuItem::enabled_with_shortcut(kind, MenuAction::SetAlert(Some(kind)), key(kind))
+                MenuItem::enabled_with_shortcut(kind, MenuAction::SetAlert(kind), key(kind))
             }));
-        }
-        if current.is_some() {
-            entries.push(MenuEntry::Separator);
-            entries.push(MenuEntry::Item(MenuItem::enabled_with_shortcut(
-                "Quote",
-                MenuAction::SetAlert(None),
-                key("Quote"),
-            )));
         }
         self.context_menu = Some(ContextMenuState::new(entries));
     }
 
-    fn set_alert(&mut self, kind: Option<&'static str>) {
+    fn set_alert(&mut self, kind: &str) {
         let editor = self.display.editor_mut();
         markup::set_alert(editor, kind);
         self.after_edit(UndoKind::Other);
@@ -2382,6 +2446,10 @@ impl App {
             self.status("There is no markup at the cursor");
             return;
         };
+        if unit.footnote().is_some() {
+            self.go_to_or_insert_footnote();
+            return;
+        }
         self.markup_dialog = Some(MarkupDialog::new(&unit.source));
         self.markup_edit = Some((editor.cursor().path, unit));
     }
@@ -3001,6 +3069,18 @@ impl App {
         }
         self.write_file();
         Ok(())
+    }
+
+    #[cfg(test)]
+    pub(crate) fn set_format_for_tests(&mut self, format: DocumentFormat) {
+        self.document_format = format;
+    }
+
+    /// What Save As writes to a file in another format.
+    #[cfg(test)]
+    pub(crate) fn serialized(&self, format: DocumentFormat) -> String {
+        let content = serialize_document(format, self.document(), None).unwrap();
+        String::from_utf8(content).unwrap()
     }
 
     /// The text the document was loaded from, if it is in the current format.
@@ -3925,7 +4005,17 @@ impl App {
             return;
         };
         let width = 72.min(area.width);
-        let height = (area.height * 2 / 3).max(5).min(area.height);
+        let (height, footer) = if self.is_single_line_footnote() {
+            (5, "Enter: apply   Esc: cancel")
+        } else {
+            let height = (area.height * 2 / 3).max(5);
+            (height, "Ctrl+S: apply   Esc: cancel")
+        };
+        let title = match self.footnote_edit {
+            Some(_) => "Footnote",
+            None => "Edit Markup",
+        };
+        let height = height.min(area.height);
         let popup_area = Rect::new(
             area.x + (area.width - width) / 2,
             area.y + (area.height - height) / 2,
@@ -3934,7 +4024,7 @@ impl App {
         );
         let popup_style = self.theme.menu_style();
         let block = Block::default()
-            .title("Edit Markup")
+            .title(title)
             .borders(Borders::ALL)
             .style(popup_style)
             .border_style(Style::default().fg(Color::Gray));
@@ -3963,10 +4053,7 @@ impl App {
             text_area.y + row as u16 - scroll_y,
         ));
 
-        let footer = Span::styled(
-            "Ctrl+S: apply   Esc: cancel",
-            self.theme.menu_disabled_style(),
-        );
+        let footer = Span::styled(footer, self.theme.menu_disabled_style());
         frame.render_widget(
             Paragraph::new(footer).style(popup_style),
             Rect::new(inner.x, inner.bottom() - 1, inner.width, 1),
@@ -4331,8 +4418,14 @@ impl App {
 
     fn handle_dialog_paste(&mut self, text: &str) {
         // The only one that has several lines.
+        let is_single_line = self.is_single_line_footnote();
         if let Some(dialog) = &mut self.markup_dialog {
-            dialog.insert_str(text);
+            if is_single_line {
+                let text = text.trim_end_matches(['\r', '\n']);
+                dialog.insert_str(&text.replace("\r\n", " ").replace(['\r', '\n'], " "));
+            } else {
+                dialog.insert_str(text);
+            }
             return;
         }
         let clean: String = text.chars().filter(|c| !c.is_control()).collect();
@@ -4776,16 +4869,16 @@ impl App {
     }
 
     fn handle_markup_key(&mut self, key: KeyEvent) {
+        let is_single_line = self.is_single_line_footnote();
         let Some(dialog) = &mut self.markup_dialog else {
             return;
         };
         let ctrl = key.modifiers.contains(KeyModifiers::CONTROL);
         let page = (self.last_viewport_height / 2).max(1) as i32;
         match key.code {
-            KeyCode::Esc => {
-                self.markup_dialog = None;
-                self.markup_edit = None;
-            }
+            KeyCode::Esc => self.close_markup_dialog(),
+            KeyCode::Enter if is_single_line => self.apply_footnote(),
+            KeyCode::Char('s') if ctrl && self.footnote_edit.is_some() => self.apply_footnote(),
             KeyCode::Char('s') if ctrl => self.apply_markup(),
             KeyCode::Char('a') if ctrl => dialog.move_line_start(),
             KeyCode::Char('e') if ctrl => dialog.move_line_end(),

@@ -35,8 +35,10 @@ While pre-1.0, the minor version is bumped for breaking changes.
   a table. (#113)
 - Unsaved changes are kept in a recovery file and offered when opening the document after a
   crash. Saving never leaves an incomplete file behind. (#114)
-- F4 inserts footnotes in Markdown files and goes to them and back. The Format menu turns
-  paragraphs into alerts and edits the source of other markup. (#115)
+- F4 inserts and edits footnotes in Markdown and AsciiDoc files. They are shown as `[^]`,
+  and new ones are saved before the next heading in Markdown. The Format menu turns
+  paragraphs in Markdown, AsciiDoc, and HTML files into alerts, and edits the source of
+  other markup. (#115)
 - Alerts are shown with a title and a bar whose color depends on their kind. (#115)
 
 ### Changed

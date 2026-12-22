@@ -2190,6 +2190,20 @@ Press <kbd>Ctrl</kbd> to **see <br> it**.<!-- TODO --> Or[^1] not.
 }
 
 #[test]
+fn footnotes_are_edited_in_a_dialog() {
+    let source = "One[^1] and two[^2].\n\n[^1]: First\n[^2]: See *there*, https://example.org\n";
+    let mut document = tdoc::markdown::parse(std::io::Cursor::new(source)).unwrap();
+    crate::footnotes::collapse(&mut document);
+    let mut app = TestApp::new(WIDTH, HEIGHT, document);
+    app.app
+        .set_format_for_tests(crate::app::DocumentFormat::Markdown);
+    app.key(KeyCode::End);
+    app.key(KeyCode::Left);
+    app.key(KeyCode::F(4));
+    assert_svg("footnote_dialog", &mut app);
+}
+
+#[test]
 fn list_items_can_start_with_quotes_and_alerts() {
     let source = "\
 - > quote first
