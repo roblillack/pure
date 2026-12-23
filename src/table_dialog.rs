@@ -9,11 +9,14 @@ use tdoc::paragraph::{TableCell, TableRow};
 use tdoc::{Document, Paragraph, Span, markdown};
 
 use crate::find::TextField;
+use crate::images::{add_marks_to_cell, remove_marks_from_cell};
 use crate::markup::paragraph_mut;
 
 /// The Markdown source of a cell.
 fn cell_source(content: &[Span]) -> String {
-    let cell = TableCell::new_header().with_content(content.to_vec());
+    let mut content = content.to_vec();
+    remove_marks_from_cell(&mut content);
+    let cell = TableCell::new_header().with_content(content);
     let row = TableRow::new().with_cells(vec![cell]);
     let mut document = Document::new();
     document.add_paragraph(Paragraph::new_table().with_rows(vec![row]));
@@ -42,7 +45,10 @@ fn parse_cell(source: &str) -> Vec<Span> {
         })
         .and_then(|row| row.cells.into_iter().next());
     match cell {
-        Some(cell) => cell.content,
+        Some(mut cell) => {
+            add_marks_to_cell(&mut cell.content);
+            cell.content
+        }
         None => vec![Span::new_text(source)],
     }
 }

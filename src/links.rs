@@ -128,7 +128,8 @@ pub fn find_links(document: &Document) -> Vec<LinkTarget> {
                         && span.style == InlineStyle::Link
                         && let Some(target) = &span.link_target
                     {
-                        found(inside, target.clone());
+                        // The text of an image starts behind the icon.
+                        found(offset + run.len(), target.clone());
                     }
                 }
                 InlineContent::HardBreak => {}

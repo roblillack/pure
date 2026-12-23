@@ -42,6 +42,9 @@ While pre-1.0, the minor version is bumped for breaking changes.
   along. The Format menu turns paragraphs in Markdown, AsciiDoc, and HTML files into
   alerts, and edits the source of other markup. (#115)
 - Alerts are shown with a title and a bar whose color depends on their kind. (#115)
+- Images are shown as `▣` and their text, can be inserted from the Insert menu, and edited with
+  Ctrl+K, even inside of links. Their text can be edited in place, and the image at the cursor
+  is highlighted. Reveal codes show `[Image>` and `<Image]` around it. They are kept when saving Markdown as HTML and vice versa. (#116)
 
 ### Changed
 
@@ -52,10 +55,14 @@ While pre-1.0, the minor version is bumped for breaking changes.
   new list items look like their siblings. Tables and definition lists count as
   one paragraph. (#50, #51)
 - **Markup Pure does not understand survives in the paragraphs you edit, too.**
-  Images, HTML tags, comments, footnotes and alerts in Markdown files can be
-  selected, styled and deleted, but only as a whole. They are shown in gray, images
-  in blue. Images used to turn into links, and HTML into text. As they are no longer
-  links, the link dialog does not change the address of an image anymore. (#83)
+  HTML tags, comments, footnotes and alerts in Markdown files can be selected,
+  styled and deleted, but only as a whole. They are shown in gray, images in blue.
+  Images used to turn into links, and HTML into text. As they are no longer links,
+  the link dialog does not change the address of an image anymore. (#83)
+
+- Text typed or pasted at the edge of a link goes to the side the cursor is on. It
+  always used to go outside, even if the cursor was moved into the link. Moving to the
+  end of a line or inserting a link still puts the cursor outside.
 
 - **Saving an HTML file only rewrites the text that was edited**, too. It used to
   replace the whole page, including its head, scripts, styles and attributes. Images

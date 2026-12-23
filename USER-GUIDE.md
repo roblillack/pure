@@ -1422,6 +1422,14 @@ When saving as `.md`, Pure converts the document structure to Markdown syntax.
 **Links**
 `[text](url)` → Hyperlink
 
+#### To insert or edit an image:
+
+Choose **Image...** from the Insert menu, and enter the path or URL of the image and a text that describes it. An image is shown as **▣** and its text. This also works in HTML files.
+
+The text can be edited, selected, copied, and pasted like any other. The image is highlighted while the cursor is in it, and keeps growing when you type at its end. Press **→** once more to continue behind it. Deleting the **▣** removes the whole image.
+
+To change the path, or to add a text to an image that has none, move the cursor to the image and press **Ctrl+K**. If the image is inside of a link, there is one position in front of the link and another one in the link, right next to the image, and the same goes for the end. The status bar shows where you are: **Ctrl+K** edits the image if it says **Link > Image**, and the link if it says just **Link**, or when you are right outside of the link. Text you type goes to that side as well. This works for all links: press **→** at the end of the text to get out of the link, or type to extend it. **End** always goes behind the link.
+
 #### To add a footnote:
 
 Press **F4** where the reference belongs, type the text of the footnote, and press **Enter**. **Esc** discards it. All footnotes are listed in gray below the end of the document, where the cursor can't get. They are numbered in the order the text refers to them, and the text shows these numbers, such as ¹. When you save a changed Markdown or HTML file, the footnotes in it get the same numbers and order, even if they had names before. With the cursor next to a number, **F4** shows the text of the footnote and lets you change it. Without any text, the reference is removed. This works in Markdown, AsciiDoc, and HTML files, and the text can contain markup such as `*italic*` in Markdown or `*bold*` in AsciiDoc. In HTML files, it is Markdown, too, unless the footnote contains something that only HTML has.
@@ -1446,10 +1454,7 @@ Some Pure features may not have exact Markdown equivalents:
 - Complex nested structures may be simplified
 - Some formatting details may be lost in conversion
 
-Some Markdown features are not yet supported:
-
-- Images
-- Inline HTML
+Inline HTML is only shown as its source.
 
 #### Additional Information:
 
@@ -1855,6 +1860,8 @@ In Reveal Codes mode, inline styles appear as visible tags in your document:
 - `[Code>` and `<Code]` - Inline code boundaries
 - `[Highlight>` and `<Highlight]` - Highlight boundaries
 - `[Strikethrough>` and `<Strikethrough]` - Strikethrough boundaries
+- `[Link>` and `<Link]` - Link boundaries
+- `[Image>` and `<Image]` - Around the text of an image, or just `[Image]` if there is none
 
 #### Using Reveal Codes:
 

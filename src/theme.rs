@@ -38,7 +38,7 @@ pub struct Theme {
     /// Color for links
     pub link_color: Color,
 
-    /// Background color for the table the cursor is on
+    /// Background color for the table or image the cursor is on
     pub object_bg: Color,
 
     /// Foreground color for reveal tags

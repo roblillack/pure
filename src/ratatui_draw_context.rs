@@ -22,6 +22,8 @@ use rutle::theme::Theme;
 use unicode_segmentation::UnicodeSegmentation;
 use unicode_width::UnicodeWidthStr;
 
+use crate::images;
+
 /// A [`Theme`] with terminal-cell metrics: one row per line and no oversized
 /// pixel padding. Colors are inherited from [`Theme::default`].
 ///
@@ -264,6 +266,25 @@ pub struct RatatuiDrawContext<'a> {
     /// [`DrawContext::supports_caret_affinity`]). Driven by the user's config;
     /// defaults to on.
     caret_affinity: bool,
+    images: ImagesInView,
+    /// Whether an image is being drawn, and how many have been so far.
+    in_image: bool,
+    image_count: usize,
+    /// The background of the current image.
+    image_bg: Color,
+    /// Whether to show images with tags instead of an icon.
+    reveal_codes: bool,
+}
+
+/// What to know about the images that are drawn. Text is drawn in order, and
+/// invisible characters tell where images start and end.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct ImagesInView {
+    /// Whether the first line is in the middle of an image.
+    pub starts_inside: bool,
+    /// The image the cursor is in: 0 for the one the first line is in, 1 for the
+    /// first one that starts in view, and so on.
+    pub current: Option<usize>,
 }
 
 impl<'a> RatatuiDrawContext<'a> {
@@ -285,7 +306,37 @@ impl<'a> RatatuiDrawContext<'a> {
             overflowing_rows: Vec::new(),
             tables: Vec::new(),
             caret_affinity: true,
+            images: ImagesInView::default(),
+            in_image: false,
+            image_count: 0,
+            image_bg: Color::Reset,
+            reveal_codes: false,
         }
+    }
+
+    /// Set whether reveal codes are shown. Text has to be measured again if this
+    /// changes.
+    pub fn with_reveal_codes(mut self, enabled: bool) -> Self {
+        self.reveal_codes = enabled;
+        self
+    }
+
+    /// The tag to show instead of a part of an image.
+    fn image_tag(&self, text: &str) -> Option<&'static str> {
+        images::reveal_tag(text).filter(|_| self.reveal_codes)
+    }
+
+    /// Set the background of the image the cursor is in.
+    pub fn with_image_background(mut self, color: Color) -> Self {
+        self.image_bg = color;
+        self
+    }
+
+    /// Call before drawing the document.
+    pub fn set_images(&mut self, images: ImagesInView) {
+        self.images = images;
+        self.in_image = images.starts_inside;
+        self.image_count = 0;
     }
 
     pub fn with_focus(mut self, focus: bool) -> Self {
@@ -428,9 +479,18 @@ impl<'a> RatatuiDrawContext<'a> {
             modifier |= Modifier::DIM;
         }
         let is_page_bg = self.color == self.page_bg;
-        let fg = self.fg();
+        let is_tag = matches!(self.color, TERMINAL_REVEAL_FG | TERMINAL_REVEAL_BG);
+        let fg = if self.in_image && !is_tag {
+            Color::Blue
+        } else {
+            self.fg()
+        };
+        let image_bg = (self.in_image && self.images.current == Some(self.image_count))
+            .then_some(self.image_bg);
         if let Some(cell) = self.buf.cell_mut((col as u16, row as u16)) {
-            if bg_only {
+            if bg_only && self.color == TERMINAL_REVEAL_BG && cell.bg == Color::LightBlue {
+                // Tags of images can be selected, unlike those of styles.
+            } else if bg_only {
                 // The page background is the terminal default — leave it unpainted
                 // so the editor adopts the user's terminal colors. Other fills
                 // (selection, highlight, table header) are drawn explicitly. The
@@ -454,6 +514,9 @@ impl<'a> RatatuiDrawContext<'a> {
                     self.current_match_drawn = true;
                 }
             } else if let Some(sym) = symbol {
+                if let Some(color) = image_bg.filter(|_| cell.bg == Color::Reset) {
+                    cell.set_bg(color);
+                }
                 // Glyphs drawn over the selection fill (painted just before, in
                 // the same run) are forced white, matching classic Pure's
                 // white-on-light-blue selection; over a highlight or match
@@ -569,10 +632,34 @@ impl DrawContext for RatatuiDrawContext<'_> {
     }
 
     fn draw_text(&mut self, text: &str, x: i32, y: i32) {
+        if let Some(tag) = self.image_tag(text) {
+            let (color, modifier, deco) = (self.color, self.modifier, self.deco);
+            self.modifier = Modifier::empty();
+            self.deco = Modifier::empty();
+            self.color = TERMINAL_REVEAL_BG;
+            self.draw_rect_filled(x, y, tag.width() as i32, 1);
+            self.color = TERMINAL_REVEAL_FG;
+            self.draw_text(tag, x, y);
+            (self.color, self.modifier, self.deco) = (color, modifier, deco);
+            // Keep track of where images start and end.
+            if text.starts_with(images::START) {
+                self.in_image = true;
+                self.image_count += 1;
+            } else if text.starts_with(images::END) {
+                self.in_image = false;
+            }
+            return;
+        }
         let mut col = x;
         // A cell holds everything that is shown as one character: letters with
         // combining accents, joined emoji, …
         for grapheme in text.graphemes(true) {
+            if grapheme.starts_with(images::START) {
+                self.in_image = true;
+                self.image_count += 1;
+            } else if grapheme.starts_with(images::END) {
+                self.in_image = false;
+            }
             let width = grapheme.width();
             if width == 0 {
                 continue;
@@ -689,7 +776,7 @@ impl DrawContext for RatatuiDrawContext<'_> {
     }
 
     fn text_width(&mut self, text: &str, _f: FontType, _s: FontStyle, _sz: u8) -> f64 {
-        UnicodeWidthStr::width(text) as f64
+        UnicodeWidthStr::width(self.image_tag(text).unwrap_or(text)) as f64
     }
 
     fn text_height(&self, _f: FontType, _s: FontStyle, _sz: u8) -> i32 {

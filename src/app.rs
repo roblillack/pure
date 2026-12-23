@@ -55,6 +55,7 @@ use crate::config::Config;
 use crate::file_dialog::{FileDialogKind, FileDialogResult, FileDialogState};
 use crate::find::{self, FindBar, TextField};
 use crate::footnotes::{self, Footnote, Labels};
+use crate::images::{self, Image, Place, replace_image};
 use crate::link_dialog::{LinkDialogState, LinkField};
 use crate::links::{Anchors, LinkResolver, find_links};
 use crate::markup::{self, Unit};
@@ -66,7 +67,7 @@ use crate::menu_bar::{
 use crate::picker::{PickerItem, PickerState};
 use crate::prompt::{PromptAction, PromptState};
 use crate::properties::{self, PropertiesDialog};
-use crate::ratatui_draw_context::{RatatuiDrawContext, terminal_theme};
+use crate::ratatui_draw_context::{ImagesInView, RatatuiDrawContext, terminal_theme};
 use crate::recovery::{self, Changes, Leftover, Recovery};
 use crate::table_dialog::{TableDialog, table_rows};
 use crate::theme::Theme;
@@ -90,7 +91,7 @@ impl DocumentFormat {
     /// Picks the document format from a file's extension. Unknown or missing
     /// extensions are an error: there is no format to fall back to that would
     /// read and write an arbitrary file faithfully.
-    fn from_path(path: &Path) -> Result<Self> {
+    pub(crate) fn from_path(path: &Path) -> Result<Self> {
         let ext = path
             .extension()
             .and_then(|ext| ext.to_str())
@@ -167,16 +168,21 @@ fn parse_document(
         DocumentFormat::Ftml => parse(content)?,
         DocumentFormat::Markdown => {
             let source = markdown::parse_with_source(content)?;
-            return Ok((source.document().clone(), Some(source)));
+            let mut document = source.document().clone();
+            images::add_marks(&mut document);
+            return Ok((document, Some(source)));
         }
         DocumentFormat::AsciiDoc => {
             let source = asciidoc::parse_with_source(content)?;
-            return Ok((source.document().clone(), Some(source)));
+            let mut document = source.document().clone();
+            images::add_marks(&mut document);
+            return Ok((document, Some(source)));
         }
         DocumentFormat::Html => {
             let source = html::parse_with_source(content)?;
             let mut document = source.document().clone();
             document.metadata = properties::read_html(source.source());
+            images::add_marks(&mut document);
             return Ok((document, Some(source)));
         }
         DocumentFormat::Gemini => gemini::parse(content)?,
@@ -187,11 +193,14 @@ fn parse_document(
 /// Turns `document` into the content of a file. With the `source` it was loaded
 /// from, everything that wasn't edited is copied from there. The footnotes have the labels
 /// from there, and are numbered if anything was edited.
-fn serialize_document(
+pub(crate) fn serialize_document(
     format: DocumentFormat,
     document: &Document,
     source: Option<&SourceDocument>,
 ) -> tdoc::Result<Vec<u8>> {
+    let mut document = document.clone();
+    images::prepare_for_writing(&mut document, format);
+    let document = &document;
     if format == DocumentFormat::AsciiDoc || rutle::footnotes::all(document).is_empty() {
         return serialize_with_footnotes(format, document, source, false);
     }
@@ -883,6 +892,7 @@ fn style_at(content: &[InlineContent], offset: usize, affinity: Affinity) -> Tex
 /// Gives the last `len` bytes in front of the cursor exactly this style.
 fn style_inserted_text(editor: &mut Editor, len: usize, style: TextStyle) {
     let end = editor.cursor();
+    let affinity = editor.cursor_affinity();
     let content = tree_walk::leaf_inline(editor.document(), &end.path);
     let current = style_at(&content, end.offset, Affinity::Left);
     let start = DocumentPosition::at(end.path.clone(), end.offset.saturating_sub(len));
@@ -908,7 +918,7 @@ fn style_inserted_text(editor: &mut Editor, len: usize, style: TextStyle) {
     for (_, toggle) in toggles.iter().filter(|(differs, _)| *differs) {
         let _ = toggle(editor);
     }
-    editor.set_cursor(end);
+    editor.set_cursor_with_affinity(end, affinity);
 }
 
 /// The names of the styles, in the order the engine lists them.
@@ -993,7 +1003,7 @@ fn edit_link(
 ) -> EditResult {
     let mut content = tree_walk::leaf_inline(editor.document(), &path);
     if let Some(item) = content.get_mut(index)
-        && item.to_plain_text() == label
+        && images::visible_text(&item.to_plain_text()) == label
         && let InlineContent::Link { link, .. } = item
     {
         link.destination = target.to_string();
@@ -1074,6 +1084,11 @@ enum LinkEdit {
     Insert,
     /// Edit an existing link span.
     Existing { path: TreePath, index: usize },
+    /// Edit an image, or insert one without a place.
+    Image {
+        place: Option<Box<Place>>,
+        image: Image,
+    },
 }
 
 /// How far the line at the cursor is scrolled to the left, because it is too long
@@ -1268,7 +1283,8 @@ impl App {
         self.config = config;
     }
 
-    /// Adapt the colors to the background of the terminal.
+    /// Choose colors for the background of the terminal, which is taken to be dark
+    /// by default.
     pub fn set_light_background(&mut self, is_light: bool) {
         self.theme.set_light_background(is_light);
     }
@@ -1331,6 +1347,11 @@ impl App {
     #[cfg(test)]
     pub(crate) fn cursor(&self) -> DocumentPosition {
         self.display.editor().cursor()
+    }
+
+    #[cfg(test)]
+    pub(crate) fn file_path(&self) -> Option<&Path> {
+        self.file_path.as_deref()
     }
 
     /// Whether the document counts as having unsaved changes.
@@ -1401,6 +1422,7 @@ impl App {
         let mut buf = Buffer::empty(area);
         let mut ctx = RatatuiDrawContext::new(&mut buf, area)
             .with_palette(page_bg, default_fg)
+            .with_reveal_codes(self.display.reveal_codes())
             .with_caret_affinity(self.config.caret_affinity);
         f(&mut self.display, &mut ctx)
     }
@@ -1413,6 +1435,7 @@ impl App {
     }
 
     fn after_edit(&mut self, kind: UndoKind) {
+        images::tidy(self.display.editor_mut());
         let document = self.display.editor_mut().document_mut();
         footnotes::remove_unused(document, &self.unused_footnotes);
         self.display
@@ -1430,6 +1453,7 @@ impl App {
         }
         let style = self.pending_style();
         let editor = self.display.editor_mut();
+        images::delete_selection(editor);
         let _ = editor.insert_text(ch.encode_utf8(&mut [0; 4]));
         if let Some(style) = style {
             style_inserted_text(editor, ch.len_utf8(), style);
@@ -1438,6 +1462,7 @@ impl App {
     }
 
     fn insert_paragraph_break(&mut self) {
+        images::prepare_insertion(self.display.editor_mut());
         if !self.insert_paragraph_below_atomic_block() {
             let _ = self.display.editor_mut().insert_newline();
         }
@@ -1445,6 +1470,7 @@ impl App {
     }
 
     fn insert_line_break(&mut self) {
+        images::prepare_insertion(self.display.editor_mut());
         let _ = self.display.editor_mut().insert_hard_break();
         self.after_edit(UndoKind::Other);
     }
@@ -1452,6 +1478,7 @@ impl App {
     /// A continuation paragraph (Ctrl+P): another paragraph inside the current list item /
     /// quote, rather than a new list item the way Enter would.
     fn insert_continuation(&mut self) {
+        images::prepare_insertion(self.display.editor_mut());
         if !self.insert_paragraph_below_atomic_block() {
             let _ = self.display.editor_mut().insert_continuation();
         }
@@ -1485,6 +1512,7 @@ impl App {
     /// splitting the paragraph around the caret when it sits mid-text — and
     /// leaves the caret in the block below the rule.
     fn insert_horizontal_rule(&mut self) {
+        images::prepare_insertion(self.display.editor_mut());
         let _ = self.display.editor_mut().insert_horizontal_rule();
         self.after_edit(UndoKind::Other);
     }
@@ -1492,6 +1520,8 @@ impl App {
     fn toggle_reveal_codes(&mut self) {
         let enabled = !self.display.reveal_codes();
         self.display.set_reveal_codes(enabled);
+        // The icons of images are replaced by tags, which are wider.
+        self.display.invalidate_measurements();
         self.status(if enabled {
             "Reveal codes enabled"
         } else {
@@ -1500,31 +1530,32 @@ impl App {
     }
 
     fn backspace(&mut self) {
-        let _ = self.display.editor_mut().delete_backward();
+        images::delete_character(self.display.editor_mut(), false);
         self.after_edit(UndoKind::Deleting);
     }
 
     fn delete_forward(&mut self) {
-        let _ = self.display.editor_mut().delete_forward();
+        images::delete_character(self.display.editor_mut(), true);
         self.after_edit(UndoKind::Deleting);
     }
 
     fn delete_word_backward(&mut self) {
-        let _ = self.display.editor_mut().delete_word_backward();
+        images::delete_word(self.display.editor_mut(), false);
         self.after_edit(UndoKind::Deleting);
     }
 
     fn delete_word_forward(&mut self) {
-        let _ = self.display.editor_mut().delete_word_forward();
+        images::delete_word(self.display.editor_mut(), true);
         self.after_edit(UndoKind::Deleting);
     }
 
-    /// Code blocks, tables, and rules have no styled text to type.
+    /// Code blocks, tables, rules, and images have no styled text to type.
     fn can_style_typed_text(&self) -> bool {
+        let editor = self.display.editor();
         !matches!(
-            self.display.editor().current_block_type(),
+            editor.current_block_type(),
             BlockType::CodeBlock { .. } | BlockType::Table { .. } | BlockType::HorizontalRule
-        )
+        ) && images::image_around_cursor(editor).is_none()
     }
 
     /// The style that was switched on or off for the text typed next.
@@ -1565,6 +1596,10 @@ impl App {
     fn apply_inline_style(&mut self, style: InlineStyle) {
         if !self.has_selection() {
             self.toggle_typing_style(style);
+            return;
+        }
+        if images::image_around_cursor(self.display.editor()).is_some() {
+            self.status("This text cannot be formatted");
             return;
         }
         let editor = self.display.editor_mut();
@@ -1708,8 +1743,11 @@ impl App {
             self.status("Nothing selected");
             return false;
         }
-        let text = self.display.editor().get_selection_text();
-        let fragment = self.display.editor().get_selection_document();
+        let text = images::visible_text(&self.display.editor().get_selection_text());
+        let mut fragment = self.display.editor().get_selection_document();
+        if let Some(fragment) = &mut fragment {
+            images::tidy_fragment(fragment);
+        }
         self.copy_to_system_clipboard(&text);
         self.clipboard = Some(ClipboardContents { text, fragment });
         self.status("Copied to clipboard");
@@ -1717,10 +1755,11 @@ impl App {
     }
 
     fn cut_selection(&mut self) -> bool {
+        images::expand_selection(self.display.editor_mut());
         if !self.copy_selection() {
             return false;
         }
-        let _ = self.display.editor_mut().delete_selection();
+        images::delete_character(self.display.editor_mut(), false);
         self.after_edit(UndoKind::Other);
         self.status("Cut to clipboard");
         true
@@ -1732,8 +1771,13 @@ impl App {
             return;
         };
         let editor = self.display.editor_mut();
-        if editor.selection().is_some() {
+        if !images::delete_selection(editor) && editor.selection().is_some() {
             let _ = editor.delete_selection();
+        }
+        if images::image_around_cursor(editor).is_some() {
+            let _ = editor.insert_text(&images::alt_text(&contents.text));
+            self.after_edit(UndoKind::Other);
+            return;
         }
         let _ = match (&contents.fragment, editor.current_block_type()) {
             // Code holds nothing but text.
@@ -1754,10 +1798,12 @@ impl App {
         // Many terminals send a carriage return for every line break.
         let text = text.replace("\r\n", "\n").replace('\r', "\n");
         let editor = self.display.editor_mut();
-        if editor.selection().is_some() {
+        if !images::delete_selection(editor) && editor.selection().is_some() {
             let _ = editor.delete_selection();
         }
-        if matches!(editor.current_block_type(), BlockType::CodeBlock { .. }) {
+        if images::image_around_cursor(editor).is_some() {
+            let _ = editor.insert_text(&images::alt_text(&text));
+        } else if matches!(editor.current_block_type(), BlockType::CodeBlock { .. }) {
             let _ = editor.insert_text(&text);
         } else {
             for (index, paragraph) in split_at_blank_lines(&text).into_iter().enumerate() {
@@ -1863,7 +1909,8 @@ impl App {
         for info in tree_walk::enumerate_leaves(document) {
             if let BlockType::Heading { level } = tree_walk::leaf_block_type(document, &info) {
                 let indent = "  ".repeat(level.saturating_sub(1).into());
-                let text = tree_walk::leaf_plain_text(document, &info.path).replace('\n', " ");
+                let text = tree_walk::leaf_plain_text(document, &info.path);
+                let text = images::visible_text(&text).replace('\n', " ");
                 items.push(PickerItem {
                     label: format!("{indent}{text}"),
                     position: DocumentPosition::at(info.path, 0),
@@ -1938,13 +1985,21 @@ impl App {
     // ----- links -----------------------------------------------------------
 
     fn open_link_dialog(&mut self) {
-        if let Some(((path, index), url)) = self.display.find_link_near_cursor() {
+        let editor = self.display.editor();
+        if images::image_to_edit(editor).is_some() {
+            self.open_image_dialog();
+        } else if let Some(((path, index), url)) = self.display.find_link_near_cursor() {
             // Pre-fill the text field with the link's existing label.
             let label = self.display.link_label_near_cursor().unwrap_or_default();
+            let label = images::visible_text(&label);
             self.link_edit = Some(LinkEdit::Existing { path, index });
             self.link_dialog = Some(LinkDialogState::new(label, url, true));
+        } else if images::image_at_cursor(editor).is_some() {
+            self.open_image_dialog();
         } else if self.has_selection() {
-            let text = self.display.editor().get_selection_text();
+            // A link can be around an image, but not start or end in it.
+            images::select_whole_images(self.display.editor_mut());
+            let text = images::visible_text(&self.display.editor().get_selection_text());
             self.link_edit = Some(LinkEdit::Selection);
             self.link_dialog = Some(LinkDialogState::new(text, String::new(), false));
         } else {
@@ -1952,6 +2007,58 @@ impl App {
             self.link_dialog = Some(LinkDialogState::new(String::new(), String::new(), false));
         }
         self.link_resolver = Some(self.link_resolver());
+    }
+
+    /// Edit the image at the cursor, or insert a new one.
+    fn open_image_dialog(&mut self) {
+        if images::source_format(self.document_format).is_none() {
+            self.status("Only Markdown, AsciiDoc, and HTML files can contain images");
+            return;
+        }
+        let editor = self.display.editor();
+        if !markup::accepts_units(editor) {
+            self.status("There can be no image here");
+            return;
+        }
+        let place = images::image_to_edit(editor).or_else(|| images::image_at_cursor(editor));
+        let editing = place.is_some();
+        let image = match &place {
+            Some(place) => place.image.clone(),
+            None => {
+                let mut image = Image::default();
+                image.alt = images::alt_text(&editor.get_selection_text());
+                image
+            }
+        };
+        self.link_dialog = Some(LinkDialogState::new_image(
+            image.alt.clone(),
+            image.target.clone(),
+            editing,
+        ));
+        self.link_edit = Some(LinkEdit::Image {
+            place: place.map(Box::new),
+            image,
+        });
+        self.link_resolver = Some(self.link_resolver());
+    }
+
+    fn accept_image(&mut self, place: Option<Box<Place>>, old: Image, alt: String, target: String) {
+        let Some(format) = images::source_format(self.document_format) else {
+            return;
+        };
+        let editor = self.display.editor_mut();
+        let is_same = old.alt == alt && old.target == target;
+        let mut image = old;
+        image.alt = alt;
+        image.target = target;
+        match place {
+            Some(place) if !is_same => replace_image(editor, &place, &image, format),
+            None if !image.target.is_empty() => {
+                images::prepare_insertion(editor);
+                markup::insert_units(editor, &image.to_spans(format));
+            }
+            _ => {}
+        }
     }
 
     fn link_resolver(&self) -> LinkResolver {
@@ -2012,10 +2119,16 @@ impl App {
                     edit_link(self.display.editor_mut(), path, index, &target, &label)
                 }
             }
+            Some(LinkEdit::Image { place, image }) => {
+                self.accept_image(place, image, text, target);
+                Ok(())
+            }
             Some(LinkEdit::Selection) => {
                 if target.is_empty() {
                     Ok(())
-                } else if !text.is_empty() && text == self.display.editor().get_selection_text() {
+                } else if !text.is_empty()
+                    && text == images::visible_text(&self.display.editor().get_selection_text())
+                {
                     // Label unchanged from the selection → keep the selected runs
                     // (with their inline styling) and just wrap them in the link.
                     link_selection(self.display.editor_mut(), &target)
@@ -2064,7 +2177,7 @@ impl App {
 
     fn open_find_bar(&mut self) {
         let (last_term, replacement) = self.last_find.clone();
-        let selected = self.display.editor().get_selection_text();
+        let selected = images::visible_text(&self.display.editor().get_selection_text());
         let term = if selected.is_empty() || selected.contains('\n') {
             last_term
         } else {
@@ -2453,11 +2566,15 @@ impl App {
         };
         match (content, self.markup_edit.take()) {
             (Some(content), edit) => {
+                let mut content = Document::new().with_paragraphs(content);
+                images::add_marks(&mut content);
                 if edit.is_none() {
-                    markup::insert_unit(editor, &tdoc::Span::new_footnote(&footnote.label));
+                    images::prepare_insertion(editor);
+                    let reference = tdoc::Span::new_footnote(&footnote.label);
+                    markup::insert_units(editor, &[reference]);
                 }
                 let document = editor.document_mut();
-                rutle::footnotes::set_content(document, &footnote.label, content);
+                rutle::footnotes::set_content(document, &footnote.label, content.paragraphs);
                 editor.after_external_change();
             }
             (None, Some((path, unit))) => {
@@ -2514,6 +2631,12 @@ impl App {
 
     /// Edit the source of the markup at the cursor.
     fn edit_markup(&mut self) {
+        let editor = self.display.editor();
+        let place = images::image_to_edit(editor).or_else(|| images::image_at_cursor(editor));
+        if place.is_some() {
+            self.open_image_dialog();
+            return;
+        }
         let editor = self.display.editor();
         let Some(unit) = markup::unit_at_cursor(editor) else {
             self.status("There is no markup at the cursor");
@@ -2914,6 +3037,7 @@ impl App {
             AppAction::InsertLineBreak => self.insert_line_break(),
             AppAction::InsertSiblingParagraph => self.insert_continuation(),
             AppAction::InsertHorizontalRule => self.insert_horizontal_rule(),
+            AppAction::Image => self.open_image_dialog(),
             AppAction::Footnote => self.open_footnote_dialog(),
             AppAction::Alert => self.open_alert_menu(),
             AppAction::EditMarkup => self.edit_markup(),
@@ -3000,11 +3124,12 @@ impl App {
             .filter(|_| format == self.document_format);
         let document = self.display.editor().document();
         // Numbers could not be told from the labels in the file when it is recovered.
-        let document = if format == DocumentFormat::AsciiDoc {
+        let mut document = if format == DocumentFormat::AsciiDoc {
             document.clone()
         } else {
             footnotes::with_file_labels(document, &self.footnote_labels)
         };
+        images::prepare_for_writing(&mut document, format);
         let content = serialize_with_footnotes(format, &document, source, false)
             .ok()
             .and_then(|content| String::from_utf8(content).ok());
@@ -3201,7 +3326,8 @@ impl App {
     /// The labels the footnotes have in the file after saving.
     fn labels_when_saved(&self) -> Labels {
         let document = self.display.editor().document();
-        let in_file = footnotes::with_file_labels(document, &self.footnote_labels);
+        let mut in_file = footnotes::with_file_labels(document, &self.footnote_labels);
+        images::prepare_for_writing(&mut in_file, self.document_format);
         let original = self.current_source().map(SourceDocument::document);
         if original.is_some_and(|original| footnotes::is_unchanged(&in_file, original)) {
             return self.footnote_labels.clone();
@@ -3377,6 +3503,8 @@ impl App {
             let mut ctx = RatatuiDrawContext::new(buf, area)
                 .with_palette(page_bg, default_fg)
                 .with_selection_shown(self.find_bar.is_none())
+                .with_image_background(self.theme.object_bg)
+                .with_reveal_codes(self.display.reveal_codes())
                 .with_caret_affinity(self.config.caret_affinity);
             if follow {
                 let in_table = self.find_bar.as_ref().is_some_and(|bar| {
@@ -3401,12 +3529,16 @@ impl App {
                 }
             }
             // The layout may be outdated before drawing, so check again after.
+            let mut images = ImagesInView::default();
             for _ in 0..2 {
                 let line_scroll = find_line_scroll(&self.display, &mut ctx, self.line_scroll);
-                if drawn && line_scroll == self.line_scroll {
+                let images_now = images::images_in_view(&self.display);
+                if drawn && line_scroll == self.line_scroll && images_now == images {
                     break;
                 }
                 self.line_scroll = line_scroll;
+                images = images_now;
+                ctx.set_images(images);
                 ctx.set_row_scroll(line_scroll.map(|scroll| (scroll.row, scroll.offset)));
                 ctx.clear(text_area);
                 self.display.draw(&mut ctx);
@@ -3574,7 +3706,7 @@ impl App {
                 crumbs.push(label);
             }
         }
-        let inline = self.display.editor().cursor_inline_labels();
+        let inline = images::inline_labels(self.display.editor());
         match self.pending_style() {
             Some(style) => {
                 crumbs.extend(
@@ -3819,10 +3951,11 @@ impl App {
             height,
         );
         frame.render_widget(Clear, popup_area);
-        let title = if dialog.editing() {
-            "Edit Link"
-        } else {
-            "Insert Link"
+        let title = match (dialog.is_image(), dialog.editing()) {
+            (false, true) => "Edit Link",
+            (false, false) => "Insert Link",
+            (true, true) => "Edit Image",
+            (true, false) => "Insert Image",
         };
         let block = Block::default()
             .title(title)
@@ -3840,9 +3973,14 @@ impl App {
         let field_width = inner.width.saturating_sub(LABEL_WIDTH).max(1);
 
         // The text and URL rows, each prefixed with its label.
+        let labels = if dialog.is_image() {
+            ("Alt:", "Path:")
+        } else {
+            ("Text:", "URL:")
+        };
         let fields = [
-            (LinkField::Text, "Text:", dialog.text(), inner.y),
-            (LinkField::Target, "URL:", dialog.target(), inner.y + 1),
+            (LinkField::Text, labels.0, dialog.text(), inner.y),
+            (LinkField::Target, labels.1, dialog.target(), inner.y + 1),
         ];
         for (field, label, value, y) in fields {
             frame.render_widget(
@@ -5432,7 +5570,10 @@ fn count_words(doc: &Document) -> usize {
         }
         let mut text = String::new();
         push_text(spans, &mut text);
-        text.split_whitespace().count()
+        // The mark of an image is not part of the text.
+        let text = images::visible_text(&text);
+        let words = text.split_whitespace().filter(|word| *word != images::MARK);
+        words.count()
     }
     // A checklist item nests items, not paragraphs, so it recurses on itself.
     fn words_in_checklist_item(item: &tdoc::ChecklistItem) -> usize {

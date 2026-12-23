@@ -40,6 +40,8 @@ pub struct LinkDialogState {
     /// Whether an existing link is being edited (vs. a new one created); only
     /// affects the dialog title.
     editing: bool,
+    /// Whether it is about an image instead of a link.
+    image: bool,
     /// What the target may become, shown while its field has focus.
     suggestions: Vec<String>,
     /// The highlighted suggestion.
@@ -60,9 +62,22 @@ impl LinkDialogState {
             // starting on the text field keeps the behaviour predictable.
             focus: LinkField::Text,
             editing,
+            image: false,
             suggestions: Vec::new(),
             selected: None,
         }
+    }
+
+    /// Edit an image. Its text is only shown if the image can't be.
+    pub fn new_image(alt: String, target: String, editing: bool) -> Self {
+        Self {
+            image: true,
+            ..Self::new(alt, target, editing)
+        }
+    }
+
+    pub fn is_image(&self) -> bool {
+        self.image
     }
 
     /// The suggestions to show at the moment.
