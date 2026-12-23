@@ -85,13 +85,13 @@ You can also open Markdown files:
 pure document.md
 ```
 
-**To start with a new, untitled document:**
+**To start with a new, untitled Markdown document:**
 
 ```
 pure
 ```
 
-The status line shows "Untitled" until you save the document; pressing **Ctrl+S** then opens the Save As dialog so you can give it a name.
+The status line shows "Untitled" until you save the document; pressing **Ctrl+S** then opens the Save As dialog so you can give it a name. The extension of that name picks the format, so it does not have to stay a Markdown document.
 
 ### The Clean Screen
 

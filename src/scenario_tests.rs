@@ -19,7 +19,7 @@ use ratatui::style::{Color, Modifier};
 use tdoc::{Document, ParagraphType, markdown};
 
 use super::TestApp;
-use crate::app::{App, DocumentFormat, load_document, serialize_document};
+use crate::app::{App, DocumentFormat, LoadedDocument, load_document, serialize_document};
 use crate::images;
 use crate::recovery::Recovery;
 
@@ -159,6 +159,26 @@ fn quitting_can_save_first() {
     let _ = std::fs::remove_file(&path);
     assert!(saved);
     assert!(app.app.should_quit());
+}
+
+#[test]
+fn untitled_documents_are_markdown() {
+    let new = LoadedDocument::untitled();
+    let started = TestApp::with_app(
+        72,
+        24,
+        App::new(new.document, None, new.format, new.message),
+    );
+    let mut replaced = app("text\n");
+    replaced.ctrl('n');
+
+    for mut app in [started, replaced] {
+        app.type_text("x");
+        app.key(KeyCode::F(4));
+        app.type_text("Note");
+        app.key(KeyCode::Enter);
+        assert_eq!(text(&app), "x[^1]\n\n[^1]: Note\n");
+    }
 }
 
 #[test]

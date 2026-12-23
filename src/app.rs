@@ -171,6 +171,19 @@ pub fn load_document(path: &PathBuf) -> Result<LoadedDocument> {
     })
 }
 
+impl LoadedDocument {
+    /// A new document without a name. Until it gets one, it is a Markdown document.
+    pub fn untitled() -> Self {
+        Self {
+            document: Document::new(),
+            format: DocumentFormat::Markdown,
+            source: None,
+            content: None,
+            message: Some("New document".to_string()),
+        }
+    }
+}
+
 fn parse_document(
     format: DocumentFormat,
     content: String,
@@ -3486,8 +3499,9 @@ impl App {
     }
 
     fn new_document(&mut self) {
-        self.replace_document(Document::new(), None, DocumentFormat::Ftml, None, None);
-        self.status("New document");
+        let new = LoadedDocument::untitled();
+        self.replace_document(new.document, None, new.format, new.source, new.content);
+        self.status(new.message.unwrap_or_default());
     }
 
     fn replace_document(
