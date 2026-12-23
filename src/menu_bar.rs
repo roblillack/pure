@@ -29,6 +29,7 @@ pub enum AppAction {
     InsertLineBreak,
     InsertSiblingParagraph,
     InsertHorizontalRule,
+    Table,
     FormattingMenu,
     Bold,
     Italic,
@@ -128,6 +129,7 @@ pub const MENU_BAR: &[MenuDef] = &[
             ),
             MenuBarEntry::Separator,
             item("Horizontal Rule", None, AppAction::InsertHorizontalRule),
+            item("Table...", Some("F2"), AppAction::Table),
         ],
     },
     MenuDef {

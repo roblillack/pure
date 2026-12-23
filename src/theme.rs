@@ -1,5 +1,10 @@
 use ratatui::style::{Color, Style};
 
+/// Grays that are close to the background of the terminal. The ones among the basic
+/// colors stand out too much.
+const OBJECT_BG_DARK: Color = Color::Indexed(237);
+const OBJECT_BG_LIGHT: Color = Color::Indexed(254);
+
 /// Theme configuration for the editor
 #[derive(Clone, Debug)]
 pub struct Theme {
@@ -32,6 +37,9 @@ pub struct Theme {
 
     /// Color for links
     pub link_color: Color,
+
+    /// Background color for the table the cursor is on
+    pub object_bg: Color,
 
     /// Foreground color for reveal tags
     pub reveal_tag_fg: Color,
@@ -90,6 +98,7 @@ impl Default for Theme {
             highlight_fg: Color::Black,
             highlight_bg: Color::LightYellow,
             link_color: Color::Blue,
+            object_bg: OBJECT_BG_DARK,
             reveal_tag_fg: Color::Black,
             reveal_tag_bg: Color::Gray,
             scrollbar_knob_fg: Color::Gray,
@@ -112,6 +121,15 @@ impl Theme {
     /// Create a new theme with default colors
     pub fn new() -> Self {
         Self::default()
+    }
+
+    /// Adapt to the background of the terminal.
+    pub fn set_light_background(&mut self, is_light: bool) {
+        self.object_bg = if is_light {
+            OBJECT_BG_LIGHT
+        } else {
+            OBJECT_BG_DARK
+        };
     }
 
     /// Get the style for the status bar

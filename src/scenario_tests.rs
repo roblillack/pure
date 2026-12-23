@@ -591,13 +591,184 @@ fn ctrl_p_starts_a_paragraph_below_a_table() {
 }
 
 #[test]
-#[ignore = "#63: table cells cannot be edited, and typing is dropped silently"]
-fn typing_in_a_table_edits_it_or_says_why_not() {
+fn typing_in_a_table_says_how_to_edit_it() {
     let mut app = app("| A |\n|---|\n| 1 |\n\ntext\n");
     let before = text(&app);
     app.type_text("z");
-    let explained = status(&app).contains("read-only");
-    assert!(text(&app) != before || explained, "keystroke vanished");
+    assert!(status(&app).contains("read-only here, press F2"));
+    app.app.handle_event(Event::Paste("z".into())).unwrap();
+    assert_eq!(text(&app), before);
+    assert!(!app.app.is_dirty());
+}
+
+#[test]
+fn tables_can_be_deleted() {
+    let source = "above\n\n| A   |\n|-----|\n| 1   |\n\nbelow\n";
+    for (downs, key) in [(1, KeyCode::Delete), (2, KeyCode::Backspace)] {
+        let mut app = app(source);
+        for _ in 0..downs {
+            app.key(KeyCode::Down);
+        }
+        app.key(KeyCode::Home);
+        app.key(key);
+        assert_eq!(text(&app), "above\n\nbelow\n");
+        app.ctrl('z');
+        assert_eq!(text(&app), source);
+    }
+}
+
+#[test]
+fn tables_at_the_start_of_list_items_work() {
+    let mut app = app("- | A |\n  |---|\n  | needle |\n- text\n");
+    let lines = app.buffer_lines();
+    assert!(
+        lines.iter().any(|line| line.contains("• │ A")),
+        "{lines:#?}"
+    );
+    app.ctrl('f');
+    app.type_text("needle");
+    assert!(screen_contains(&app, "1 of 1"));
+    app.key(KeyCode::Esc);
+    app.key(KeyCode::F(2));
+    assert!(screen_contains(&app, "Edit Table"));
+    app.key(KeyCode::Esc);
+    app.key(KeyCode::Delete);
+    assert_eq!(text(&app), "- text\n");
+}
+
+#[test]
+fn backspace_on_a_table_deletes_the_text_above() {
+    let source = "above\n\n| A   |\n|-----|\n| 1   |\n\nbelow\n";
+    let mut app = app(source);
+    app.key(KeyCode::Down);
+    app.key(KeyCode::Backspace);
+    assert_eq!(text(&app), source.replace("above", "abov"));
+    for _ in "abov".chars() {
+        app.key(KeyCode::Backspace);
+    }
+    // The empty paragraph is deleted from the table.
+    app.key(KeyCode::Down);
+    app.key(KeyCode::Backspace);
+    assert_eq!(text(&app), source.replace("above\n\n", ""));
+}
+
+#[test]
+fn cursor_is_at_the_corner_of_a_table() {
+    let mut app = app("above\n\n| A |\n|---|\n| 1 |\n");
+    app.key(KeyCode::Down);
+    let position = app.cursor_position().unwrap();
+    let line = &app.buffer_lines()[position.y as usize];
+    assert_eq!(line.chars().nth(position.x as usize), Some('┌'));
+}
+
+#[test]
+fn a_table_that_is_the_whole_document_can_be_deleted() {
+    let mut app = app("| A |\n|---|\n| 1 |\n");
+    app.key(KeyCode::Delete);
+    app.type_text("new");
+    assert_eq!(text(&app), "new\n");
+}
+
+#[test]
+fn there_is_one_blank_line_around_tables() {
+    let app = app("above\n\n| A |\n|---|\n| 1 |\n\nbelow\n");
+    let lines = app.buffer_lines();
+    let row = |needle| lines.iter().position(|line| line.contains(needle)).unwrap();
+    assert_eq!(row("┌"), row("above") + 2);
+    assert_eq!(row("below"), row("└") + 2);
+}
+
+#[test]
+fn table_cells_can_be_edited() {
+    let mut app = app("| A | B |\n|---|---|\n| 1 | 2 |\n\ntext\n");
+    app.key(KeyCode::F(2));
+    assert!(screen_contains(&app, "Edit Table"));
+    app.key(KeyCode::Down);
+    app.key(KeyCode::Tab);
+    app.type_text(" **new**");
+    app.key_with(KeyCode::Down, KeyModifiers::ALT);
+    app.type_text("last");
+    app.ctrl('s');
+    assert_eq!(
+        text(&app),
+        "| A   | B         |\n|-----|-----------|\n| 1   | 2 **new** |\n|     | last      |\n\ntext\n"
+    );
+    app.ctrl('z');
+    assert!(!app.app.is_dirty());
+}
+
+#[test]
+fn canceling_leaves_the_table_alone() {
+    let mut app = app("| A |\n|---|\n| 1 |\n");
+    app.key(KeyCode::F(2));
+    app.type_text("x");
+    app.ctrl('d');
+    app.key(KeyCode::Esc);
+    assert!(!app.app.is_dirty());
+}
+
+#[test]
+fn tables_can_be_inserted() {
+    let mut app = app("above\n\nbelow\n");
+    app.key(KeyCode::End);
+    choose(&mut app, 'i', "Table...");
+    for cell in ["A", "B", "1", "2", "3", "4"] {
+        app.type_text(cell);
+        app.key(KeyCode::Tab);
+    }
+    app.ctrl('d');
+    app.ctrl('s');
+    assert_eq!(
+        text(&app),
+        "above\n\n| A   | B   |\n|-----|-----|\n| 1   | 2   |\n| 3   | 4   |\n\nbelow\n"
+    );
+}
+
+#[test]
+fn tables_are_inserted_at_the_cursor() {
+    // The source, how far to go down and right, and the result.
+    for (source, down, right, expected) in [
+        ("one\n\ntwo\n", 1, 0, "one\n\nTABLE\n\ntwo\n"),
+        ("one\n\ntwo\n", 0, 0, "TABLE\n\none\n\ntwo\n"),
+        ("one\n\ntwo\n", 0, 1, "o\n\nTABLE\n\nne\n\ntwo\n"),
+        ("one\n\ntwo\n", 0, 3, "one\n\nTABLE\n\ntwo\n"),
+        // The cursor stops twice where the style changes.
+        ("o**ne**\n", 0, 3, "o**n**\n\nTABLE\n\n**e**\n"),
+        ("- one\n- two\n", 0, 0, "TABLE\n\n- one\n- two\n"),
+        ("- one\n- two\n", 0, 1, "- one\n- two\n\nTABLE\n"),
+        ("- one\n- two\n", 1, 0, "- one\n- two\n\nTABLE\n"),
+    ] {
+        let mut app = app(source);
+        for _ in 0..down {
+            app.key(KeyCode::Down);
+        }
+        app.key(KeyCode::Home);
+        for _ in 0..right {
+            app.key(KeyCode::Right);
+        }
+        let before = text(&app);
+        app.key(KeyCode::F(2));
+        app.type_text("A");
+        app.ctrl('s');
+        let result = text(&app);
+        let table: Vec<_> = result
+            .lines()
+            .filter(|line| line.starts_with('|'))
+            .collect();
+        assert_eq!(result.replace(&table.join("\n"), "TABLE"), expected);
+        assert!(status(&app).contains("Table"), "{}", status(&app));
+        app.ctrl('z');
+        assert_eq!(text(&app), before);
+    }
+}
+
+#[test]
+fn a_table_can_be_the_whole_document() {
+    let mut app = app("");
+    app.key(KeyCode::F(2));
+    app.type_text("A");
+    app.ctrl('s');
+    assert!(text(&app).starts_with("| A "));
 }
 
 // ----- selecting, moving, formatting ---------------------------------------

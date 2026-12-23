@@ -80,6 +80,7 @@ pub fn terminal_theme() -> Theme {
         list_indent: 2,
         table_cell_padding_h: 1,
         table_cell_padding_v: 0,
+        table_spacing: 0,
         // Underline/strikethrough become cell attributes, not separate lines.
         text_decoration_lines: false,
         // Classic Pure centered the document title (level-1 heading).
@@ -243,6 +244,8 @@ pub struct RatatuiDrawContext<'a> {
     row_scroll: Option<(i32, i32)>,
     /// The rows with text beyond the right edge.
     overflowing_rows: Vec<i32>,
+    /// The tables that were drawn: their left, top, right, and bottom borders.
+    tables: Vec<[i32; 4]>,
     /// Whether to report caret-affinity support to the engine (see
     /// [`DrawContext::supports_caret_affinity`]). Driven by the user's config;
     /// defaults to on.
@@ -266,6 +269,7 @@ impl<'a> RatatuiDrawContext<'a> {
             current_match_drawn: false,
             row_scroll: None,
             overflowing_rows: Vec::new(),
+            tables: Vec::new(),
             caret_affinity: true,
         }
     }
@@ -298,9 +302,30 @@ impl<'a> RatatuiDrawContext<'a> {
     /// Reset what has been drawn to `area`.
     pub fn clear(&mut self, area: Rect) {
         self.overflowing_rows.clear();
+        self.tables.clear();
         for position in area.positions() {
             if let Some(cell) = self.buf.cell_mut(position) {
                 cell.reset();
+            }
+        }
+    }
+
+    /// Give the table with its top border in the row `top` a background, except where
+    /// it has one already.
+    pub fn highlight_table(&mut self, top: i32, area: Rect, color: Color) {
+        let Some(&[left, _, right, bottom]) = self.tables.iter().find(|table| table[1] == top)
+        else {
+            return;
+        };
+        for position in area.positions() {
+            let x = position.x as i32 - self.area.x as i32;
+            let y = position.y as i32 - self.area.y as i32;
+            if (left..=right).contains(&x)
+                && (top..=bottom).contains(&y)
+                && let Some(cell) = self.buf.cell_mut(position)
+                && cell.bg == Color::Reset
+            {
+                cell.set_bg(color);
             }
         }
     }
@@ -601,6 +626,14 @@ impl DrawContext for RatatuiDrawContext<'_> {
                 // Unit-height span (quote bar): paint only the row it occupies.
                 self.put_line(x1, a, BOX_UP | BOX_DOWN);
             } else {
+                // Only tables have longer vertical lines, one for each column edge.
+                match self.tables.last_mut() {
+                    Some([left, top, right, _]) if *top == a => {
+                        *left = x1.min(*left);
+                        *right = x1.max(*right);
+                    }
+                    _ => self.tables.push([x1, a, x1, b]),
+                }
                 for y in a..=b {
                     let mut mask = BOX_UP | BOX_DOWN;
                     if y == a {

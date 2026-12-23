@@ -1432,7 +1432,6 @@ Some Pure features may not have exact Markdown equivalents:
 Some Markdown features are not yet supported:
 
 - Images
-- Tables
 - Inline HTML
 
 #### Additional Information:
@@ -1922,6 +1921,46 @@ There are no automatic saves or backup copies. Remember to save frequently (Ctrl
 
 ---
 
+### Tables
+
+**Purpose:** Change or delete a table, or insert a new one.
+
+**Keyboard Shortcut:** F2 (also in the Insert menu)
+
+A table is highlighted while the cursor is on it. Its text cannot be typed into directly, but is edited in a dialog.
+
+#### To edit a table:
+
+1. Move the cursor to the table and press **F2**, or double-click it.
+
+2. Go to a cell with **Tab**, **Shift+Tab**, **Up**, and **Down**, and edit its text at the bottom of the dialog. Styles and links are written as in Markdown, for example `**bold**`. **Tab** in the last cell adds a row.
+
+3. Press **Ctrl+S** to apply the changes, or **Esc** to discard them.
+
+#### To add or remove rows and columns:
+
+**Alt+Up** / **Alt+Down** - Add a row above/below the cell
+
+**Alt+Left** / **Alt+Right** - Add a column left/right of the cell
+
+**Ctrl+D** - Delete the row
+
+**Ctrl+K** - Delete the column
+
+#### To delete a table:
+
+Move the cursor to the table and press **Delete**, or press **Backspace** at the start of the paragraph below it. A table behaves like a paragraph with a single character, so **Backspace** on the table itself deletes the last character of the paragraph above, or that paragraph if it is empty.
+
+#### To insert a table:
+
+Press **F2** outside of a table. At the start of a paragraph, the new table is placed above it, and at the end below it. In the middle, the paragraph is split, with the table in between. An empty paragraph is replaced.
+
+Lists and quotes are not split: the table is placed above when the cursor is at the very start, and below otherwise.
+
+Editing a table in a Markdown file resets the alignment of its columns.
+
+---
+
 ## Keyboard Shortcuts Reference
 
 ### Navigation
@@ -1976,6 +2015,8 @@ definition
 **Ctrl+Delete** / **Alt+Delete** - Delete word forward
 
 **Ctrl+B** / **Ctrl+I** / **Ctrl+U** - Bold/italic/underline (where the terminal reports Ctrl+I as Tab, use **Esc**, then **i**)
+
+**F2** - Edit the table, or insert one
 
 **Ctrl+Z** - Undo last change
 

@@ -29,6 +29,10 @@ While pre-1.0, the minor version is bumped for breaking changes.
 - Inline styles can be switched on and off while typing, Ctrl+B, Ctrl+I, and Ctrl+U toggle bold,
   italic, and underline, and the text stays selected when applying a style. Ctrl+I needs a
   terminal that can tell it from Tab. (#112)
+- F2 edits the table at the cursor or inserts a new one there, including rows, columns, and
+  formatting. Typing in a table says so. (#113)
+- The table at the cursor is highlighted. Delete removes it, as does Backspace right below
+  a table. (#113)
 
 ### Changed
 
@@ -68,6 +72,8 @@ While pre-1.0, the minor version is bumped for breaking changes.
 - Menu items can be clicked, and clicks and pastes no longer go through an open menu. (#68)
 - Words that are only partly formatted count as one word, and combining accents and
   joined emoji are drawn correctly. (#70)
+- There is only one blank line below tables. (#113)
+- Tables at the start of list items are shown, and searched. (#113)
 - The format menu shows when it has more entries than fit on the screen. (#71)
 - `--help` and `--version` work, and unknown options and additional files are rejected. (#72)
 - Checklists in HTML files are read as such. They used to turn into bullet lists.
