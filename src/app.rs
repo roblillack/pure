@@ -134,19 +134,6 @@ pub struct LoadedDocument {
     pub message: Option<String>,
 }
 
-impl LoadedDocument {
-    /// A new document without a name. Until it gets one, it is a Markdown document.
-    pub fn untitled() -> Self {
-        Self {
-            document: Document::new(),
-            format: DocumentFormat::Markdown,
-            source: None,
-            content: None,
-            message: Some("New document".to_string()),
-        }
-    }
-}
-
 pub fn load_document(path: &PathBuf) -> Result<LoadedDocument> {
     let format = DocumentFormat::from_path(path)?;
     if !path.exists() {
@@ -172,6 +159,19 @@ pub fn load_document(path: &PathBuf) -> Result<LoadedDocument> {
         content: Some(content),
         message: None,
     })
+}
+
+impl LoadedDocument {
+    /// A new document without a name. Until it gets one, it is a Markdown document.
+    pub fn untitled() -> Self {
+        Self {
+            document: Document::new(),
+            format: DocumentFormat::Markdown,
+            source: None,
+            content: None,
+            message: Some("New document".to_string()),
+        }
+    }
 }
 
 fn parse_document(
