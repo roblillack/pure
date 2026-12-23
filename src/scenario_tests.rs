@@ -2930,3 +2930,60 @@ fn files_with_images_and_footnotes_only_change_when_edited() {
     assert_eq!(std::fs::read_to_string(&path).unwrap(), expected);
     let _ = std::fs::remove_file(&path);
 }
+
+// ----- the language of code blocks -----------------------------------------
+
+#[test]
+fn the_language_of_code_is_shown_and_edited() {
+    let source = "Text\n\n~~~ rust\ncode\n~~~\n\n*End*\n";
+    let mut app = markdown_app(source);
+    assert!(screen_contains(&app, "-- rust ---"));
+
+    app.key(KeyCode::Down);
+    app.ctrl('k');
+    app.ctrl('w');
+    paste(&mut app, "python\n");
+    assert!(screen_contains(&app, "Code Language"));
+    app.key(KeyCode::Enter);
+    assert!(screen_contains(&app, "-- python ---"));
+    app.ctrl('z');
+    assert!(!app.app.is_dirty());
+    assert!(screen_contains(&app, "-- rust ---"));
+
+    app.ctrl('y');
+    let expected = "Text\n\n~~~python\ncode\n~~~\n\n*End*\n";
+    assert_eq!(saved(&mut app), expected);
+}
+
+#[test]
+fn the_language_of_code_can_be_added_and_removed() {
+    let mut app = markdown_app("- ```\n  code\n  ```\n");
+    app.key(KeyCode::Esc);
+    app.key(KeyCode::Char('l'));
+    app.type_text("sh");
+    app.key(KeyCode::Enter);
+    assert_eq!(text(&app), "- ```sh\n  code\n  ```\n");
+    choose(&mut app, 'o', "Code Language...");
+    app.key(KeyCode::Backspace);
+    app.key(KeyCode::Backspace);
+    app.key(KeyCode::Enter);
+    assert_eq!(text(&app), "- ```\n  code\n  ```\n");
+}
+
+#[test]
+fn canceling_the_language_changes_nothing() {
+    let mut app = markdown_app("```rust\ncode\n```\n");
+    app.ctrl('k');
+    app.type_text("x");
+    app.key(KeyCode::Esc);
+    app.ctrl('k');
+    app.key(KeyCode::Enter);
+    assert!(!app.app.is_dirty());
+}
+
+#[test]
+fn only_code_has_a_language() {
+    let mut app = markdown_app("Text\n");
+    choose(&mut app, 'o', "Code Language...");
+    assert!(status(&app).contains("no code block at the cursor"));
+}

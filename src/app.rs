@@ -38,6 +38,7 @@ use rutle::editor::EditResult;
 use rutle::render_context::RenderContext as DrawContext;
 use rutle::tree_edit::{self, ContainerKind};
 use rutle::tree_path::{PathSegment, TreePath};
+use rutle::tree_walk::ParaKind;
 use rutle::{
     Affinity, BlockType, DocumentPosition, Editor, InlineContent,
     Renderer as StructuredRichDisplay, TextStyle, UndoKind, tree_walk,
@@ -307,6 +308,7 @@ enum MenuAction {
     ToggleChecklistItem,
     ApplyInlineStyle(InlineStyle),
     EditTable,
+    EditCodeLanguage,
     SetAlert(&'static str),
     OpenAlertMenu,
     EditLink,
@@ -1143,6 +1145,8 @@ pub struct App {
     link_resolver: Option<LinkResolver>,
     picker: Option<PickerState>,
     properties_dialog: Option<PropertiesDialog>,
+    /// The language of the code block at the cursor, while it is being edited.
+    language_dialog: Option<TextField>,
     table_dialog: Option<TableDialog>,
     /// What the markup dialog edits.
     markup_edit: Option<(TreePath, Unit)>,
@@ -1241,6 +1245,7 @@ impl App {
             link_resolver: None,
             picker: None,
             properties_dialog: None,
+            language_dialog: None,
             table_dialog: None,
             markup_edit: None,
             footnote_edit: None,
@@ -1985,6 +1990,11 @@ impl App {
     // ----- links -----------------------------------------------------------
 
     fn open_link_dialog(&mut self) {
+        if self.at_code_block() {
+            // There are no links in code.
+            self.open_language_dialog();
+            return;
+        }
         let editor = self.display.editor();
         if images::image_to_edit(editor).is_some() {
             self.open_image_dialog();
@@ -2650,6 +2660,103 @@ impl App {
         self.markup_edit = Some((editor.cursor().path, unit));
     }
 
+    // ----- code blocks -----------------------------------------------------
+
+    fn at_code_block(&self) -> bool {
+        let editor = self.display.editor();
+        let path = editor.cursor().path;
+        tree_walk::enumerate_leaves(editor.document())
+            .iter()
+            .any(|leaf| leaf.path == path && matches!(leaf.kind, ParaKind::CodeBlock { .. }))
+    }
+
+    fn open_language_dialog(&mut self) {
+        if !self.at_code_block() {
+            self.status("There is no code block at the cursor");
+            return;
+        }
+        if matches!(
+            self.document_format,
+            DocumentFormat::Ftml | DocumentFormat::Gemini
+        ) {
+            self.status("Only Markdown and HTML files have a language for code");
+            return;
+        }
+        let language = self.display.editor().code_language().unwrap_or_default();
+        self.language_dialog = Some(TextField::new(language.to_string()));
+    }
+
+    fn handle_language_key(&mut self, key: KeyEvent) {
+        let Some(field) = &mut self.language_dialog else {
+            return;
+        };
+        let ctrl = key.modifiers.contains(KeyModifiers::CONTROL);
+        match key.code {
+            KeyCode::Esc => self.language_dialog = None,
+            KeyCode::Enter => {
+                let new = field.text().trim().to_string();
+                self.language_dialog = None;
+                let editor = self.display.editor_mut();
+                if editor.code_language().unwrap_or_default() != new
+                    && editor.set_code_language(Some(&new)).is_ok()
+                {
+                    self.after_edit(UndoKind::Other);
+                }
+            }
+            KeyCode::Char('w') if ctrl => field.delete_word_backward(),
+            KeyCode::Char('a') if ctrl => field.move_start(),
+            KeyCode::Char('e') if ctrl => field.move_end(),
+            KeyCode::Char(ch) if !ctrl => field.insert_str(ch.encode_utf8(&mut [0; 4])),
+            KeyCode::Backspace => field.backspace(),
+            KeyCode::Delete => field.delete(),
+            KeyCode::Left => field.move_left(),
+            KeyCode::Right => field.move_right(),
+            KeyCode::Home => field.move_start(),
+            KeyCode::End => field.move_end(),
+            _ => {}
+        }
+    }
+
+    fn render_language_dialog(&self, frame: &mut Frame, area: Rect) {
+        let Some(field) = &self.language_dialog else {
+            return;
+        };
+        let (width, height) = (44.min(area.width), 4.min(area.height));
+        let popup_area = Rect::new(
+            area.x + (area.width - width) / 2,
+            area.y + (area.height - height) / 2,
+            width,
+            height,
+        );
+        let popup_style = self.theme.menu_style();
+        let block = Block::default()
+            .title("Code Language")
+            .borders(Borders::ALL)
+            .style(popup_style)
+            .border_style(Style::default().fg(Color::Gray));
+        let inner = block.inner(popup_area);
+        frame.render_widget(Clear, popup_area);
+        frame.render_widget(block, popup_area);
+        if inner.height < 2 || inner.width < 2 {
+            return;
+        }
+
+        let caret = Line::from(field.before_cursor()).width() as u16;
+        let scroll = (caret + 1).saturating_sub(inner.width);
+        frame.render_widget(
+            Paragraph::new(field.text())
+                .style(self.theme.menu_selected_style())
+                .scroll((0, scroll)),
+            Rect::new(inner.x, inner.y, inner.width, 1),
+        );
+        frame.set_cursor_position(Position::new(inner.x + caret - scroll, inner.y));
+        frame.render_widget(
+            Paragraph::new("Enter: apply   Esc: cancel")
+                .style(popup_style.patch(self.theme.menu_disabled_style())),
+            Rect::new(inner.x, inner.bottom() - 1, inner.width, 1),
+        );
+    }
+
     // ----- tables ----------------------------------------------------------
 
     /// Edit the table at the cursor, or insert a new one.
@@ -2933,6 +3040,13 @@ impl App {
                 MenuShortcut::new('t'),
             );
             entries.splice(0..0, [MenuEntry::Item(item), MenuEntry::Separator]);
+        } else if self.at_code_block() {
+            let item = MenuItem::enabled_with_shortcut(
+                "Code Language...",
+                MenuAction::EditCodeLanguage,
+                MenuShortcut::new('l'),
+            );
+            entries.splice(0..0, [MenuEntry::Item(item), MenuEntry::Separator]);
         }
         self.context_menu = Some(ContextMenuState::new(entries));
     }
@@ -2987,6 +3101,7 @@ impl App {
             MenuAction::SetAlert(kind) => self.set_alert(kind),
             MenuAction::OpenAlertMenu => self.open_alert_menu(),
             MenuAction::EditTable => self.open_table_dialog(),
+            MenuAction::EditCodeLanguage => self.open_language_dialog(),
             MenuAction::EditLink => {
                 // keep dialog open
                 self.open_link_dialog();
@@ -3040,6 +3155,7 @@ impl App {
             AppAction::Image => self.open_image_dialog(),
             AppAction::Footnote => self.open_footnote_dialog(),
             AppAction::Alert => self.open_alert_menu(),
+            AppAction::CodeLanguage => self.open_language_dialog(),
             AppAction::EditMarkup => self.edit_markup(),
             AppAction::Table => self.open_table_dialog(),
             AppAction::FormattingMenu => self.open_context_menu(),
@@ -3584,6 +3700,7 @@ impl App {
             || self.picker.is_some()
             || self.properties_dialog.is_some()
             || self.markup_dialog.is_some()
+            || self.language_dialog.is_some()
             || self.table_dialog.is_some()
             || self.find_bar.is_some()
             || self.prompt.is_some();
@@ -3634,6 +3751,9 @@ impl App {
         }
         if self.markup_dialog.is_some() {
             self.render_markup_dialog(frame, area);
+        }
+        if self.language_dialog.is_some() {
+            self.render_language_dialog(frame, area);
         }
         if self.prompt.is_some() {
             self.render_prompt(frame, area);
@@ -4654,6 +4774,7 @@ impl App {
                     || self.picker.is_some()
                     || self.properties_dialog.is_some()
                     || self.markup_dialog.is_some()
+                    || self.language_dialog.is_some()
                     || self.table_dialog.is_some()
                     || self.find_bar.is_some()
                 {
@@ -4693,6 +4814,8 @@ impl App {
             picker.insert_str(&clean);
         } else if let Some(dialog) = &mut self.properties_dialog {
             dialog.insert_str(&clean);
+        } else if let Some(field) = &mut self.language_dialog {
+            field.insert_str(&clean);
         } else if let Some(dialog) = &mut self.table_dialog {
             dialog.field.insert_str(&clean);
             dialog.update_cell();
@@ -4730,6 +4853,10 @@ impl App {
         }
         if self.markup_dialog.is_some() {
             self.handle_markup_key(key);
+            return Ok(());
+        }
+        if self.language_dialog.is_some() {
+            self.handle_language_key(key);
             return Ok(());
         }
         if self.table_dialog.is_some() {
@@ -5282,6 +5409,7 @@ impl App {
             || self.picker.is_some()
             || self.properties_dialog.is_some()
             || self.markup_dialog.is_some()
+            || self.language_dialog.is_some()
             || self.table_dialog.is_some()
             || self.find_bar.is_some()
         {

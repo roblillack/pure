@@ -44,7 +44,10 @@ While pre-1.0, the minor version is bumped for breaking changes.
 - Alerts are shown with a title and a bar whose color depends on their kind. (#115)
 - Images are shown as `▣` and their text, can be inserted from the Insert menu, and edited with
   Ctrl+K, even inside of links. Their text can be edited in place, and the image at the cursor
-  is highlighted. Reveal codes show `[Image>` and `<Image]` around it. They are kept when saving Markdown as HTML and vice versa. (#116)
+  is highlighted. Reveal codes show `[Image>` and `<Image]` around it. They are kept when saving
+  Markdown as HTML and vice versa. (#116)
+- The language of code blocks is shown in the line above the code, and edited with Ctrl+K. It is
+  kept when saving Markdown as HTML and vice versa. (#117)
 
 ### Changed
 
