@@ -68,14 +68,13 @@ While pre-1.0, the minor version is bumped for breaking changes.
   new list items look like their siblings. Tables and definition lists count as
   one paragraph. (#50, #51)
 - **Markup Pure does not understand survives in the paragraphs you edit, too.**
-  HTML tags, comments, footnotes and alerts in Markdown files can be selected,
-  styled and deleted, but only as a whole. They are shown in gray, images in blue.
-  Images used to turn into links, and HTML into text. As they are no longer links,
-  the link dialog does not change the address of an image anymore. (#83)
+  HTML tags and comments in Markdown files can be selected, styled and deleted, but
+  only as a whole, and are shown in gray. They used to turn into text, and images into
+  links. (#83)
 
 - Text typed or pasted at the edge of a link goes to the side the cursor is on. It
   always used to go outside, even if the cursor was moved into the link. Moving to the
-  end of a line or inserting a link still puts the cursor outside.
+  end of a line or inserting a link still puts the cursor outside. (#116)
 
 - **Saving an HTML file only rewrites the text that was edited**, too. It used to
   replace the whole page, including its head, scripts, styles and attributes. Images
@@ -106,6 +105,7 @@ While pre-1.0, the minor version is bumped for breaking changes.
 
 ### Fixed
 
+- `cargo install pure-tui` works again. It failed with version 0.12.4 of `tdoc`. (#48)
 - Tables, headings, code blocks, and checked items are no longer flattened when putting them
   into a checklist. (#44)
 - Shift+Tab in a nested list or checklist keeps the text in order, and never loses an item. (#44)
