@@ -5,7 +5,7 @@
 
 A modern terminal-based word processor for Markdown, HTML, and other structured text documents.
 
-Pure brings structured document editing to the command line. Unlike traditional text editors that work with plain text, Pure works with semantic document elements—headings, lists, quotes, code blocks—allowing you to focus on content rather than formatting syntax.
+Pure brings structured document editing to the command line. Unlike traditional text editors that work with plain text, Pure works with semantic document elements—headings, lists, quotes, code blocks—allowing you to focus on content rather than formatting syntax. When you save a Markdown, AsciiDoc, or HTML file, only the parts you edited are rewritten.
 
 ![Demo](demo.gif)
 
@@ -17,10 +17,7 @@ Pure brings structured document editing to the command line. Unlike traditional 
 # Install from crates.io
 cargo install pure-tui
 
-# Open or create a document
-pure document.ftml
-
-# Or work with Markdown
+# Open a document, or create it if it doesn't exist (the extension picks the format)
 pure notes.md
 
 # Or start with an untitled document and name it on first save
@@ -44,6 +41,10 @@ Pure documents are made up of **paragraphs**, each with a specific type:
 - **Checklist** - Task items with checkboxes (`[ ]` and `[x]`)
 - **Definition List** - Terms paired with their definitions
 - **Horizontal Rule** - A thematic break between sections
+- **Table** - Rows and columns, edited in a dialog, with column alignment in Markdown files
+- **Alert** - A note, tip, important note, warning, or caution
+
+Paragraphs can be nested in quotes and lists, to any depth.
 
 **Inline Styles:**
 
@@ -53,16 +54,25 @@ Pure documents are made up of **paragraphs**, each with a specific type:
 - **Strikethrough** - Deleted or deprecated text
 - **Highlight** - Highlighted text
 - **Code** - Inline code or monospaced text
-- **Hyperlink** - Clickable links
+- **Hyperlink** - Text linked to a URL, a file, or a heading
+- **Image** - Shown as `▣` and its text
+- **Footnote** - Numbered, with the text at the end of the document
 
 ### Visual Editing
 
 Pure provides an intuitive editing experience:
 
 - **Word Wrapping**: Automatic text flow without manual line breaks
-- **Mouse Support**: Click to position cursor, drag to select, double-click to select words, triple-click for paragraphs
+- **Mouse Support**: Click to position cursor, drag to select, Shift+click to extend the selection, double-click to select words, triple-click for paragraphs
 - **Clipboard**: Cut, copy, and paste — within Pure with formatting preserved; copying reaches the system clipboard through the terminal (OSC 52), pasting from other applications works via the terminal's paste shortcut (bracketed paste)
 - **Drag and Drop**: Drop a file onto the Pure window to open it (asking whether to save first if the current document has unsaved changes)
+- **Find and Replace**: Highlights all matches as you type, and works in tables, too
+- **Outline**: Press Ctrl+G to list all headings and go to one of them
+- **Link Checking**: Completes links to files and headings while you type them, and finds those that are broken
+- **Document Properties**: Edit the title, tags, and other metadata of Markdown (YAML front matter), AsciiDoc, and HTML files
+- **Code Block Languages**: Shown above the code, and edited with Ctrl+K
+- **Crash Recovery**: Unsaved changes are kept in a recovery file, and offered the next time you open the document if Pure or the terminal is gone before you save
+- **Light and Dark Terminals**: Colors adapt to the background of the terminal; set `NO_COLOR` for plain ASCII without colors
 - **Reveal Codes**: Press F9 to see the underlying formatting structure (inspired by WordPerfect)
 - **Menu Bar**: Press F10 (or an Alt accelerator like Alt+F) for a TurboVision-style menu bar
 - **Format Menu**: Press Esc to access all formatting options
@@ -70,39 +80,25 @@ Pure provides an intuitive editing experience:
 
 ### Format Support
 
-Pure is built on [tdoc](https://github.com/roblillack/tdoc) and understands a range of structured text formats — FTML, Markdown, [AsciiDoc](https://asciidoc.org/), HTML, and [Gemini](https://geminiprotocol.net/). Pure picks the format from the file extension (`.ftml`, `.md`, `.adoc`, `.html`, `.gmi`); files with any other extension, or none, are not opened.
+Pure is built on [tdoc](https://github.com/roblillack/tdoc) and picks the format from the file extension. Files with any other extension, or none, are not opened.
 
-Every document is held in tdoc's single internal representation, which no file format matches exactly. Most structure and formatting maps cleanly from one format to another, but a few formats can express things this model doesn't capture — the scripts of an HTML page, for instance. Pure keeps those when it saves a Markdown, AsciiDoc, or HTML file in the format it was opened in. When you save it in another format, they are dropped.
+| Format                                | Extensions                                     |
+| ------------------------------------- | ---------------------------------------------- |
+| Markdown                              | `.md`, `.markdown`, `.mkd`, `.mdown`, `.mdtxt` |
+| [AsciiDoc](https://asciidoc.org/)     | `.adoc`, `.asciidoc`, `.asc`                   |
+| HTML                                  | `.html`, `.htm`, `.xhtml`                      |
+| [Gemini](https://geminiprotocol.net/) | `.gmi`, `.gemini`                              |
+| FTML, a small subset of HTML          | `.ftml`                                        |
 
-What that means in practice:
+**Markdown, AsciiDoc, and HTML** files keep everything you didn't edit exactly as it was, including comments and markup Pure doesn't understand. Only the paragraphs you edited are written anew, also inside of lists and quotes; a table or definition list counts as one paragraph.
 
-- **HTML** files keep everything you didn't edit exactly as it was, including the head of the page, scripts, comments, and attributes. When you edit a paragraph, only the text between its tags is written anew. Images are kept, but other markup Pure doesn't understand is lost in the paragraphs you edit. A table or definition list counts as one paragraph.
-- **FTML** keeps everything except horizontal rules (dropped) and definition lists (flattened into paragraphs), which FTML has no elements for.
-- **Markdown** files keep everything you didn't edit exactly as it was, including comments, HTML blocks, and other markup Pure doesn't understand. Only the paragraphs you edited are written anew, also inside of lists and quotes; a table or definition list counts as one paragraph. Images, HTML tags, comments, and footnotes in the paragraphs you edit are kept, too: the cursor steps over them, and they can only be deleted as a whole.
-- **AsciiDoc** files keep everything you didn't edit exactly as it was, too, including comments, block attributes, and directives. Admonitions, sidebars, and examples show up as quotes, and included files as links.
-- **Gemini** is a much simpler format: inline styles are dropped, and checklists, tables, and definition lists are flattened on save.
+- **Markdown**: HTML tags, comments, images, and footnotes in the paragraphs you edit are kept, too. HTML and comments can only be selected and deleted as a whole. Footnotes are renumbered in the order the text refers to them.
+- **AsciiDoc**: Block attributes and directives are kept. Sidebars and examples show up as quotes, and included files as links.
+- **HTML**: The head of the page, scripts, and attributes are kept. In the paragraphs you edit, images are kept, but other markup Pure doesn't understand is lost.
 
-Unsaved changes are kept in a recovery file, and offered the next time you open the document if Pure or the terminal is gone before you save.
+Save As... converts a document to the format of the new extension. Between Markdown, AsciiDoc, and HTML, little is lost: only the languages of code blocks in AsciiDoc, the alignment of table columns outside of Markdown, and markup Pure doesn't understand.
 
-### Keyboard-Driven Workflow
-
-Pure is designed for efficiency with comprehensive keyboard shortcuts:
-
-- **Ctrl+N** - New untitled document
-- **Ctrl+O** - Open document (file dialog with tab completion)
-- **Ctrl+S** - Save document (asks for a name when untitled)
-- **Ctrl+Q** - Quit (with save prompt)
-- **Ctrl+Z / Ctrl+Y** - Undo / redo
-- **Ctrl+X / Ctrl+C / Ctrl+V** - Cut / copy / paste
-- **Esc** - Open context menu
-- **F10** - Open the menu bar (Alt+F, Alt+E, ... open a menu directly)
-- **F9** - Toggle reveal codes
-- **Ctrl+P** - Create new paragraph at same level
-- **Ctrl+J** - Insert line break within paragraph (useful for addresses, poetry, etc.)
-- **Arrow keys** - Navigate (Ctrl+Left/Right for word jumps)
-- **Context menu shortcuts** - Quick paragraph type changes (0-9)
-
-See the [User Guide](USER-GUIDE.md) for comprehensive documentation.
+The other formats are much simpler, and always written anew as a whole. Pure does not warn you about what they cannot store, such as tables, images, footnotes, and document properties, which are turned into plain text or links, or dropped. Gemini has no inline styles and no links within a text either.
 
 ## Terminal Compatibility
 
@@ -166,13 +162,14 @@ If you have Rust installed:
 cargo install pure-tui
 ```
 
+The command is called `pure`. If your shell can't find it, add Cargo's installation directory (usually `~/.cargo/bin`) to your `PATH`.
+
 ### From Source
 
 ```bash
 git clone https://github.com/roblillack/pure.git
 cd pure
-cargo build --release
-cargo install --path .
+cargo install --locked --path .
 ```
 
 ### Binary Releases
@@ -184,69 +181,68 @@ Pre-built binaries for Linux, macOS, and Windows are available on the [releases 
 ### Creating and Editing Documents
 
 ```bash
-# Start a new document (the extension picks the format)
-pure newfile.ftml
-
-# Open an existing document
-pure document.ftml
-
-# Work with Markdown
+# Open a document, or create it if it doesn't exist
 pure notes.md
 
-# Open and convert from HTML
+# Edit the text of a web page, and leave the rest of it alone
 pure webpage.html
+
+# Show all options
+pure --help
 ```
 
 ### Essential Keyboard Shortcuts
+
+**Menus:**
+
+- Esc or Ctrl+Space - Format menu
+- F10 - Menu bar (Alt+F/E/I/O/V open a menu directly)
+- F9 - Reveal codes
+
+**Files:**
+
+- Ctrl+N - New untitled document
+- Ctrl+O - Open (file dialog with tab completion)
+- Ctrl+S - Save (asks for a name when untitled); Save As... is in the File menu
+- Ctrl+Q - Quit (asks whether to save changes)
 
 **Navigation:**
 
 - Arrow keys - Move cursor
 - Ctrl+Left/Right - Jump by word
+- Ctrl+Up/Down - Go to the previous or next paragraph
 - Home/End - Start/end of line
 - Ctrl+Home/End - Start/end of document
-- PageUp/PageDown - Scroll by page
+- PageUp/PageDown - Move by page
+- Ctrl+G - Outline of the document, to go to a heading
+- Ctrl+F - Find and replace
+- F3/Shift+F3 - Next/previous match
 
 **Editing:**
 
-- Enter - New paragraph
-- Shift+Enter - Newline within paragraph
-- Backspace/Delete - Remove text
-- Ctrl+W - Delete word backward
-- Ctrl+Z - Undo
-- Ctrl+Y - Redo
-- Ctrl+Shift+A - Select all
-- Ctrl+X - Cut selection
-- Ctrl+C - Copy selection
-- Ctrl+V - Paste
-- Ctrl+B/I/U - Bold/italic/underline (where the terminal reports Ctrl+I as Tab, use Esc, then I)
-- Ctrl+F - Find and replace
-- F2 - Edit the table, or insert one
-- F4 - Insert or edit a footnote
-- F3/Shift+F3 - Next/previous match
+- Enter - New paragraph or list item
+- Shift+Enter or Ctrl+J - Line break within the paragraph (Ctrl+J works in every terminal)
+- Ctrl+P - New paragraph in the same list item, quote, or definition
+- Tab/Shift+Tab - Nest a list item deeper, or lift it out
 - Alt+Up/Down - Move the paragraph or the selected ones
+- Ctrl+W - Delete word backward
+- Ctrl+Z / Ctrl+Y - Undo / redo
+- Ctrl+X / Ctrl+C / Ctrl+V - Cut / copy / paste
+- Ctrl+Shift+A - Select all
 - Esc, then , or . - Select the list item, list, or quote around the cursor, or go back
-- Ctrl+Up/Down - Go to the previous or next paragraph
 
 **Formatting:**
 
-- Esc - Open context menu
-- 0-9 (in menu) - Change paragraph type
-- b/i/u/s (in menu) - Toggle inline styles
+- Ctrl+B/I/U - Bold/italic/underline (where the terminal reports Ctrl+I as Tab, use Esc, then I)
+- Ctrl+K - Edit the link, image, or code block language at the cursor, or insert a link
+- F2 - Edit the table, or insert one
+- F4 - Insert or edit a footnote
+- 0-9 (in the format menu) - Change paragraph type
+- Shift+C/H/X (in the format menu) - Code, highlight, strikethrough
+- \\ (in the format menu) - Clear formatting
+- \> or \< (in the format menu) - Nest the paragraph in a quote or list, or unnest it
 
-**File Operations:**
-
-- Ctrl+N - New untitled document
-- Ctrl+O - Open (file dialog with tab completion)
-- Ctrl+S - Save (asks for a name when untitled)
-- Save As... in the File menu saves under a new name
-- Ctrl+Q - Quit
-
-**Special Features:**
-
-- F10 - Menu bar (Alt+F/E/I/O/V open a menu directly)
-- F9 - Reveal codes mode
-- Ctrl+G - Outline of the document, to go to a heading
+See the [User Guide](USER-GUIDE.md) for comprehensive documentation.
 
 ## Configuration
 
@@ -266,119 +262,47 @@ setting has a default, so you only need to list the ones you want to change.
 caret_affinity = true
 ```
 
-## What is FTML?
-
-**FTML (Formatted Text Markup Language)** is one of the formats Pure reads and writes. It's a strict subset of HTML5, designed for simplicity and ease of processing, so every FTML file is also valid HTML that opens in any web browser.
-
-FTML provides the essential features needed for rich text documents—such as paragraph structures, headings, lists, and inline styles—without the complexity of full HTML or Markdown. It's ideal for straightforward text content like notes, documentation, memos, and help files.
-
-**Key features:**
-
-- **Simple structure**: Only the most essential formatting options
-- **HTML-compatible**: Valid FTML is valid HTML5
-- **Diffable**: Designed to work well with version control
-- **Unambiguous**: Usually only one way to express something
-
-For the full FTML specification and the underlying library, see [tdoc](https://github.com/roblillack/tdoc).
-
 ## Architecture
 
-Pure is built on top of [tdoc](https://github.com/roblillack/tdoc), a comprehensive Rust library for handling FTML, Markdown, AsciiDoc, HTML, and Gemini documents. The editor architecture features:
+Pure is built on top of [tdoc](https://github.com/roblillack/tdoc), which reads and writes the documents, and [rutle](https://github.com/roblillack/rutle), which does the editing and layout:
 
 - **Efficient Rendering**: Paragraph-level caching for smooth performance with large documents
 - **Visual Cursor Tracking**: Maintains cursor position across wrapping and reformatting
 - **Structural Editing**: Direct manipulation of document structure, not just text
 - **Reveal Codes**: Inspired by WordPerfect, showing exact formatting boundaries
 
-See [ARCHITECTURE.md](ARCHITECTURE.md) for detailed technical documentation.
+See [ARCHITECTURE.md](ARCHITECTURE.md) for how it all fits together.
 
-## Implementation Status
+## Not There Yet
 
-Pure is under active development. Current status:
-
-**Core Editing:**
-
-- [x] Text input with full Unicode support
-- [x] Cursor navigation (keyboard and mouse)
-- [x] Text selection (visual selection with mouse and keyboard)
-- [x] Word wrapping with dynamic reflow
-
-**Paragraph Types:**
-
-- [x] Text paragraphs
-- [x] Headings (H1 to H6)
-- [x] Ordered lists with nesting
-- [x] Unordered lists with nesting
-- [x] Checklists with checkboxes
-- [x] Block quotes with nesting
-- [x] Code blocks
-- [x] Definition lists (not representable in FTML — save as HTML/Markdown)
-- [x] Horizontal rules (not representable in FTML — save as HTML/Markdown)
-
-**Inline Styles:**
-
-- [x] Bold
-- [x] Italic
-- [x] Underline
-- [x] Strikethrough
-- [x] Highlight
-- [x] Inline code
-- [ ] Hyperlinks (displayed but not editable yet)
-
-**File Operations:**
-
-- [x] FTML reading and writing
-- [x] Markdown import and export
-- [x] AsciiDoc import and export
-- [x] HTML import and export
-- [x] Gemini (Gemtext) import and export
-
-**User Interface:**
-
-- [x] Context menu (Esc)
-- [x] Reveal codes mode (F9)
-- [x] Mouse support (click, drag, select, scroll)
-- [x] Status bar with document info
-
-**Advanced Features:**
-
-- [x] Undo/Redo (Ctrl+Z / Ctrl+Y)
-- [x] Find and replace (Ctrl+F)
-- [ ] Multiple documents with tabs
-- [ ] System clipboard integration
-- [ ] Interactive hyperlink editing
+- Working on [several documents](https://github.com/roblillack/pure/issues/81) at once
+- [Spell checking](https://github.com/roblillack/pure/issues/7)
+- [PDF output and printing](https://github.com/roblillack/pure/issues/9)
+- Pressing Enter in the middle of a code block splits it. Use Shift+Enter or Ctrl+J to add a line.
 
 ## Documentation
 
 - **[User Guide](USER-GUIDE.md)** - Comprehensive documentation for all features
 - **[Architecture](ARCHITECTURE.md)** - Technical overview of editor internals
-- **[FTML Specification](https://github.com/roblillack/ftml)** - Format details
 - **[tdoc Library](https://github.com/roblillack/tdoc)** - Document handling library
 
-## Building from Source
+## Development
 
 ```bash
-# Clone the repository
-git clone https://github.com/roblillack/pure.git
-cd pure
-
-# Build release version
-cargo build --release
+# Build and run
+cargo run -- document.md
 
 # Run tests
 cargo test
 
-# Run benchmarks
-cargo bench
+# Measure how fast the cursor moves through a document
+cargo run --release --example bench_cursor -- USER-GUIDE.md
 
 # Watch the scripted demo play out live in your terminal
 cargo run --example demo
 
 # Re-record the demo GIF and the screenshots from the same script
 cargo run --release --example demo --features recorder
-
-# The binary will be in target/release/pure
-./target/release/pure
 ```
 
 ## Use Cases
@@ -398,11 +322,11 @@ Pure is ideal for:
 Pure embraces several design principles:
 
 1. **Structure over Syntax**: Work with document elements, not markup syntax
-2. **Keyboard Efficiency**: Every feature accessible via keyboard shortcuts
+2. **Keyboard Efficiency**: Every feature accessible from the keyboard
 3. **Visual Clarity**: See your formatted document, not raw markup (unless you want to with F9)
-4. **Format Preservation**: Lossless round-trips in FTML, edits to Markdown files that leave the rest of the file untouched, and honesty about what other formats can't preserve
+4. **Format Preservation**: Edits to Markdown, AsciiDoc, and HTML files leave the rest of the file untouched
 5. **Terminal Native**: Built for terminal use, not a web editor in disguise
-6. **Git Friendly**: FTML format designed for version control
+6. **Git Friendly**: Small edits make small diffs
 
 ## Screenshots
 
@@ -412,7 +336,7 @@ A document with headings, lists and inline styles, edited in place.
 
 The format menu (`Esc`) sets paragraph types and inline styles from the keyboard.
 
-![The format menu open over a selection, listing structure, paragraph type and inline style entries with their shortcuts](screenshots/2-context-menu.png)
+![The format menu open over a selection, listing paragraph type, nesting and inline style entries with their shortcuts](screenshots/2-context-menu.png)
 
 Turning a word into a link (`Ctrl+K`).
 
@@ -425,7 +349,7 @@ Reveal Codes shows exactly where formatting starts and ends.
 ## Related Projects
 
 - **[tdoc](https://github.com/roblillack/tdoc)** - The document handling library powering Pure
-- **[ftml (Go)](https://github.com/roblillack/ftml)** - Original FTML implementation in Go
+- **[rutle](https://github.com/roblillack/rutle)** - The editor and layout engine powering Pure
 
 ## License
 
@@ -437,12 +361,10 @@ Contributions are welcome! Pure is under active development. Please see the [iss
 
 Areas where contributions would be especially valuable:
 
-- Clipboard integration
-- Find and replace functionality
-- Additional export formats
-- Performance optimizations
+- Anything listed under [Not There Yet](#not-there-yet)
+- Testing on more terminals, for the [compatibility table](#terminal-compatibility)
 - Documentation improvements
 
 ## Acknowledgments
 
-Pure is inspired by classic word processors like WordPerfect, bringing their structured editing approach to modern terminal environments. The FTML format and document handling are powered by [tdoc](https://github.com/roblillack/tdoc).
+Pure is inspired by classic word processors like WordPerfect, bringing their structured editing approach to modern terminal environments.

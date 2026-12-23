@@ -1,6 +1,6 @@
 # Pure User's Guide
 
-A modern terminal-based word processor for editing FTML and Markdown documents
+A modern terminal-based word processor for Markdown, HTML, and other structured text documents
 
 ---
 
@@ -10,11 +10,7 @@ Pure is a modern terminal-based word processor that brings structured document e
 
 ### What You Need to Know
 
-Pure reads and writes several document formats and picks one from the file extension:
-
-**FTML (Formatted Text Markup Language)** (`.ftml`) is a strict subset of HTML5, designed for simplicity and ease of processing. FTML files are valid HTML that can be opened in any web browser.
-
-**Markdown** (`.md`), **AsciiDoc** (`.adoc`), **HTML** (`.html`), and **Gemini** (`.gmi`) are supported as well. A document is always saved back in the format it was opened in, unless you choose a different extension with Save As.
+Pure reads and writes several document formats and picks one from the file extension: **Markdown** (`.md`), **AsciiDoc** (`.adoc`), **HTML** (`.html`), **Gemini** (`.gmi`), and **FTML** (`.ftml`). A document is always saved back in the format it was opened in, unless you choose a different extension with Save As. See [Document Format](#document-format) for what each of them can store.
 
 ### Documentation for Pure
 
@@ -34,14 +30,14 @@ The alphabetically-arranged, task-oriented sections in the Reference provide det
 
 ### Installation
 
-Pure can be installed from source or from Crates.io.
+Pure can be installed from Crates.io or from source. There are also binaries for Linux, macOS, and Windows on the [releases page](https://github.com/roblillack/pure/releases).
 
 #### From Crates.io
 
 If you have Rust installed, install Pure with:
 
 ```
-cargo install pure
+cargo install pure-tui
 ```
 
 #### From Source
@@ -51,11 +47,10 @@ To build and install from source:
 ```
 git clone https://github.com/roblillack/pure.git
 cd pure
-cargo build --release
-cargo install --path .
+cargo install --locked --path .
 ```
 
-Your system must have Rust and Cargo installed. Contact your system administrator if you need assistance with installation.
+The command is called `pure`. If your shell can't find it, add Cargo's installation directory (usually `~/.cargo/bin`) to your `PATH`.
 
 ---
 
@@ -70,19 +65,13 @@ First, open your terminal. Then follow one of the procedures below:
 **To edit an existing document:**
 
 ```
-pure document.ftml
+pure document.md
 ```
 
 **To create a new document:**
 
 ```
-pure newfile.ftml
-```
-
-You can also open Markdown files:
-
-```
-pure document.md
+pure newfile.md
 ```
 
 **To start with a new, untitled document:**
@@ -108,7 +97,7 @@ When you start Pure, you see the editing screen.
 │                                                            │
 │                                                            │
 └────────────────────────────────────────────────────────────┘
-  Document (1 of 1)  │  Line 1  │  Position 1
+  1:1 notes.md Text, 1 lines, 0 words      Esc:Format F10:Menu
          Status line
 ```
 
@@ -116,11 +105,10 @@ The **cursor** points to the current position in your document. It shows where t
 
 The **status line** displays information about your document and cursor position:
 
-- The document number if you have multiple documents open
-- The current line number
-- The cursor position on the line
-
-The status line displays the document's filename — or "Untitled" before the document has been saved for the first time.
+- The line and column of the cursor
+- The name of the file, or "Untitled" before the document has been saved for the first time. A `*` behind it means that there are unsaved changes.
+- The type of the paragraph at the cursor, what it is nested in, and its inline styles
+- The number of lines and words
 
 ### Document Structure
 
@@ -135,6 +123,8 @@ Pure documents are made up of **paragraphs**. Each paragraph has a type:
 - **Checklist** - Task list items with checkboxes
 - **Definition List** - Terms paired with their definitions
 - **Horizontal Rule** - A thematic break between sections (Insert menu)
+- **Table** - Rows and columns (F2)
+- **Alert** - A note, tip, important note, warning, or caution
 
 Within paragraphs, you can apply **inline styles** to text:
 
@@ -144,7 +134,8 @@ Within paragraphs, you can apply **inline styles** to text:
 - **Strikethrough** - Deleted or deprecated text
 - **Highlight** - Highlighted text
 - **Code** - Inline code or monospaced text
-- **Hyperlink** - Text linked to a URL
+- **Hyperlink** - Text linked to a URL, a file, or a heading
+- **Image** and **Footnote** - See [Markdown Support](#markdown-support)
 
 ### Keys to Know
 
@@ -188,7 +179,7 @@ Move the cursor up, down, left, and right.
 Pure supports mouse interaction including clicking to position the cursor, selecting text, double-clicking to select words, triple-clicking to select paragraphs, and scrolling to navigate through your document.
 
 **Return** or **Enter**
-Inserts a paragraph break, creating a new paragraph of the same type as the current one.
+Starts a new paragraph, or a new item in a list. After a heading or a code block, this is a text paragraph.
 
 **Shift+Enter** or **Ctrl+Enter**
 Inserts a newline within the current paragraph without creating a new paragraph.
@@ -276,7 +267,7 @@ You can emphasize important words by applying inline styles.
 
 2. Press **Esc** to open the context menu.
 
-3. Navigate to "Toggle bold" using the arrow keys and press **Enter**.
+3. Navigate to "Bold" using the arrow keys and press **Enter**.
    (You can also press **b** directly from the context menu, or **Ctrl+B** without opening it)
 
 4. Type **very** again. The new text appears in bold.
@@ -297,7 +288,7 @@ Alternatively, you can select existing text and apply formatting to it:
 
 Let's add a list of items to your document.
 
-1. Press **Ctrl+P** to create a new paragraph at the same level as the current one.
+1. Move the cursor to the end of the document and press **Enter** to create a new paragraph.
 
 2. Type: **We should consider the following locations:**
 
@@ -317,7 +308,7 @@ Let's add a list of items to your document.
 
 You can also create checklists for tasks or to-do items.
 
-1. Press **Ctrl+P** to create a new paragraph.
+1. Press **Enter** twice to end the list.
 
 2. Type: **Action items:**
 
@@ -331,7 +322,7 @@ You can also create checklists for tasks or to-do items.
 
 7. Press **Enter** and type: **Prepare budget estimates**
 
-To check off an item, position your cursor on the item and use the context menu to toggle its checked state.
+To check off an item, position your cursor on the item and press **Esc**, then **Enter**.
 
 ### Saving Your Document
 
@@ -341,7 +332,7 @@ Now that you've created a document, save it:
 
 2. Since this is a new document, the Save As dialog opens to ask for a filename.
 
-3. Type: **study-abroad.ftml** and press **Enter**.
+3. Type: **study-abroad.md** and press **Enter**.
 
 Your document is saved.
 
@@ -353,7 +344,7 @@ When you finish working on your document:
 
 2. If you have unsaved changes, Pure will ask if you want to save.
 
-3. Press **y** to save or **n** to exit without saving.
+3. Press **s** to save, **d** to discard the changes, or **Esc** to keep editing.
 
 ---
 
@@ -411,7 +402,7 @@ Many terminals send the same code for Ctrl+I and Tab. Pure then treats it as Tab
 
 1. Press **Esc** to open the context menu.
 
-2. Navigate to the style you want to apply (e.g., "Toggle bold").
+2. Navigate to the style you want to apply (e.g., "Bold").
 
 3. Press **Enter** to activate the style.
 
@@ -544,9 +535,7 @@ The item's checkbox updates to reflect its new state.
 
 #### Additional Information
 
-Each checklist item can be checked or unchecked independently. Checklist items are saved with their checked/unchecked state in the FTML format.
-
-When exporting to Markdown, checked items appear as `[x]` and unchecked items as `[ ]`.
+Each checklist item can be checked or unchecked independently. In Markdown, checked items appear as `[x]` and unchecked items as `[ ]`.
 
 ---
 
@@ -566,9 +555,9 @@ When exporting to Markdown, checked items appear as `[x]` and unchecked items as
 
 4. Type or paste your code.
 
-5. Press **Shift+Enter** or **Ctrl+Enter** to create new lines within the code block.
+5. Press **Shift+Enter** or **Ctrl+J** to create new lines within the code block. **Enter** splits the block.
 
-6. Press **Ctrl+P** to create a new paragraph after the code block.
+6. Press **Enter** at the end of the code block to create a new paragraph after it.
 
 #### To convert text to a code block:
 
@@ -590,11 +579,31 @@ The language is shown in the line above the code. Only Markdown and HTML files c
 
 #### Additional Information
 
-Code blocks preserve exact spacing and indentation. Unlike regular text paragraphs, code blocks do not wrap—long lines extend beyond the visible area.
+Code blocks preserve exact spacing and indentation. Unlike regular text paragraphs, code blocks do not wrap. Lines that are wider than the window scroll with the cursor, and show a marker where they continue.
 
 Use code blocks for programming code, command-line examples, or any text where exact formatting must be preserved.
 
 For inline code within a paragraph (like variable names), use the inline code style instead of a code block.
+
+---
+
+### Configuration
+
+**Purpose:** Change how Pure behaves.
+
+Pure reads its settings from `~/.config/pure/config.toml` when it starts, on all platforms. If `XDG_CONFIG_HOME` is set, that directory is used instead of `~/.config`. The file is optional. If it is missing or contains an invalid setting, Pure uses the defaults.
+
+#### Settings:
+
+**caret_affinity** (default: `true`) - Whether the cursor stops on both sides of the edge of a link or an inline style, so that you can choose whether the text you type there belongs to it. Set it to `false` to cross these edges with a single key press:
+
+```toml
+caret_affinity = false
+```
+
+#### Colors:
+
+Pure adapts its colors to the background of the terminal. Set the environment variable `NO_COLOR` to turn colors off and only use ASCII characters for lines.
 
 ---
 
@@ -645,18 +654,18 @@ Below the paragraph types the menu lists the two nesting actions:
 - **,** - **Select Outer**: select the block at the cursor, or the one around the selected block
 - **.** - **Select Inner**: go back to the block inside the selected one
 
-#### Inline Styles (Current and Planned):
+#### Inline Styles:
 
-The context menu provides access to inline text formatting:
+- **b** - Bold
+- **i** - Italic
+- **u** - Underline
+- **Shift+C** - Code
+- **Shift+H** - Highlight
+- **Shift+X** - Strikethrough
+- **k** - Edit Link...
+- **\\** - Clear Formatting
 
-- Bold
-- Italic
-- Underline
-- Strikethrough
-- Highlight
-- Code
-- Hyperlink (coming soon)
-- Clear formatting (coming soon)
+At the end of the menu are **Cut** (**x**), **Copy** (**c**), and **Paste** (**v**). At a table, a code block, or a checklist item, the first entry edits the table or the language, or checks the item.
 
 #### Additional Information
 
@@ -714,7 +723,7 @@ With nothing selected, Ctrl+C is ignored and Ctrl+X only reports that there is n
 #### Word-by-Word Movement:
 
 **Ctrl+Left** - Move to the beginning of the previous word
-**Ctrl+Right** - Move to the beginning of the next word
+**Ctrl+Right** - Move to the end of the current or next word
 
 #### Line-by-Line Movement:
 
@@ -728,8 +737,8 @@ With nothing selected, Ctrl+C is ignored and Ctrl+X only reports that there is n
 
 #### Page-by-Page Movement:
 
-**PageUp** - Scroll up one page
-**PageDown** - Scroll down one page
+**PageUp** - Move up one page
+**PageDown** - Move down one page
 
 #### Paragraph-by-Paragraph Movement:
 
@@ -738,7 +747,7 @@ With nothing selected, Ctrl+C is ignored and Ctrl+X only reports that there is n
 
 #### Additional Information
 
-Word-by-word movement (Ctrl+Left/Right) is especially useful for navigating and editing quickly. The cursor stops at the beginning of each word and skips over whitespace.
+Word-by-word movement (Ctrl+Left/Right) is especially useful for navigating and editing quickly. The cursor skips over whitespace, and stops at the beginning of a word when moving left and at its end when moving right.
 
 Visual lines may differ from logical paragraphs. A single paragraph can span multiple visual lines due to word wrapping. Home and End move within the visual line, not the entire paragraph.
 
@@ -840,10 +849,8 @@ Markdown (a term, then `: definition` on the following line). Markdown folds
 consecutive term lines into one term, so a multi-term item comes back intact only
 from HTML.
 
-**Saving as FTML flattens a definition list.** FTML has no `<dl>` element, so
-each term and each definition paragraph is written as an ordinary paragraph. The
-text is all still there, but reopening the file gives you paragraphs, not a list.
-Save as `.html` or `.md` to keep the structure.
+Save as `.md`, `.adoc`, or `.html` to keep a definition list. In the other formats,
+the terms and definitions become ordinary text.
 
 ---
 
@@ -933,48 +940,31 @@ Making a new edit after undoing discards the redo history.
 
 ### Document Format
 
-**Purpose:** Understand how Pure stores and represents documents.
+**Purpose:** Know what is kept when you save a document.
 
-#### FTML Format
+Pure picks the format from the file extension, both when opening and when saving a document.
 
-FTML (Formatted Text Markup Language) is a strict subset of HTML5. When you save a document with a `.ftml` extension, Pure creates a valid HTML5 file.
+#### Markdown, AsciiDoc, and HTML
 
-FTML documents contain:
+Everything you didn't edit stays exactly as it was in the file, including line breaks, comments, and markup Pure doesn't understand. Only the paragraphs you edited are written anew, also inside of lists and quotes. A table or definition list counts as one paragraph.
 
-- A standard HTML5 document structure
-- Semantic paragraph elements (h1-h3, p, blockquote, pre, ul, ol)
-- Inline formatting elements (strong, em, u, del, mark, code, a)
-- Proper nesting and structure
+- **Markdown:** Markup in the paragraphs you edit is kept, too. Footnotes are numbered in the order the text refers to them. See [Markdown Support](#markdown-support).
+- **AsciiDoc:** Sidebars and examples show up as quotes, and included files as links.
+- **HTML:** Images are kept in the paragraphs you edit, but other markup Pure doesn't understand is lost there.
 
-#### Advantages of FTML:
+#### Other Formats
 
-**Browser Compatible** - FTML files can be opened directly in any web browser for viewing or printing.
+These are much simpler formats, and always written anew as a whole. Tables, definition lists, footnotes, alerts, and images are turned into plain text, quotes, or links. Headings below level 3 are saved as Heading 3, and code block languages and document properties are dropped. Gemini has no inline styles and no links within a text either.
 
-**Version Control Friendly** - FTML's line-based structure works well with Git and other version control systems.
+Pure does not warn you about this, so keep the original when you convert a document.
 
-**Simple and Predictable** - FTML allows only one way to express each formatting concept, making it easy to process programmatically.
+#### To convert a document:
 
-**Future-Proof** - As valid HTML5, FTML files remain accessible even without Pure.
+Choose **Save As...** from the File menu, and give the file the extension of the new format. When converting between Markdown, AsciiDoc, and HTML, only this gets lost:
 
-#### Markdown Format
-
-Pure can open and save Markdown files. When you open a `.md` file, Pure converts it to its internal document representation; when you save, it converts that back to Markdown syntax.
-
-#### Supported Markdown Features:
-
-- Headings (# ## ###)
-- Bold (**text**) and italic (_text_)
-- Ordered and unordered lists
-- Checklists (- [ ] item)
-- Code blocks (`code`)
-- Block quotes (> text)
-- Links [text](url)
-- Definition lists (a term, then `: definition` on the next line)
-- Horizontal rules (---)
-
-#### Limitations:
-
-Some Pure features may not have direct Markdown equivalents. When exporting to Markdown, these features may be approximated or simplified.
+- The languages of code blocks, in AsciiDoc files
+- The alignment of table columns, which only Markdown files store
+- Markup Pure doesn't understand
 
 ---
 
@@ -1003,7 +993,7 @@ Ensure you've saved your document with Ctrl+S before exiting. If there are no un
 
 If you have made changes to your document since the last save, Pure will always give you the opportunity to save before exiting. This prevents accidental loss of work.
 
-Currently, Pure works with one document at a time. Future versions may support multiple documents, in which case the exit process will ensure all documents are saved.
+Pure works with one document at a time.
 
 ---
 
@@ -1033,78 +1023,6 @@ The new text gets the formatting of the old one. This works in tables, too. Text
 
 ---
 
-### FTML Format
-
-**Purpose:** Understand the FTML document format.
-
-FTML (Formatted Text Markup Language) is a lightweight document format designed for simplicity and ease of processing. As a strict subset of HTML5, FTML remains fully compatible with standard web technologies while being far easier to parse and work with programmatically.
-
-#### Key Features:
-
-**Simple Structure** - FTML includes only essential formatting options, avoiding the complexity of full HTML.
-
-**HTML-Compatible** - Every valid FTML document is a valid HTML5 document that can be opened in any web browser.
-
-**Diffable** - FTML is designed to work well with version control systems. Documents are line-based and formatted consistently.
-
-**Unambiguous** - FTML typically allows only one way to express a formatting concept, making documents predictable and easy to process.
-
-#### FTML Elements:
-
-**Paragraph Types:**
-
-- `<p>` - Text paragraphs
-- `<h1>`, `<h2>`, `<h3>` - Headings
-- `<blockquote>` - Quotations
-- `<pre>` - Code blocks
-- `<ul><li>` - Bullet lists
-- `<ol><li>` - Numbered lists
-- `<ul class="checklist"><li>` - Checklist items
-
-FTML has **no** thematic-break or definition-list element. A document containing
-horizontal rules or definition lists loses them when saved as `.ftml`: rules are
-dropped, and a definition list's terms and definitions are written as ordinary
-paragraphs. Save as `.html` (or `.md`) to keep either one.
-
-**Inline Styles:**
-
-- `<strong>` - Bold
-- `<em>` - Italic
-- `<u>` - Underline
-- `<del>` - Strikethrough
-- `<mark>` - Highlight
-- `<code>` - Inline code
-- `<a>` - Hyperlinks
-
-#### Example FTML Document:
-
-```html
-<!DOCTYPE html>
-<html>
-  <head>
-    <meta charset="utf-8" />
-    <title>Document Title</title>
-  </head>
-  <body>
-    <h1>Study Abroad Program</h1>
-    <p>
-      I wanted to follow up on our discussion about starting a
-      <strong>study abroad program</strong>.
-    </p>
-    <ul>
-      <li>Italy - Focus on Renaissance art</li>
-      <li>Japan - Study language and culture</li>
-    </ul>
-  </body>
-</html>
-```
-
-#### Additional Information
-
-For the full FTML specification and the accompanying Rust library, see the tdoc project at https://github.com/roblillack/tdoc.
-
----
-
 ### Headings
 
 **Purpose:** Create hierarchical document structure with headings.
@@ -1114,6 +1032,7 @@ For the full FTML specification and the accompanying Rust library, see the tdoc 
 - Esc, then 1 (Heading 1)
 - Esc, then 2 (Heading 2)
 - Esc, then 3 (Heading 3)
+- Esc, then 4 (Heading 4)
 
 #### To create a heading:
 
@@ -1121,7 +1040,7 @@ For the full FTML specification and the accompanying Rust library, see the tdoc 
 
 2. Press **Esc** to open the context menu.
 
-3. Press **1** for Heading 1, **2** for Heading 2, or **3** for Heading 3.
+3. Press **1**, **2**, **3**, or **4** for a heading of this level, or select **Heading 5** or **Heading 6** with the arrow keys.
 
 The paragraph becomes a heading at the selected level.
 
@@ -1135,7 +1054,7 @@ Press **Ctrl+G**, or choose **Go to Heading...** from the View menu. It lists al
 
 **Heading 2** - Subsections within major sections.
 
-**Heading 3** - Sub-subsections or minor headings.
+**Heading 3** to **Heading 6** - Sub-subsections and minor headings.
 
 #### To convert a heading back to regular text:
 
@@ -1148,8 +1067,6 @@ The heading becomes a regular text paragraph.
 #### Additional Information
 
 Use headings to create a logical document structure. Headings make documents easier to scan and understand.
-
-In FTML, headings are represented as `<h1>`, `<h2>`, and `<h3>` elements. When exported to Markdown, they become `#`, `##`, and `###` respectively.
 
 Headings can contain inline formatting like bold and italic text.
 
@@ -1190,44 +1107,6 @@ splitting it; inserting one mid-paragraph splits the paragraph around it.
 In the terminal a rule is drawn as a centered `───── • ─────` ornament. In
 Markdown it is written as `---`, and in HTML as `<hr>`.
 
-**Saving as FTML drops horizontal rules.** FTML has no thematic-break element, so
-rules are left out of the file entirely and are gone when you reopen it. Save as
-`.html` or `.md` to keep them.
-
----
-
-### Hyperlinks
-
-**Purpose:** Create clickable links to web pages or other documents.
-
-**Status:** Hyperlinks are supported in FTML documents and can be created and edited. Full editing interface is under development.
-
-#### Hyperlink Structure:
-
-A hyperlink consists of two parts:
-
-- **Link text** - The visible text the user clicks
-- **URL** - The destination address
-
-#### Current Capabilities:
-
-Pure can read and display existing hyperlinks in FTML documents. The link text appears in your document and the URL is preserved in the file.
-
-#### Planned Features:
-
-Future versions of Pure will include:
-
-- Interactive link creation through the context menu
-- Link editing to change URLs
-- Visual indication of links in the editor
-- Quick keyboard shortcut for adding links (Esc, then k)
-
-#### Additional Information:
-
-In FTML, hyperlinks are represented as `<a href="url">text</a>` elements.
-
-In Markdown export, hyperlinks appear as `[text](url)`.
-
 ---
 
 ### Insert Text
@@ -1267,13 +1146,13 @@ Paragraphs” and “Lists”.
 
 Press **Enter** or **Return**.
 
-A new paragraph of the same type as the current paragraph is created.
+This creates a new paragraph, or a new item in a list.
 
-#### To insert a paragraph break as a sibling:
+#### To insert a paragraph into the same list item:
 
 Press **Ctrl+P**.
 
-This is useful when you're inside a nested structure (like a list item that contains multiple paragraphs) and want to create a new item at the same level.
+This adds another paragraph to the list item, quote, or definition the cursor is in, while **Enter** starts a new list item.
 
 #### Additional Information:
 
@@ -1402,9 +1281,7 @@ these are about the block as a whole:
 
 #### To end a list:
 
-1. At the end of your last list item, press **Enter** to create a new item.
-
-2. Press **Esc**, then press **0** to convert it to a regular text paragraph.
+Press **Enter** at the end of your last list item to create a new item, and **Enter** again to turn it into a regular text paragraph.
 
 The list ends and you can continue with regular text.
 
@@ -1420,9 +1297,7 @@ The entire list converts to the new type.
 
 Lists can be nested (lists within lists). Position your cursor in a list item and create nested content as needed.
 
-List items can contain multiple paragraphs. Use Shift+Enter to create line breaks within an item, or use standard paragraph formatting for complex list items.
-
-In FTML, bullet lists are `<ul><li>` and numbered lists are `<ol><li>`. When exporting to Markdown, bullet lists use `-` or `*` and numbered lists use `1.`, `2.`, etc.
+List items can contain multiple paragraphs. Use **Shift+Enter** to create line breaks within an item, and **Ctrl+P** to add a paragraph to it.
 
 Adjacent lists of the same type are automatically merged. To create separate lists, place a non-list paragraph between them.
 
@@ -1432,7 +1307,7 @@ Adjacent lists of the same type are automatically merged. To create separate lis
 
 **Purpose:** Import and export Markdown documents.
 
-Pure provides full support for opening and saving Markdown files, allowing you to work with existing Markdown documents or export your work to Markdown format.
+Pure shows Markdown files as formatted text. When you save one, only the paragraphs you edited are written anew, and the rest of the file stays exactly as it was.
 
 #### To open a Markdown file:
 
@@ -1440,13 +1315,9 @@ Pure provides full support for opening and saving Markdown files, allowing you t
 pure document.md
 ```
 
-Pure converts the Markdown to its internal document representation, allowing you to edit it with all of Pure's features.
-
 #### To export to Markdown:
 
-Currently, you must manually specify the `.md` extension when saving. Future versions may provide an explicit export command.
-
-When saving as `.md`, Pure converts the document structure to Markdown syntax.
+Choose **Save As...** from the File menu, and give the file the extension `.md`.
 
 #### Supported Markdown Features:
 
@@ -1478,6 +1349,9 @@ When saving as `.md`, Pure converts the document structure to Markdown syntax.
 **Links**
 `[text](url)` → Hyperlink
 
+**Other**
+Tables, images, footnotes, alerts such as `> [!NOTE]`, definition lists (a term, then `: definition` on the next line), and horizontal rules (`---`)
+
 #### To insert or edit an image:
 
 Choose **Image...** from the Insert menu, and enter the path or URL of the image and a text that describes it. An image is shown as **▣** and its text. This also works in HTML files.
@@ -1504,17 +1378,9 @@ HTML is shown in gray and can only be selected as a whole. To change one, move t
 
 #### Limitations:
 
-Some Pure features may not have exact Markdown equivalents:
+HTML in a Markdown file is only shown as its source. Underlined text is written as `<u>`, as Markdown has no markup for it.
 
-- Underline, strikethrough, and highlight may not be preserved in all Markdown variants
-- Complex nested structures may be simplified
-- Some formatting details may be lost in conversion
-
-Inline HTML is only shown as its source.
-
-#### Additional Information:
-
-Saving can reformat or rewrap a Markdown file. If you work primarily with Markdown files, consider keeping your original `.md` files under version control so you can review what changed.
+The paragraphs you edit are written in Pure's own style, so their lines can be wrapped differently than before.
 
 ---
 
@@ -1530,7 +1396,7 @@ Each property has a name and a value. You can use any names you like. Where they
 - **AsciiDoc:** the attributes in the header, for example `:lang: en`
 - **HTML:** the `<title>` and `<meta name="...">` elements in the head of the page
 
-FTML and Gemini files have no place for properties, and lose them when you save a document in these formats.
+The other formats have no place for properties, which are lost when you save a document in them.
 
 #### To edit the properties:
 
@@ -1558,10 +1424,10 @@ Some front matter uses YAML features that Pure can't edit safely. In this case, 
 The menu bar stays hidden while you write. When activated, it appears at the top of the screen with these menus:
 
 - **File** - New (Ctrl+N), Open... (Ctrl+O), Save (Ctrl+S), Save As..., Document Properties..., Quit (Ctrl+Q)
-- **Edit** - Undo (Ctrl+Z), Redo (Ctrl+Y), Cut (Ctrl+X), Copy (Ctrl+C), Paste (Ctrl+V), Select All (Ctrl+Shift+A)
-- **Insert** - Line Break (Ctrl+J), Sibling Paragraph (Ctrl+P), Horizontal Rule
-- **Format** - Formatting Menu (Esc or Ctrl+Space), Bold (Ctrl+B), Italic (Ctrl+I, or Esc I), Underline (Ctrl+U)
-- **View** - Reveal Codes (F9)
+- **Edit** - Undo (Ctrl+Z), Redo (Ctrl+Y), Cut (Ctrl+X), Copy (Ctrl+C), Paste (Ctrl+V), Select All (Ctrl+Shift+A), Select Outer (Esc ,), Select Inner (Esc .), Move Up (Alt+Up), Move Down (Alt+Down), Find and Replace... (Ctrl+F), Find Next (F3), Check Links...
+- **Insert** - Line Break (Ctrl+J), Sibling Paragraph (Ctrl+P), Horizontal Rule, Table... (F2), Image..., Footnote (F4)
+- **Format** - Formatting Menu (Esc or Ctrl+Space), Bold (Ctrl+B), Italic (Ctrl+I, or Esc I), Underline (Ctrl+U), Alert... (Esc A), Code Language..., Edit Markup...
+- **View** - Reveal Codes (F9), Go to Heading... (Ctrl+G)
 
 #### To open the menu bar:
 
@@ -1695,7 +1561,7 @@ Pure distinguishes between newlines (line breaks within a paragraph) and paragra
 
 Press **Enter** or **Return**.
 
-A new paragraph is created. The new paragraph has the same type as the current paragraph (e.g., if you're in a text paragraph, you get a new text paragraph; if you're in a bullet list, you get a new bullet item).
+A new paragraph is created. In a list, this is a new item, and in a quote, it is another paragraph of the quote. Press **Enter** again to leave the list or quote. After a heading or a code block, you get a text paragraph.
 
 #### To insert a newline within a paragraph:
 
@@ -1709,22 +1575,15 @@ Use newlines when you want to break a line in the middle of a paragraph, such as
 - Breaking long list items into multiple lines
 - Formatting addresses
 
-#### To insert a paragraph break as a sibling:
+#### To insert a paragraph into the same list item:
 
 Press **Ctrl+P**.
 
-This creates a new paragraph at the same structural level as the current paragraph. This is especially useful inside nested structures.
-
-For example, if you're editing a paragraph inside a list item, **Enter** would create a new paragraph inside the same list item, while **Ctrl+P** creates a new list item.
+This creates a new paragraph next to the current one. If you are in a list item, **Enter** starts a new item, while **Ctrl+P** adds a paragraph to the same one.
 
 #### Additional Information:
 
 Understanding the difference between newlines and paragraph breaks is key to mastering Pure.
-
-In FTML:
-
-- Paragraph breaks create new HTML elements (`<p>`, `<li>`, etc.)
-- Newlines within paragraphs are represented as `<br>` elements
 
 In Markdown:
 
@@ -1737,15 +1596,9 @@ In Reveal Codes mode (F9), you can see exactly where paragraph breaks occur in y
 
 ### Open a Document
 
-**Purpose:** Load an existing FTML or Markdown document for editing.
+**Purpose:** Load an existing document for editing.
 
 #### To open a document when starting Pure:
-
-```
-pure filename.ftml
-```
-
-or
 
 ```
 pure filename.md
@@ -1769,11 +1622,11 @@ If the current document has unsaved changes, Pure asks whether to save them firs
 
 #### Supported File Types:
 
-**FTML files** (.ftml)
-**HTML files** (.html, .htm, .xhtml)
-**Markdown files** (.md, .markdown, .mkd, .mdown, .mdtxt)
-**AsciiDoc files** (.adoc, .asciidoc, .asc)
-**Gemini files** (.gmi, .gemini)
+- **Markdown** (.md, .markdown, .mkd, .mdown, .mdtxt)
+- **AsciiDoc** (.adoc, .asciidoc, .asc)
+- **HTML** (.html, .htm, .xhtml)
+- **Gemini** (.gmi, .gemini)
+- **FTML** (.ftml), a small subset of HTML
 
 #### Additional Information:
 
@@ -1801,7 +1654,7 @@ Pure documents are composed of paragraphs, and each paragraph has a type that de
 
 **Heading 3** (Esc, 3) - Minor headings
 
-**Heading 4** (Esc, 4), **Heading 5**, and **Heading 6** - For even smaller sections. FTML and Gemini files only have three levels, so these are saved as Heading 3 there.
+**Heading 4** (Esc, 4), **Heading 5**, and **Heading 6** - For even smaller sections. Only Markdown, AsciiDoc, and HTML files have them, the other formats save them as Heading 3.
 
 **Quote** (Esc, 5) - Block quotations
 
@@ -1860,9 +1713,9 @@ Changing from a list type to a non-list type (like text or heading) may restruct
 
 4. Type the quoted text.
 
-5. Press **Enter** to continue the quote on a new line.
+5. Press **Enter** to add another paragraph to the quote.
 
-6. To end the quote, press **Esc** then **0** to convert to regular text.
+6. To end the quote, press **Enter** again.
 
 #### To convert existing text to a quote:
 
@@ -1888,9 +1741,7 @@ Block quotes are typically used for:
 - Excerpts from documents
 - Highlighted or offset text
 
-In FTML, quotes are represented as `<blockquote>` elements.
-
-In Markdown export, quotes appear with `>` at the beginning of each line.
+In Markdown, quotes appear with `>` at the beginning of each line.
 
 Quotes can contain inline formatting (bold, italic, etc.) and can span multiple paragraphs.
 
@@ -1935,8 +1786,6 @@ Reveal Codes helps you:
 
 **Edit Precisely** - Position your cursor exactly at formatting boundaries
 
-**Learn FTML Structure** - Understand how your document is structured internally
-
 #### To edit in Reveal Codes mode:
 
 You can edit text normally while in Reveal Codes mode. The visible codes help you see exactly where you're inserting text and what formatting will apply.
@@ -1947,7 +1796,7 @@ To position your cursor at a specific formatting boundary, use the arrow keys to
 
 Reveal Codes is inspired by WordPerfect's famous Reveal Codes feature, which allowed users to see and edit the underlying formatting codes in their documents.
 
-The visible codes in Pure are representations of the FTML structure. They show where HTML tags like `<b>`, `<i>`, and `<code>` begin and end in the underlying document.
+The codes look the same in all file formats. They are not the markup in the file.
 
 ---
 
@@ -1979,27 +1828,13 @@ If the chosen name already belongs to another file, Pure asks you to press Enter
 
 #### Filename Extensions:
 
-**For FTML documents:** Use the `.ftml` extension
-
-```
-study-abroad.ftml
-```
-
-**For Markdown documents:** Use the `.md` extension
-
-```
-notes.md
-```
-
-**For AsciiDoc documents:** Use the `.adoc` extension. **For HTML documents:** Use the `.html` extension. **For Gemini documents:** Use the `.gmi` extension.
-
-Pure determines the save format based on the file extension. A name with any other extension, or none, is refused and the document is not saved.
+The extension picks the format: `.md` for Markdown, `.adoc` for AsciiDoc, `.html` for HTML, `.gmi` for Gemini, and `.ftml` for FTML. A name with any other extension, or none, is refused and the document is not saved.
 
 #### Additional Information:
 
-Pure saves your document in the format indicated by the filename extension. If you open a `.md` file, edit it, and save it, Pure saves it back as Markdown.
+To convert a document, save it with a different extension. See [Document Format](#document-format) for what gets lost.
 
-If you want to convert a Markdown document to FTML, open the `.md` file and save it with a `.ftml` extension.
+If another program changed the file since you opened it, Pure asks before it overwrites these changes.
 
 Pure saves documents with proper UTF-8 encoding, ensuring international characters are preserved correctly.
 
@@ -2073,7 +1908,7 @@ Lists and quotes are not split: the table is placed above when the cursor is at 
 
 **Ctrl+Shift+A** - Select everything
 
-**PageUp** / **PageDown** - Scroll viewport up/down by one page
+**PageUp** / **PageDown** - Move up/down by one page
 
 **Ctrl+Up** / **Ctrl+Down** - Move to the previous/next paragraph, or select the previous/next block if one is selected
 
@@ -2109,6 +1944,8 @@ definition
 **F2** - Edit the table, or insert one
 
 **F4** - Insert or edit a footnote
+
+**Ctrl+K** - Edit the link, image, or code block language at the cursor, or insert a link
 
 **Ctrl+Z** - Undo last change
 
@@ -2146,6 +1983,8 @@ definition
 
 **3** - Heading 3
 
+**4** - Heading 4
+
 **5** - Quote
 
 **6** - Code block
@@ -2156,7 +1995,9 @@ definition
 
 **9** - Checklist
 
-**Definition List** - no number; arrow down to it in the context menu
+**a** - Alert (opens a menu)
+
+**Heading 5**, **Heading 6**, **Definition List** - no number; arrow down to them in the context menu
 
 ### Menu Bar
 
@@ -2194,11 +2035,6 @@ Visit the repository for:
 - Source code
 - Contributing guidelines
 
-**FTML Specification**
-https://github.com/roblillack/tdoc
-
-Learn about the FTML format and the tdoc library that powers Pure's document handling.
-
 ### About Pure
 
 Pure is developed by Rob Lillack and contributors. It is released under the MIT License.
@@ -2207,4 +2043,4 @@ Pure aims to bring the power and efficiency of structured document editing to th
 
 ---
 
-_This guide covers Pure version 0.1.x. Features and shortcuts may change in future versions._
+_This guide covers Pure version 0.8. Features and shortcuts may change in future versions._
