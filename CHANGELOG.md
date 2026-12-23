@@ -105,6 +105,10 @@ While pre-1.0, the minor version is bumped for breaking changes.
 - A file that cannot be parsed (for example, Markdown with invalid YAML front
   matter) is now refused with an error. It used to open as an empty document that
   kept the file's path, so saving replaced the file's content with nothing. (#49)
+- Lines only wrap at whitespace, so the comma after a link stays with it. When it was at the
+  start of the next line, the cursor was drawn in the wrong place and got stuck there. (#122)
+- Text uses the full width between the margins. The cursor at the end of a full line is shown
+  in the margin, and spaces typed there no longer scroll the line sideways. (#122)
 
 ## [0.7.0] - 2026-11-18
 

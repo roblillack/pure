@@ -1,7 +1,7 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="720" height="360" viewBox="0 0 720 360" font-family="'DejaVu Sans Mono', Menlo, Consolas, monospace" font-size="16px">
 <rect width="100%" height="100%" fill="#101010"/>
-<rect x="330" y="60" width="30" height="20" fill="#29b8db"/>
-<text x="330" y="75" fill="#000000" textLength="30" lengthAdjust="spacingAndGlyphs" xml:space="preserve" font-weight="bold">Tea</text>
+<rect x="340" y="60" width="30" height="20" fill="#29b8db"/>
+<text x="340" y="75" fill="#000000" textLength="30" lengthAdjust="spacingAndGlyphs" xml:space="preserve" font-weight="bold">Tea</text>
 <rect x="20" y="140" width="30" height="20" fill="#29b8db"/>
 <text x="20" y="155" fill="#000000" textLength="30" lengthAdjust="spacingAndGlyphs" xml:space="preserve">Tea</text>
 <text x="50" y="155" fill="#d8d8d8" textLength="20" lengthAdjust="spacingAndGlyphs" xml:space="preserve">, </text>

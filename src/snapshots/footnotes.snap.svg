@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="720" height="720" viewBox="0 0 720 720" font-family="'DejaVu Sans Mono', Menlo, Consolas, monospace" font-size="16px">
 <rect width="100%" height="100%" fill="#101010"/>
-<text x="320" y="75" fill="#d8d8d8" textLength="50" lengthAdjust="spacingAndGlyphs" xml:space="preserve" font-weight="bold">Title</text>
+<text x="330" y="75" fill="#d8d8d8" textLength="50" lengthAdjust="spacingAndGlyphs" xml:space="preserve" font-weight="bold">Title</text>
 <text x="0" y="155" fill="#d8d8d8" textLength="50" lengthAdjust="spacingAndGlyphs" xml:space="preserve">  One</text>
 <text x="50" y="155" fill="#e5e5e5" textLength="10" lengthAdjust="spacingAndGlyphs" xml:space="preserve" opacity="0.6">¹</text>
 <text x="60" y="155" fill="#d8d8d8" textLength="50" lengthAdjust="spacingAndGlyphs" xml:space="preserve"> and </text>
@@ -19,8 +19,8 @@
 <text x="20" y="335" fill="#e5e5e5" textLength="30" lengthAdjust="spacingAndGlyphs" xml:space="preserve" opacity="0.6">===</text>
 <text x="0" y="395" fill="#d8d8d8" textLength="720" lengthAdjust="spacingAndGlyphs" xml:space="preserve">  Last                                                                  </text>
 <text x="20" y="435" fill="#e5e5e5" textLength="100" lengthAdjust="spacingAndGlyphs" xml:space="preserve" opacity="0.6">──────────</text>
-<text x="20" y="455" fill="#e5e5e5" textLength="650" lengthAdjust="spacingAndGlyphs" xml:space="preserve" opacity="0.6">1. This one is long enough that it does not fit on a single line </text>
-<text x="50" y="475" fill="#e5e5e5" textLength="140" lengthAdjust="spacingAndGlyphs" xml:space="preserve" opacity="0.6">of the screen.</text>
+<text x="20" y="455" fill="#e5e5e5" textLength="680" lengthAdjust="spacingAndGlyphs" xml:space="preserve" opacity="0.6">1. This one is long enough that it does not fit on a single line of </text>
+<text x="50" y="475" fill="#e5e5e5" textLength="110" lengthAdjust="spacingAndGlyphs" xml:space="preserve" opacity="0.6">the screen.</text>
 <text x="20" y="515" fill="#e5e5e5" textLength="170" lengthAdjust="spacingAndGlyphs" xml:space="preserve" opacity="0.6">2. First, with a </text>
 <text x="190" y="515" fill="#2472c8" textLength="40" lengthAdjust="spacingAndGlyphs" xml:space="preserve" text-decoration="underline">link</text>
 <text x="50" y="555" fill="#e5e5e5" textLength="10" lengthAdjust="spacingAndGlyphs" xml:space="preserve" opacity="0.6">|</text>
@@ -33,5 +33,5 @@
 <text x="40" y="715" fill="#f5f543" textLength="90" lengthAdjust="spacingAndGlyphs" xml:space="preserve">test.ftml</text>
 <rect x="130" y="700" width="590" height="20" fill="#2472c8"/>
 <text x="130" y="715" fill="#ffffff" textLength="590" lengthAdjust="spacingAndGlyphs" xml:space="preserve"> Header Lvl 1, 19 lines, 8 words   F10:Menu ^S:Save ^Q:Quit</text>
-<rect x="320" y="60" width="10" height="20" fill="#ffffff" fill-opacity="0.4"/>
+<rect x="330" y="60" width="10" height="20" fill="#ffffff" fill-opacity="0.4"/>
 </svg>
