@@ -88,6 +88,8 @@ While pre-1.0, the minor version is bumped for breaking changes.
 - Inline code is shown in magenta, dark or light depending on the background of the
   terminal. (#123)
 
+- Moving the cursor is much faster in long documents, especially with Left and Right. (#124)
+
 ### Fixed
 
 - Links and images are easier to read in terminals with a dark background, where they are

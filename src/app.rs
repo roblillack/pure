@@ -1018,10 +1018,10 @@ fn code_frames(display: &StructuredRichDisplay, ctx: &RatatuiDrawContext) -> Vec
         .map(|row| display.xy_to_position(0, row - display.y()).path)
         .collect();
     paths.dedup();
-    let leaves = tree_walk::enumerate_leaves(document).into_iter();
-    let code = leaves.filter(|leaf| {
-        matches!(leaf.kind, ParaKind::CodeBlock { .. }) && paths.contains(&leaf.path)
-    });
+    let leaves = paths
+        .iter()
+        .filter_map(|path| tree_walk::leaf_at(document, path));
+    let code = leaves.filter(|leaf| matches!(leaf.kind, ParaKind::CodeBlock { .. }));
     let right = display.x() + display.w() - display.horizontal_padding() - 1;
     let frame_of = |path: TreePath| {
         let row_of = |offset| {
@@ -1926,24 +1926,24 @@ impl App {
 
     fn move_horizontal(&mut self, right: bool, word: bool, extend: bool) {
         self.follow_cursor = true;
-        let editor = self.display.editor_mut();
+        let mut cursor = self.display.cursor_mut();
         if !word
             && !extend
-            && let Some((a, b)) = editor.selection()
+            && let Some((a, b)) = cursor.selection()
             && a != b
         {
-            editor.set_cursor(if right { a.max(b) } else { a.min(b) });
+            cursor.set_cursor(if right { a.max(b) } else { a.min(b) });
             return;
         }
         match (right, word, extend) {
-            (true, false, false) => editor.move_cursor_right(),
-            (true, false, true) => editor.move_cursor_right_extend(),
-            (false, false, false) => editor.move_cursor_left(),
-            (false, false, true) => editor.move_cursor_left_extend(),
-            (true, true, false) => editor.move_word_right(),
-            (true, true, true) => editor.move_word_right_extend(),
-            (false, true, false) => editor.move_word_left(),
-            (false, true, true) => editor.move_word_left_extend(),
+            (true, false, false) => cursor.move_cursor_right(),
+            (true, false, true) => cursor.move_cursor_right_extend(),
+            (false, false, false) => cursor.move_cursor_left(),
+            (false, false, true) => cursor.move_cursor_left_extend(),
+            (true, true, false) => cursor.move_word_right(),
+            (true, true, true) => cursor.move_word_right_extend(),
+            (false, true, false) => cursor.move_word_left(),
+            (false, true, true) => cursor.move_word_left_extend(),
         }
     }
 
@@ -1969,8 +1969,7 @@ impl App {
     }
 
     fn move_document_edge(&mut self, end: bool, extend: bool) {
-        let editor = self.display.editor_mut();
-        let document = editor.document();
+        let document = self.display.editor().document();
         let position = if end {
             tree_walk::last_leaf_path(document).map(|path| {
                 let len = tree_walk::leaf_text_len(document, &path);
@@ -1982,10 +1981,11 @@ impl App {
         let Some(position) = position else {
             return;
         };
+        let mut cursor = self.display.cursor_mut();
         if extend {
-            editor.extend_selection_to(position);
+            cursor.extend_selection_to(position);
         } else {
-            editor.set_cursor(position);
+            cursor.set_cursor(position);
         }
         self.follow_cursor = true;
     }
@@ -1998,7 +1998,7 @@ impl App {
                 .saturating_sub(self.last_viewport_height) as i32;
             self.display.set_scroll((y - 1).clamp(0, max_scroll));
         }
-        self.display.editor_mut().set_cursor(position);
+        self.display.cursor_mut().set_cursor(position);
         self.follow_cursor = true;
     }
 
@@ -2030,7 +2030,7 @@ impl App {
     }
 
     fn select_all(&mut self) {
-        self.display.editor_mut().select_all();
+        self.display.cursor_mut().select_all();
         // The cursor is at the end now, but there is no need to go there.
         self.follow_cursor = false;
     }
@@ -2331,8 +2331,8 @@ impl App {
             self.show_current_match();
         } else {
             let (path, _, offset) = from;
-            let editor = self.display.editor_mut();
-            editor.set_cursor(DocumentPosition::at(path, offset));
+            let position = DocumentPosition::at(path, offset);
+            self.display.cursor_mut().set_cursor(position);
         }
     }
 
@@ -2344,10 +2344,10 @@ impl App {
         let Some(found) = bar.current.and_then(|index| bar.matches.get(index)) else {
             return;
         };
-        let editor = self.display.editor_mut();
-        editor.set_cursor(DocumentPosition::at(found.path.clone(), found.range.start));
+        let mut cursor = self.display.cursor_mut();
+        cursor.set_cursor(DocumentPosition::at(found.path.clone(), found.range.start));
         if !found.range.is_empty() {
-            editor.extend_selection_to(DocumentPosition::at(found.path.clone(), found.range.end));
+            cursor.extend_selection_to(DocumentPosition::at(found.path.clone(), found.range.end));
         }
         self.follow_cursor = true;
     }
@@ -2370,7 +2370,7 @@ impl App {
             return;
         }
         let selection = self.display.editor().selection();
-        self.display.editor_mut().clear_selection();
+        self.display.cursor_mut().clear_selection();
         let mut bar = FindBar {
             term: TextField::new(self.last_find.0.clone()),
             replacement: TextField::new(self.last_find.1.clone()),
@@ -5650,7 +5650,7 @@ impl App {
 
         self.drag_position = (column, row);
         if extend {
-            self.display.editor_mut().extend_selection_to(pos);
+            self.display.cursor_mut().extend_selection_to(pos);
             self.drag_state = Some(DragState::Text);
             self.last_click_instant = None;
             self.follow_cursor = false;
@@ -5675,10 +5675,10 @@ impl App {
 
         match self.mouse_click_count {
             2 if self.at_table() => self.open_table_dialog(),
-            2 => self.display.editor_mut().select_word_at(pos),
-            3 => self.display.editor_mut().select_line_at(pos),
+            2 => self.display.cursor_mut().select_word_at(pos),
+            3 => self.display.cursor_mut().select_line_at(pos),
             _ => {
-                self.display.editor_mut().set_cursor(pos);
+                self.display.cursor_mut().set_cursor(pos);
                 self.drag_state = Some(DragState::Text);
             }
         }
@@ -5724,7 +5724,7 @@ impl App {
         let column = column.min(area.right().saturating_sub(1)).max(area.left());
         let row = row.min(area.bottom().saturating_sub(1)).max(area.top());
         if let Some(pos) = self.position_at(column, row) {
-            self.display.editor_mut().extend_selection_to(pos);
+            self.display.cursor_mut().extend_selection_to(pos);
         }
     }
 
