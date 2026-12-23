@@ -1067,7 +1067,7 @@ dependencies = [
 [[package]]
 name = "rutle"
 version = "0.7.0-beta.5"
-source = "git+https://github.com/roblillack/rutle?rev=b274b450fc324c638b9b522e85cf95004b9985dc#b274b450fc324c638b9b522e85cf95004b9985dc"
+source = "git+https://github.com/roblillack/rutle?rev=92094b51bdecb199a0ec1e47fe9a82d849eb5c58#92094b51bdecb199a0ec1e47fe9a82d849eb5c58"
 dependencies = [
  "tdoc",
  "unicode-segmentation",
