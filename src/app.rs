@@ -47,8 +47,8 @@ use tdoc::ftml::{Writer, parse};
 
 use tdoc::metadata::Metadata;
 use tdoc::{
-    AlertKind, Document, InlineStyle, ParagraphType, SourceDocument, asciidoc, gemini, html,
-    markdown,
+    AlertKind, Alignment, Document, InlineStyle, ParagraphType, SourceDocument, asciidoc, gemini,
+    html, markdown,
 };
 use unicode_width::UnicodeWidthStr;
 
@@ -828,8 +828,8 @@ fn is_context_menu_shortcut(code: KeyCode, modifiers: KeyModifiers) -> bool {
 }
 
 /// The text of a cell, cut or padded to this width.
-fn fit_cell(text: &str, width: usize) -> String {
-    let mut fitted = String::from(" ");
+fn fit_cell(text: &str, width: usize, alignment: Option<Alignment>) -> String {
+    let mut fitted = String::new();
     let mut used = 1;
     let too_long = Line::from(text).width() + 2 > width;
     for ch in text.chars() {
@@ -844,7 +844,18 @@ fn fit_cell(text: &str, width: usize) -> String {
         fitted.push('…');
         used += 1;
     }
-    fitted + &" ".repeat(width.saturating_sub(used))
+    // There is a space on both sides.
+    let free = width.saturating_sub(used + 1);
+    let left = match alignment {
+        None | Some(Alignment::Left) => 0,
+        Some(Alignment::Center) => free / 2,
+        Some(Alignment::Right) => free,
+    };
+    format!(
+        "{}{fitted}{}",
+        " ".repeat(left + 1),
+        " ".repeat(free - left + 1)
+    )
 }
 
 /// Launch the platform's default browser for `url`, detached.
@@ -2874,8 +2885,15 @@ impl App {
         } else {
             "Insert Table"
         };
+        let alignment = match dialog.alignment(dialog.selected().1) {
+            None => "",
+            Some(Alignment::Left) => "Column: left",
+            Some(Alignment::Center) => "Column: center",
+            Some(Alignment::Right) => "Column: right",
+        };
         let block = Block::default()
             .title(title)
+            .title(Line::from(alignment).right_aligned())
             .borders(Borders::ALL)
             .style(popup_style)
             .border_style(Style::default().fg(Color::Gray));
@@ -2912,7 +2930,10 @@ impl App {
                     if (row, column) == (selected_row, selected_column) {
                         style = self.theme.menu_selected_style();
                     }
-                    spans.push(Span::styled(fit_cell(source, widths[column]), style));
+                    spans.push(Span::styled(
+                        fit_cell(source, widths[column], dialog.alignment(column)),
+                        style,
+                    ));
                     spans.push(Span::styled("│", self.theme.menu_disabled_style()));
                 }
                 Line::from(spans)
@@ -2947,7 +2968,7 @@ impl App {
 
         let hints = [
             "Alt+Arrows: add row/column   Ctrl+D/Ctrl+K: delete row/column",
-            "Tab, Up/Down: other cell   Ctrl+S: apply   Esc: cancel",
+            "Tab, Up/Down: other cell   Ctrl+L: align   Ctrl+S: apply   Esc: cancel",
         ];
         frame.render_widget(
             Paragraph::new(hints.map(Line::from).to_vec())
@@ -2974,6 +2995,15 @@ impl App {
             KeyCode::Right if alt => return dialog.add_column(true),
             KeyCode::Char('d') if ctrl => return dialog.remove_row(),
             KeyCode::Char('k') if ctrl => return dialog.remove_column(),
+            KeyCode::Char('l') if ctrl => {
+                // The other formats don't save it.
+                if self.document_format == DocumentFormat::Markdown {
+                    dialog.cycle_alignment();
+                } else {
+                    self.status("Columns can only be aligned in Markdown files");
+                }
+                return;
+            }
             KeyCode::Tab => return dialog.next_cell(),
             KeyCode::BackTab => return dialog.previous_cell(),
             KeyCode::Up => return dialog.move_row(-1),

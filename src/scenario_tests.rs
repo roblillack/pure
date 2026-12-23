@@ -712,6 +712,58 @@ fn table_cells_can_be_edited() {
 }
 
 #[test]
+fn editing_a_table_keeps_the_alignment() {
+    let mut app = markdown_app("| A | B |\n|:--|--:|\n| 1 | 2 |\n");
+    app.key(KeyCode::F(2));
+    app.type_text("x");
+    app.ctrl('s');
+    assert_eq!(text(&app), "| Ax  | B   |\n|:----|----:|\n| 1   | 2   |\n");
+}
+
+#[test]
+fn aligned_columns_are_shown_that_way() {
+    let app = markdown_app(
+        "| None | Left | Center | Right |\n|---|:--|:-:|--:|\n| 1 | 2 | 34 | **5** 6 |\n",
+    );
+    assert!(
+        screen_contains(&app, "│ 1    │ 2    │   34   │   5 6 │"),
+        "{:#?}",
+        app.buffer_lines()
+    );
+}
+
+#[test]
+fn columns_can_be_aligned() {
+    let source = "| Name | B |\n|------|---|\n| 1 | 2 |\n";
+    for (presses, label, cell, rule) in [
+        (1, "Column: left", "│ 1     │", "|:-----|-----|"),
+        (2, "Column: center", "│   1   │", "|:----:|-----|"),
+        (3, "Column: right", "│     1 │", "|-----:|-----|"),
+    ] {
+        let saved = edit_file("md", source, |app| {
+            app.key(KeyCode::F(2));
+            assert!(!screen_contains(app, "Column:"));
+            for _ in 0..presses {
+                app.ctrl('l');
+            }
+            assert!(screen_contains(app, label));
+            assert!(screen_contains(app, cell), "{:#?}", app.buffer_lines());
+            app.ctrl('s');
+        });
+        assert!(saved.contains(rule), "{saved}");
+    }
+}
+
+#[test]
+fn columns_are_only_aligned_in_markdown() {
+    let mut app = app("| A |\n|---|\n| 1 |\n");
+    app.key(KeyCode::F(2));
+    app.ctrl('l');
+    assert!(status(&app).contains("only be aligned in Markdown"));
+    assert!(!screen_contains(&app, "Column:"));
+}
+
+#[test]
 fn canceling_leaves_the_table_alone() {
     let mut app = app("| A |\n|---|\n| 1 |\n");
     app.key(KeyCode::F(2));

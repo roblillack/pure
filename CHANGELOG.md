@@ -49,6 +49,8 @@ While pre-1.0, the minor version is bumped for breaking changes.
 - The language of code blocks is shown in the line above the code, and edited with Ctrl+K. It is
   kept when saving Markdown as HTML and vice versa. (#117)
 - Headings of level 4 to 6 are kept, shown, and available as paragraph types. (#118)
+- The columns of tables in Markdown files are shown with their alignment, and Ctrl+L in the
+  table dialog switches it. (#121)
 
 ### Changed
 
@@ -75,6 +77,7 @@ While pre-1.0, the minor version is bumped for breaking changes.
 ### Fixed
 
 - List items that start with a quote are shown with their bullet or number. (#115)
+- Editing a table in a Markdown file keeps the alignment of its columns. (#121)
 - Quitting with unsaved changes asks whether to save them. (#52)
 - Saving asks before it overwrites changes another program made to the file. (#53)
 - A failed Save As no longer changes which file the document belongs to. (#54)
