@@ -127,7 +127,7 @@ The status line displays the document's filename — or "Untitled" before the do
 Pure documents are made up of **paragraphs**. Each paragraph has a type:
 
 - **Text** - Regular paragraphs for body text
-- **Heading 1, 2, 3** - Section headings at different levels
+- **Heading 1 to 6** - Section headings at different levels
 - **Quote** - Block quotations
 - **Code Block** - Preformatted code or monospaced text
 - **Numbered List** - Ordered list items
@@ -625,11 +625,13 @@ When the context menu is open, you can press a number key to quickly change the 
 - **1** - Heading 1
 - **2** - Heading 2
 - **3** - Heading 3
+- **4** - Heading 4
 - **5** - Quote
 - **6** - Code block
 - **7** - Numbered list
 - **8** - Bullet list
 - **9** - Checklist
+- **Heading 5** and **Heading 6** (no number; select them with the arrow keys)
 - **Definition List** - term/definition pairs (no number; select it with the arrow keys)
 - **a** - Alert (opens a menu with the kinds of alerts)
 
@@ -1411,6 +1413,9 @@ When saving as `.md`, Pure converts the document structure to Markdown syntax.
 `#` → Heading 1
 `##` → Heading 2
 `###` → Heading 3
+`####` → Heading 4
+`#####` → Heading 5
+`######` → Heading 6
 
 **Emphasis**
 `**bold**` or `__bold__` → Bold
@@ -1750,6 +1755,8 @@ Pure documents are composed of paragraphs, and each paragraph has a type that de
 **Heading 2** (Esc, 2) - Subsection headings
 
 **Heading 3** (Esc, 3) - Minor headings
+
+**Heading 4** (Esc, 4), **Heading 5**, and **Heading 6** - For even smaller sections. FTML and Gemini files only have three levels, so these are saved as Heading 3 there.
 
 **Quote** (Esc, 5) - Block quotations
 

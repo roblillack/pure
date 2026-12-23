@@ -36,7 +36,7 @@ Pure documents are made up of **paragraphs**, each with a specific type:
 **Paragraph Types:**
 
 - **Text** - Regular body paragraphs
-- **Headings** (H1, H2, H3) - Section headings at different levels
+- **Headings** (H1 to H6) - Section headings at different levels
 - **Quote** - Block quotations
 - **Code Block** - Preformatted code or monospaced text
 - **Numbered List** - Ordered list items
@@ -251,7 +251,7 @@ Pure is under active development. Current status:
 **Paragraph Types:**
 
 - [x] Text paragraphs
-- [x] Headings (H1, H2, H3)
+- [x] Headings (H1 to H6)
 - [x] Ordered lists with nesting
 - [x] Unordered lists with nesting
 - [x] Checklists with checkboxes
