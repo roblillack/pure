@@ -69,7 +69,7 @@ use crate::menu_bar::{
 use crate::picker::{PickerItem, PickerState};
 use crate::prompt::{PromptAction, PromptState};
 use crate::properties::{self, PropertiesDialog};
-use crate::ratatui_draw_context::{ImagesInView, RatatuiDrawContext, terminal_theme};
+use crate::ratatui_draw_context::{CodeFrame, ImagesInView, RatatuiDrawContext, terminal_theme};
 use crate::recovery::{self, Changes, Leftover, Recovery};
 use crate::table_dialog::{TableDialog, table_rows};
 use crate::theme::Theme;
@@ -1006,6 +1006,41 @@ fn find_line_scroll(
     Some(LineScroll { line, row, offset })
 }
 
+/// Finds the code blocks that have been drawn.
+fn code_frames(display: &StructuredRichDisplay, ctx: &RatatuiDrawContext) -> Vec<CodeFrame> {
+    let rows = ctx.possible_code_rows();
+    if rows.is_empty() {
+        return Vec::new();
+    }
+    let document = display.editor().document();
+    let mut paths: Vec<TreePath> = rows
+        .into_iter()
+        .map(|row| display.xy_to_position(0, row - display.y()).path)
+        .collect();
+    paths.dedup();
+    let leaves = tree_walk::enumerate_leaves(document).into_iter();
+    let code = leaves.filter(|leaf| {
+        matches!(leaf.kind, ParaKind::CodeBlock { .. }) && paths.contains(&leaf.path)
+    });
+    let right = display.x() + display.w() - display.horizontal_padding() - 1;
+    let frame_of = |path: TreePath| {
+        let row_of = |offset| {
+            let position = DocumentPosition::at(path.clone(), offset);
+            let (y, _) = display.position_content_y(&position)?;
+            Some(display.y() + y - display.scroll_offset())
+        };
+        // A line break at the end doesn't start another line.
+        let text = tree_walk::leaf_plain_text(document, &path);
+        let end = text.strip_suffix('\n').unwrap_or(&text).len();
+        Some(CodeFrame {
+            first: row_of(0)?,
+            last: row_of(end)?,
+            right,
+        })
+    };
+    code.filter_map(|leaf| frame_of(leaf.path)).collect()
+}
+
 /// Draws the document to see whether the current match is on the screen.
 fn shows_current_match(display: &mut StructuredRichDisplay, ctx: &mut RatatuiDrawContext) -> bool {
     ctx.current_match_drawn = false;
@@ -1261,6 +1296,8 @@ pub struct App {
     /// User configuration (loaded from the TOML config file at startup;
     /// defaults until [`App::set_config`] is called).
     config: Config,
+    /// Whether to draw structural marks with line characters and backgrounds.
+    line_drawing: bool,
 }
 
 impl App {
@@ -1334,6 +1371,7 @@ impl App {
             interactive: true,
             keyboard_enhanced: false,
             config: Config::default(),
+            line_drawing: true,
         }
     }
 
@@ -1347,6 +1385,12 @@ impl App {
     /// by default.
     pub fn set_light_background(&mut self, is_light: bool) {
         self.theme.set_light_background(is_light);
+    }
+
+    /// Choose whether to draw the frames of code, the bars of quotes, and the lines
+    /// below headings with line characters, which is the default, or in plain ASCII.
+    pub fn set_line_drawing(&mut self, enabled: bool) {
+        self.line_drawing = enabled;
     }
 
     /// Hand over the text the document was loaded from. Call once after
@@ -3694,10 +3738,19 @@ impl App {
         let mut drawn = false;
         {
             let buf = frame.buffer_mut();
+            let inline_code_fg = if self.line_drawing {
+                self.theme.inline_code_fg
+            } else {
+                Color::Reset
+            };
             let mut ctx = RatatuiDrawContext::new(buf, area)
+                .with_link_color(self.theme.link_color)
+                .with_inline_code_color(inline_code_fg)
                 .with_palette(page_bg, default_fg)
                 .with_selection_shown(self.find_bar.is_none())
                 .with_image_background(self.theme.object_bg)
+                .with_structural_style(self.theme.structural_style())
+                .with_line_drawing(self.line_drawing)
                 .with_reveal_codes(self.display.reveal_codes())
                 .with_caret_affinity(self.config.caret_affinity);
             if follow {
@@ -3737,6 +3790,10 @@ impl App {
                 ctx.clear(text_area);
                 self.display.draw(&mut ctx);
                 drawn = true;
+            }
+            if self.line_drawing {
+                let frames = code_frames(&self.display, &ctx);
+                ctx.draw_code_frames(&frames, text_area, self.theme.code_bg);
             }
             if self.at_table()
                 && !self.has_selection()

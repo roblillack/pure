@@ -14,6 +14,7 @@ use crossterm::{
         Event, KeyboardEnhancementFlags, PopKeyboardEnhancementFlags, PushKeyboardEnhancementFlags,
     },
     execute,
+    style::Colored,
     terminal::{
         EnterAlternateScreen, LeaveAlternateScreen, disable_raw_mode, enable_raw_mode,
         supports_keyboard_enhancement,
@@ -99,6 +100,9 @@ fn run(path: Option<PathBuf>) -> Result<()> {
     if let Some(directory) = Recovery::default_directory() {
         app.set_recovery(Recovery::new(directory));
     }
+
+    // Without colors (`NO_COLOR`), stay with ASCII.
+    app.set_line_drawing(!Colored::ansi_color_disabled_memoized());
 
     // Terminals that don't answer are taken for dark ones.
     if let Ok(color) = background_color(QueryOptions::default()) {

@@ -5,7 +5,7 @@
 <text x="20" y="35" fill="#2472c8" textLength="10" lengthAdjust="spacingAndGlyphs" xml:space="preserve">▌</text>
 <text x="20" y="55" fill="#2472c8" textLength="10" lengthAdjust="spacingAndGlyphs" xml:space="preserve">▌</text>
 <text x="30" y="55" fill="#d8d8d8" textLength="180" lengthAdjust="spacingAndGlyphs" xml:space="preserve"> An alert with an </text>
-<text x="210" y="55" fill="#2472c8" textLength="50" lengthAdjust="spacingAndGlyphs" xml:space="preserve">image</text>
+<text x="210" y="55" fill="#3b8eea" textLength="50" lengthAdjust="spacingAndGlyphs" xml:space="preserve">image</text>
 <text x="260" y="55" fill="#d8d8d8" textLength="460" lengthAdjust="spacingAndGlyphs" xml:space="preserve"> in it.                                       </text>
 <text x="0" y="95" fill="#d8d8d8" textLength="80" lengthAdjust="spacingAndGlyphs" xml:space="preserve">  Press </text>
 <text x="80" y="95" fill="#e5e5e5" textLength="50" lengthAdjust="spacingAndGlyphs" xml:space="preserve" opacity="0.6">&lt;kbd&gt;</text>

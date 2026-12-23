@@ -4,6 +4,8 @@ use ratatui::style::{Color, Style};
 /// colors stand out too much.
 const OBJECT_BG_DARK: Color = Color::Indexed(237);
 const OBJECT_BG_LIGHT: Color = Color::Indexed(254);
+const CODE_BG_DARK: Color = Color::Indexed(236);
+const CODE_BG_LIGHT: Color = Color::Indexed(255);
 
 /// Theme configuration for the editor
 #[derive(Clone, Debug)]
@@ -35,11 +37,18 @@ pub struct Theme {
     /// Background color for highlighted text (InlineStyle::Highlight)
     pub highlight_bg: Color,
 
-    /// Color for links
+    /// Color for links and images
     pub link_color: Color,
+
+    /// Color for inline code
+    pub inline_code_fg: Color,
 
     /// Background color for the table or image the cursor is on
     pub object_bg: Color,
+
+    /// Background color for code blocks. Not set until the background of the
+    /// terminal is known, as the text on it has the default color.
+    pub code_bg: Color,
 
     /// Foreground color for reveal tags
     pub reveal_tag_fg: Color,
@@ -81,6 +90,9 @@ pub struct Theme {
     /// (checklist brackets, bullets, heading underlines, code separators, quote bars)
     pub structural_fg: Color,
 
+    /// Whether structural/decorative characters are dimmed
+    pub structural_dim: bool,
+
     /// Foreground color for checklist checkmark glyphs ("✓")
     pub checkmark_fg: Color,
 }
@@ -97,8 +109,10 @@ impl Default for Theme {
             selection_bg: Color::LightBlue,
             highlight_fg: Color::Black,
             highlight_bg: Color::LightYellow,
-            link_color: Color::Blue,
+            link_color: Color::LightBlue,
+            inline_code_fg: Color::LightMagenta,
             object_bg: OBJECT_BG_DARK,
+            code_bg: Color::Reset,
             reveal_tag_fg: Color::Black,
             reveal_tag_bg: Color::Gray,
             scrollbar_knob_fg: Color::Gray,
@@ -112,6 +126,7 @@ impl Default for Theme {
             menu_selected_bg: Color::LightBlue,
             menu_selected_disabled_fg: Color::DarkGray,
             structural_fg: Color::Gray,
+            structural_dim: true,
             checkmark_fg: Color::Green,
         }
     }
@@ -125,11 +140,23 @@ impl Theme {
 
     /// Adapt to the background of the terminal.
     pub fn set_light_background(&mut self, is_light: bool) {
-        self.object_bg = if is_light {
-            OBJECT_BG_LIGHT
+        let (object_bg, code_bg, gray) = if is_light {
+            (OBJECT_BG_LIGHT, CODE_BG_LIGHT, Color::DarkGray)
         } else {
-            OBJECT_BG_DARK
+            (OBJECT_BG_DARK, CODE_BG_DARK, Color::Gray)
         };
+        self.object_bg = object_bg;
+        self.code_bg = code_bg;
+        self.structural_fg = gray;
+        (self.link_color, self.inline_code_fg) = if is_light {
+            (Color::Blue, Color::Magenta)
+        } else {
+            (Color::LightBlue, Color::LightMagenta)
+        };
+        // Dimming moves a color towards the background in many terminals, which
+        // leaves too little contrast on a light one.
+        self.structural_dim = !is_light;
+        self.scrollbar_knob_fg = gray;
     }
 
     /// Get the style for the status bar
@@ -239,9 +266,12 @@ impl Theme {
     /// Get the style for structural/decorative characters
     pub fn structural_style(&self) -> Style {
         use ratatui::style::Modifier;
-        Style::default()
-            .fg(self.structural_fg)
-            .add_modifier(Modifier::DIM)
+        let style = Style::default().fg(self.structural_fg);
+        if self.structural_dim {
+            style.add_modifier(Modifier::DIM)
+        } else {
+            style
+        }
     }
 
     /// Get the style for checklist checkmarks

@@ -80,8 +80,19 @@ While pre-1.0, the minor version is bumped for breaking changes.
 - New and Open ask whether to save unsaved changes, like Quit does. They used to
   discard them when repeating the command or pressing Enter again. (#47)
 
+- Code blocks have solid lines above and below, and a background color if the terminal
+  tells whether its own is light or dark. Quotes have the same bar as alerts, in gray, and
+  the lines below headings are drawn with line characters, too. All of them stay plain
+  ASCII if `NO_COLOR` is set.
+
+- Inline code is shown in magenta, dark or light depending on the background of the terminal.
+
 ### Fixed
 
+- Links and images are easier to read in terminals with a dark background, where they are
+  light blue now.
+- The lines below headings, code block frames, quote bars, and the scrollbar are easy to
+  see in terminals with a light background, where they are dark gray now.
 - List items that start with a quote are shown with their bullet or number. (#115)
 - Editing a table in a Markdown file keeps the alignment of its columns. (#121)
 - Quitting with unsaved changes asks whether to save them. (#52)
