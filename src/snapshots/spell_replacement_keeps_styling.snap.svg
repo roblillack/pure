@@ -9,6 +9,6 @@
 <text x="20" y="95" fill="#e5e5e5" textLength="20" lengthAdjust="spacingAndGlyphs" xml:space="preserve" opacity="0.6">• </text>
 <text x="40" y="95" fill="#d8d8d8" textLength="680" lengthAdjust="spacingAndGlyphs" xml:space="preserve">Bring a jacket                                                      </text>
 <rect x="0" y="340" width="720" height="20" fill="#2472c8"/>
-<text x="0" y="355" fill="#ffffff" textLength="720" lengthAdjust="spacingAndGlyphs" xml:space="preserve">5:15 Spell check complete — 3 replaced                                  </text>
-<rect x="180" y="80" width="10" height="20" fill="#ffffff" fill-opacity="0.4"/>
+<text x="0" y="355" fill="#ffffff" textLength="720" lengthAdjust="spacingAndGlyphs" xml:space="preserve">1:1 Spell check complete — 3 replaced                                   </text>
+<rect x="20" y="0" width="10" height="20" fill="#ffffff" fill-opacity="0.4"/>
 </svg>

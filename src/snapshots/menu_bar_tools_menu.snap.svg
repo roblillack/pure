@@ -36,8 +36,14 @@
 <rect x="590" y="40" width="10" height="20" fill="#000000"/>
 <text x="590" y="55" fill="#e5e5e5" textLength="10" lengthAdjust="spacingAndGlyphs" xml:space="preserve">│</text>
 <text x="290" y="75" fill="#d8d8d8" textLength="60" lengthAdjust="spacingAndGlyphs" xml:space="preserve" font-weight="bold">Packin</text>
-<rect x="350" y="60" width="250" height="20" fill="#000000"/>
-<text x="350" y="75" fill="#e5e5e5" textLength="250" lengthAdjust="spacingAndGlyphs" xml:space="preserve">└───────────────────────┘</text>
+<rect x="350" y="60" width="10" height="20" fill="#000000"/>
+<text x="350" y="75" fill="#e5e5e5" textLength="10" lengthAdjust="spacingAndGlyphs" xml:space="preserve">│</text>
+<rect x="360" y="60" width="230" height="20" fill="#000000"/>
+<text x="360" y="75" fill="#ffffff" textLength="230" lengthAdjust="spacingAndGlyphs" xml:space="preserve"> Language...           </text>
+<rect x="590" y="60" width="10" height="20" fill="#000000"/>
+<text x="590" y="75" fill="#e5e5e5" textLength="10" lengthAdjust="spacingAndGlyphs" xml:space="preserve">│</text>
+<rect x="350" y="80" width="250" height="20" fill="#000000"/>
+<text x="350" y="95" fill="#e5e5e5" textLength="250" lengthAdjust="spacingAndGlyphs" xml:space="preserve">└───────────────────────┘</text>
 <text x="0" y="155" fill="#d8d8d8" textLength="720" lengthAdjust="spacingAndGlyphs" xml:space="preserve">  Pack the essentails before the long trip abroad.                      </text>
 <text x="0" y="195" fill="#d8d8d8" textLength="720" lengthAdjust="spacingAndGlyphs" xml:space="preserve">  Check the essentails twice.                                           </text>
 <rect x="0" y="340" width="40" height="20" fill="#2472c8"/>

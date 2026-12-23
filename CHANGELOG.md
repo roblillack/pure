@@ -16,8 +16,9 @@ While pre-1.0, the minor version is bumped for breaking changes.
   `contenteditable="false"` can't be edited, only moved and deleted as a whole. The one
   at the cursor is highlighted. This is for programs that use Pure to edit a part of a
   page.
-- F7 and the new Tools menu check the spelling, with suggestions, Replace All, and a personal
-  dictionary. American English is built in, and Hunspell dictionaries add other languages. (#41)
+- F7 checks the spelling from the cursor on, or in the selection, with suggestions, Replace
+  All, and a personal dictionary. American English is built in, Hunspell dictionaries add
+  other languages, and the new Tools menu picks the one for the document. (#41)
 
 ### Changed
 

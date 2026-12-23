@@ -44,6 +44,7 @@ pub enum AppAction {
     ToggleRevealCodes,
     GoToHeading,
     CheckSpelling,
+    SpellLanguage,
 }
 
 pub struct MenuBarItem {
@@ -175,11 +176,10 @@ pub const MENU_BAR: &[MenuDef] = &[
     MenuDef {
         title: "Tools",
         accel_index: 0,
-        entries: &[item(
-            "Check Spelling...",
-            Some("F7"),
-            AppAction::CheckSpelling,
-        )],
+        entries: &[
+            item("Check Spelling...", Some("F7"), AppAction::CheckSpelling),
+            item("Language...", None, AppAction::SpellLanguage),
+        ],
     },
 ];
 

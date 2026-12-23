@@ -26,17 +26,22 @@ pub struct Config {
     /// press at such a boundary flips affinity in place rather than moving.
     pub caret_affinity: bool,
 
-    /// Language tag of the dictionary used for spell checking (F7), e.g.
-    /// `en_US` or `de_DE`. Pure looks for `<tag>.aff` / `<tag>.dic` in
-    /// [`Config::dictionary_dir`] first, then falls back to the bundled en_US
-    /// dictionary and finally to `$DICPATH` and the system dictionary
-    /// directories.
+    /// Language of the documents that neither have one of their own nor one
+    /// picked in the Tools menu, e.g. `en_US` or `de_DE`. Pure looks for
+    /// `<tag>.aff` / `<tag>.dic` in [`Config::dictionary_dir`] first, then falls
+    /// back to the bundled en_US dictionary and finally to `$DICPATH` and the
+    /// system dictionary directories.
     pub spell_language: String,
 
-    /// Explicit path to a Hunspell `.dic` file, bypassing the dictionary
-    /// search. The matching `.aff` file is expected beside it under the same
+    /// Explicit path to the Hunspell `.dic` file for `spell_language`, bypassing
+    /// the dictionary search. The matching `.aff` file is expected beside it under the same
     /// stem (`/path/to/en_GB.dic` → `/path/to/en_GB.aff`).
     pub spell_dictionary: Option<PathBuf>,
+
+    /// Where the config was loaded from, see [`Config::dir`]. `None` for the
+    /// defaults, so that tests stay away from the files of the user.
+    #[serde(skip)]
+    pub directory: Option<PathBuf>,
 }
 
 impl Default for Config {
@@ -45,6 +50,7 @@ impl Default for Config {
             caret_affinity: true,
             spell_language: "en_US".to_string(),
             spell_dictionary: None,
+            directory: None,
         }
     }
 }
@@ -54,10 +60,14 @@ impl Config {
     /// unreadable, or malformed. Best-effort by design: a broken config must
     /// never stop the editor from opening.
     pub fn load() -> Self {
-        Self::path()
+        let config: Self = Self::path()
             .and_then(|path| std::fs::read_to_string(path).ok())
             .and_then(|text| toml::from_str(&text).ok())
-            .unwrap_or_default()
+            .unwrap_or_default();
+        Self {
+            directory: Self::dir(),
+            ..config
+        }
     }
 
     /// The config file's path, `~/.config/pure/config.toml`.
@@ -81,14 +91,14 @@ impl Config {
 
     /// Where the user's own Hunspell dictionaries live,
     /// `~/.config/pure/dictionaries`.
-    pub fn dictionary_dir() -> Option<PathBuf> {
-        Some(Self::dir()?.join("dictionaries"))
+    pub fn dictionary_dir(&self) -> Option<PathBuf> {
+        Some(self.directory.as_ref()?.join("dictionaries"))
     }
 
     /// The personal word list that "Add to Dictionary" appends to,
     /// `~/.config/pure/dictionary.txt` — one word per line.
-    pub fn personal_dictionary_path() -> Option<PathBuf> {
-        Some(Self::dir()?.join("dictionary.txt"))
+    pub fn personal_dictionary_path(&self) -> Option<PathBuf> {
+        Some(self.directory.as_ref()?.join("dictionary.txt"))
     }
 }
 

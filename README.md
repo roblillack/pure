@@ -200,7 +200,7 @@ pure --help
 **Menus:**
 
 - Esc or Ctrl+Space - Format menu
-- F10 - Menu bar (Alt+F/E/I/O/V open a menu directly)
+- F10 - Menu bar (Alt+F/E/I/O/V/T open a menu directly)
 - F9 - Reveal codes
 
 **Files:**
@@ -251,25 +251,24 @@ See the [User Guide](USER-GUIDE.md) for comprehensive documentation.
 
 ### Spell Checking
 
-Press **F7** (or pick **Tools → Check Spelling…**) to walk the document from the
-top, stopping at each word the dictionary doesn't know. The dialog shows the word
-in context and the suggested corrections; pick one with the arrow keys or type
-your own, then:
+Press **F7** (or pick **Tools → Check Spelling…**) to go through the words the
+dictionary doesn't know, from the cursor on and then from the top, or only those in
+the selection. The dialog shows the word in context and the suggested corrections;
+pick one with the arrow keys or the mouse, or type your own, then:
 
 - **Replace** (Enter) — correct this occurrence
-- **Replace All** — correct this and every later occurrence of the word
+- **Replace All** — correct all occurrences of the word that are left
 - **Ignore** / **Ignore All** — leave it, once or for the rest of the session
 - **Add to Dictionary** — remember the word in `~/.config/pure/dictionary.txt`
 
-Tab moves between the replacement field and the buttons; Esc stops the pass. Code
-blocks, inline code, tables, URLs, e-mail addresses, file names, and acronyms are
-skipped, and a correction keeps the formatting of the word it replaces. Each
-Replace (or Replace All) is a single undo step.
+Ctrl+Z takes back the last of these, and Esc stops. Code, HTML tags, URLs, e-mail
+addresses, file names, and acronyms are skipped, and a correction keeps the formatting
+of the word it replaces.
 
-American English is compiled into the binary. To check another language, drop a
-Hunspell dictionary pair into `~/.config/pure/dictionaries/` (for example
-`de_DE.aff` and `de_DE.dic`) and set `spell_language` in the config file; Pure
-also finds dictionaries in `$DICPATH` and the usual system directories. See
+American English is compiled into the binary. For another language, drop a Hunspell
+dictionary pair into `~/.config/pure/dictionaries/` (for example `de_DE.aff` and
+`de_DE.dic`), or install one with your package manager, and pick it with **Tools →
+Language…**. Pure remembers the language of each document. See
 [`dictionaries/README.md`](dictionaries/README.md) for details.
 
 ## Configuration
@@ -289,13 +288,14 @@ setting has a default, so you only need to list the ones you want to change.
 # boundaries in a single press instead.
 caret_affinity = true
 
-# Language of the dictionary used for spell checking (F7). Pure looks for
+# Language to check the spelling in (F7), unless the document has a `lang` property or
+# another one was picked for it with Tools > Language. Pure looks for
 # `<tag>.aff`/`<tag>.dic` in ~/.config/pure/dictionaries, falls back to the
 # bundled en_US dictionary, and finally searches $DICPATH and the system
 # dictionary directories. Defaults to "en_US".
 spell_language = "en_US"
 
-# Explicit path to a Hunspell .dic file, skipping the search above. The matching
+# Explicit path to the Hunspell .dic file for it, skipping the search above. The matching
 # .aff file is expected beside it under the same stem. Unset by default.
 # spell_dictionary = "/usr/share/hunspell/en_GB.dic"
 ```

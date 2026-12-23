@@ -601,6 +601,10 @@ Pure reads its settings from `~/.config/pure/config.toml` when it starts, on all
 caret_affinity = false
 ```
 
+**spell_language** (default: `"en_US"`) - The language to check the spelling in, for documents that don't have a language of their own. See Spell Checking.
+
+**spell_dictionary** (not set by default) - The path of the Hunspell `.dic` file to use for that language, if Pure doesn't find it by itself. The `.aff` file has to be next to it.
+
 #### Colors:
 
 Pure adapts its colors to the background of the terminal. Set the environment variable `NO_COLOR` to turn colors off and only use ASCII characters for lines.
@@ -1430,7 +1434,7 @@ The menu bar stays hidden while you write. When activated, it appears at the top
 - **Insert** - Line Break (Ctrl+J), Sibling Paragraph (Ctrl+P), Horizontal Rule, Table... (F2), Image..., Footnote (F4)
 - **Format** - Formatting Menu (Esc or Ctrl+Space), Bold (Ctrl+B), Italic (Ctrl+I, or Esc I), Underline (Ctrl+U), Alert... (Esc A), Code Language..., Edit Markup...
 - **View** - Reveal Codes (F9), Go to Heading... (Ctrl+G)
-- **Tools** - Check Spelling... (F7)
+- **Tools** - Check Spelling... (F7), Language...
 
 #### To open the menu bar:
 
@@ -1894,7 +1898,9 @@ Lists and quotes are not split: the table is placed above when the cursor is at 
 **Keyboard Shortcut:** F7
 
 Pure checks your document against a spelling dictionary and walks you through
-every word it doesn't recognize, one at a time, from the top of the document.
+every word it doesn't recognize, one at a time, from the cursor on. At the end of
+the document, it goes on from the top until everything is checked. If there is a
+selection, only that is checked.
 American English is built in — nothing to install.
 
 #### To check spelling:
@@ -1905,7 +1911,7 @@ Pure stops at the first word it doesn't know, selects it in your document, and
 opens the Check Spelling dialog:
 
 ```
-┌Check Spelling — 2 remaining──────────────────────────────┐
+┌Check Spelling — 2 remaining─────────────────────────en_US┐
 │Not in dictionary: essentails                             │
 │  Pack the essentails before the long trip …              │
 │──────────────────────────────────────────────────────────│
@@ -1917,7 +1923,7 @@ opens the Check Spelling dialog:
 │──────────────────────────────────────────────────────────│
 │[ Replace ]  [ Replace All ]  [ Add to Dictionary ]       │
 │[ Ignore ]   [ Ignore All ]   [ Close ]                   │
-│Enter: replace  Tab: next  ↑↓: pick  Esc: close           │
+│Enter: replace  Tab: next  ↑↓: pick  ^Z: undo  Esc: close │
 └──────────────────────────────────────────────────────────┘
 ```
 
@@ -1929,8 +1935,8 @@ insert — the best suggestion, preselected.
 
 Press **Up** or **Down** to pick a different suggestion; the Change to field
 follows your choice. To use a word the dictionary didn't suggest, simply type
-it: the field is a text field, with Left/Right, Home/End, Backspace, and Delete
-all working as usual.
+or paste it: the field is a text field, with Left/Right, Home/End, Backspace, and
+Delete all working as usual.
 
 Then press **Enter** to replace the word and move on to the next one.
 
@@ -1938,8 +1944,8 @@ Then press **Enter** to replace the word and move on to the next one.
 
 **Replace** (Enter) - Correct this occurrence with the text in Change to.
 
-**Replace All** - Correct this occurrence and every later one of the same word in
-the document. Words you have already passed are left alone.
+**Replace All** - Correct this occurrence and all others of the same word that are
+left. Words you have already passed are left alone.
 
 **Ignore** - Leave the word as it is and move on.
 
@@ -1954,10 +1960,14 @@ you can edit by hand) and accepted in every future session.
 corrected.
 
 Press **Tab** (or **Shift+Tab**) to move between the Change to field and the
-buttons; the highlighted button is the one Enter or Space activates.
+buttons; the highlighted button is the one Enter or Space activates. The mouse works,
+too: click a suggestion to pick it, or a button to activate it.
 
-When the pass reaches the end of the document, the dialog closes and the status
-line reports what it did — for example `Spell check complete — 2 replaced,
+Press **Ctrl+Z** to take back your last decision, whether that was a correction or a
+word you ignored or added to the dictionary, and to review the word again.
+
+When everything is checked, the dialog closes, the cursor returns to where it was, and
+the status line reports what was done — for example `Spell check complete — 2 replaced,
 1 ignored`.
 
 #### What Pure does not check:
@@ -1965,9 +1975,11 @@ line reports what it did — for example `Spell check complete — 2 replaced,
 To keep the pass focused on prose, Pure skips:
 
 - Code blocks and inline code
-- Tables (their text is read-only)
-- URLs, e-mail addresses, file names, paths, and version numbers
-- Words in ALL CAPS (acronyms such as FTML or TUI)
+- HTML tags and other markup Pure doesn't understand
+- URLs, e-mail addresses, file names, paths, version numbers, options such as
+  `--help`, and #hashtags
+- Anything with digits in it, such as 2nd or 16px
+- Words in ALL CAPS (acronyms such as FTML or TUI, and several PDFs)
 - Identifiers with an interior capital, like `wrapWidth`
 - Single letters
 
@@ -1979,21 +1991,28 @@ leaves it bold, and fixing a word inside a link leaves the link intact.
 Each Replace — or Replace All, however many words it changed — is a single undo
 step, so **Ctrl+Z** takes back a correction you didn't mean to make.
 
-Checking another language means installing a dictionary. Pure reads Hunspell
-dictionaries (an `.aff` and a `.dic` file with the same name): put the pair in
-`~/.config/pure/dictionaries/` and name it after its language tag, for example
-`de_DE.aff` and `de_DE.dic`, then set the language in your configuration file at
-`~/.config/pure/config.toml`:
+Tables and footnotes are checked as well. For a word in a footnote, the cursor goes to
+where the text refers to it.
+
+#### To check another language:
+
+1. Install a Hunspell dictionary, which is an `.aff` and a `.dic` file with the same
+   name. Put both in `~/.config/pure/dictionaries/`, named after the language, for
+   example `de_DE.aff` and `de_DE.dic`. Dictionaries your package manager installed
+   work, too: Pure also looks in `$DICPATH` and in the usual system directories
+   (`/usr/share/hunspell`, `/usr/share/myspell`, `/opt/homebrew/share/hunspell`,
+   `~/Library/Spelling`, and similar).
+2. Choose **Language...** from the **Tools** menu, and pick the language.
+
+Pure remembers the language of each document, without changing the file. For documents
+you haven't picked one for, it uses the `lang` property of the document, if there is
+one, or else the language in your configuration file at `~/.config/pure/config.toml`:
 
 ```toml
 spell_language = "de_DE"
 ```
 
-Pure also finds dictionaries in `$DICPATH` and in the usual system directories
-(`/usr/share/hunspell`, `/usr/share/myspell`, `/opt/homebrew/share/hunspell`,
-`~/Library/Spelling`, and similar), so a dictionary your package manager
-installed works too. If no dictionary for the configured language turns up, F7
-says so and tells you where to put one.
+If there is no dictionary for the language, F7 says so and tells you where to put one.
 
 ---
 

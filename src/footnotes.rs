@@ -11,9 +11,9 @@
 use std::collections::{HashMap, HashSet};
 use std::io::Cursor;
 
-use rutle::Editor;
 use rutle::footnotes::{self, key};
-use tdoc::{Document, Paragraph, Span, asciidoc, html, markdown};
+use rutle::{BlockType, DocumentPosition, Editor, InlineContent, tree_walk};
+use tdoc::{Document, InlineStyle, Paragraph, Span, asciidoc, html, markdown};
 
 use crate::app::DocumentFormat;
 use crate::images;
@@ -115,6 +115,43 @@ pub fn is_unchanged(document: &Document, original: &Document) -> bool {
     let mut original = Editor::with_tdoc(original.clone()).document().clone();
     separate_duplicates(&mut original.paragraphs);
     document.paragraphs == original.paragraphs
+}
+
+/// The first place where the text refers to this footnote.
+pub fn find_reference(document: &Document, label: &str) -> Option<DocumentPosition> {
+    fn find(content: &[InlineContent], mut offset: usize, label: &str) -> Option<usize> {
+        for item in content {
+            let found = match item {
+                InlineContent::Link { content, .. } => find(content, offset, label),
+                InlineContent::Text(run) => run
+                    .raw
+                    .as_ref()
+                    .filter(|span| span.style == InlineStyle::Footnote)
+                    .filter(|span| key(&span.text) == key(label))
+                    .map(|_| offset),
+                InlineContent::HardBreak => None,
+            };
+            if found.is_some() {
+                return found;
+            }
+            offset += item.text_len();
+        }
+        None
+    }
+
+    tree_walk::enumerate_leaves(document)
+        .iter()
+        .find_map(|leaf| {
+            let offset = match tree_walk::leaf_block_type(document, leaf) {
+                BlockType::Table { rows } => {
+                    let mut cells = rows.iter().flat_map(|row| &row.cells);
+                    let found = cells.any(|cell| find(&cell.content, 0, label).is_some());
+                    found.then_some(0)
+                }
+                _ => find(&tree_walk::leaf_inline(document, &leaf.path), 0, label),
+            };
+            offset.map(|offset| DocumentPosition::at(leaf.path.clone(), offset))
+        })
 }
 
 pub fn count_references(document: &Document) -> usize {

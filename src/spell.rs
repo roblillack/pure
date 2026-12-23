@@ -8,25 +8,29 @@
 //! dictionary directories.
 //!
 //! This module knows nothing about the UI: it turns a [`Document`] into a list
-//! of [`Misspelling`]s (leaf path plus byte range, the same coordinates the
-//! editor's [`rutle::DocumentPosition`] uses) and offers suggestions for a
-//! word. The modal dialog that walks that list lives in
+//! of [`Misspelling`]s, replaces them, and offers suggestions for a word. The modal dialog that walks that list lives in
 //! [`crate::spell_dialog`].
 
 use std::collections::HashSet;
 use std::env;
 use std::fmt;
 use std::fs;
-use std::io::Write as _;
+use std::io::{self, Write as _};
+use std::ops::Range;
 use std::path::{Path, PathBuf};
 
-use rutle::DocumentPosition;
+use encoding_rs::{Encoding, UTF_8, WINDOWS_1252};
 use rutle::tree_path::TreePath;
 use rutle::tree_walk::{self, ParaKind};
+use rutle::{BlockType, Editor, InlineContent, footnotes};
 use spellbook::Dictionary;
-use tdoc::{Document, InlineStyle, Span};
+use tdoc::Document;
+use unicode_normalization::UnicodeNormalization;
+use unicode_normalization::char::is_combining_mark;
 
 use crate::config::Config;
+use crate::find;
+use crate::recovery;
 
 /// The dictionary compiled into the binary (default `bundled-dictionary`
 /// feature): SCOWL-derived American English, see `dictionaries/README.md`.
@@ -85,27 +89,97 @@ impl fmt::Display for SpellError {
     }
 }
 
-/// One misspelled word in the document: the leaf that holds it plus the byte
-/// range it occupies in that leaf's flattened plain text — the same coordinate
-/// system as [`DocumentPosition`], so the editor can select and replace it.
-#[derive(Clone, Debug, PartialEq, Eq)]
+/// A place in the document: the footnote it is in, by its index in
+/// [`footnotes::all`], and where in the text or the footnote. Ordered like the
+/// document, with the footnotes last.
+pub type Place = (Option<usize>, find::Place);
+
+/// One misspelled word in the document.
+#[derive(Clone, Debug, PartialEq)]
 pub struct Misspelling {
+    /// The footnote it is in. `path` is a path in that footnote then.
+    pub footnote: Option<usize>,
     pub path: TreePath,
+    /// Row and column, in a table.
+    pub cell: Option<(usize, usize)>,
+    /// Index of the paragraph among all of them, for highlighting.
+    pub block_index: usize,
+    /// Byte range in the text of the paragraph or cell.
     pub start: usize,
     pub end: usize,
     pub word: String,
 }
 
 impl Misspelling {
-    /// Document position of the word's first character.
-    pub fn position(&self) -> DocumentPosition {
-        DocumentPosition::at(self.path.clone(), self.start)
+    pub fn place(&self) -> Place {
+        (self.footnote, (self.path.clone(), self.cell, self.start))
     }
 
-    /// Document position just past the word's last character.
-    pub fn end_position(&self) -> DocumentPosition {
-        DocumentPosition::at(self.path.clone(), self.end)
+    pub fn end_place(&self) -> Place {
+        (self.footnote, (self.path.clone(), self.cell, self.end))
     }
+
+    /// Whether the place is in the same paragraph, or the same cell.
+    pub fn shares_text_with(&self, place: &Place) -> bool {
+        let (footnote, (path, cell, _)) = place;
+        (self.footnote, &self.path, self.cell) == (*footnote, path, *cell)
+    }
+
+    /// The text of the paragraph or cell.
+    fn text(&self, document: &Document) -> String {
+        let footnote;
+        let document = match self.footnote {
+            None => document,
+            Some(index) => {
+                footnote = footnote_document(document, index);
+                &footnote
+            }
+        };
+        let Some(cell) = self.cell else {
+            return tree_walk::leaf_plain_text(document, &self.path);
+        };
+        let leaves = tree_walk::enumerate_leaves(document);
+        let leaf = leaves.iter().find(|leaf| leaf.path == self.path);
+        match leaf.map(|leaf| tree_walk::leaf_block_type(document, leaf)) {
+            Some(BlockType::Table { rows }) => rows
+                .get(cell.0)
+                .and_then(|row| row.cells.get(cell.1))
+                .map(|cell| cell.to_plain_text())
+                .unwrap_or_default(),
+            _ => String::new(),
+        }
+    }
+}
+
+/// The content of a footnote as a document of its own.
+fn footnote_document(document: &Document, index: usize) -> Document {
+    let footnote = footnotes::all(document).get(index);
+    let children = footnote.map(|footnote| footnote.children().to_vec());
+    Document::new().with_paragraphs(children.unwrap_or_default())
+}
+
+/// Replaces misspellings, which have to be in the order of the document. The words
+/// keep their formatting.
+pub fn replace(editor: &mut Editor, words: &[Misspelling], text: &str) {
+    let document = editor.document_mut();
+    let count = footnotes::all(document).len();
+    let first_footnote = document.paragraphs.len() - count;
+    // From the end, so that the remaining ranges stay valid.
+    for word in words.iter().rev() {
+        let range = word.start..word.end;
+        let Some(index) = word.footnote else {
+            find::replace_text(document, &word.path, word.cell, &range, text);
+            continue;
+        };
+        let Some(footnote) = document.paragraphs.get_mut(first_footnote + index) else {
+            continue;
+        };
+        let children = std::mem::take(footnote.children_mut());
+        let mut content = Document::new().with_paragraphs(children);
+        find::replace_text(&mut content, &word.path, word.cell, &range, text);
+        *footnote.children_mut() = content.paragraphs;
+    }
+    editor.after_external_change();
 }
 
 /// A one-line excerpt around a misspelling, with the word's byte range inside
@@ -129,9 +203,95 @@ impl ContextWindow {
     }
 }
 
+/// A dictionary that can be loaded.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct AvailableDictionary {
+    /// The name of the file, usually a language tag such as `de_DE`.
+    pub language: String,
+    /// The `.dic` file, `None` for the bundled one.
+    path: Option<PathBuf>,
+}
+
+impl AvailableDictionary {
+    /// `German (de_DE)`
+    pub fn label(&self) -> String {
+        let name = match language_name(&self.language) {
+            Some(name) => format!("{name} ({})", self.language),
+            None => self.language.clone(),
+        };
+        if self.path.is_none() {
+            format!("{name}, built in")
+        } else {
+            name
+        }
+    }
+}
+
+/// All dictionaries, one for each language. The user's own come first (so a
+/// hand-installed dictionary always wins), then the bundled one, then those of the
+/// system. Preferring the bundle over the system dictionaries keeps American English
+/// identical on every machine.
+pub fn available_dictionaries(config: &Config) -> Vec<AvailableDictionary> {
+    let mut found: Vec<AvailableDictionary> = Vec::new();
+    let mut add = |dictionary: AvailableDictionary| {
+        let is_same =
+            |other: &AvailableDictionary| tag_key(&other.language) == tag_key(&dictionary.language);
+        if !found.iter().any(is_same) {
+            found.push(dictionary);
+        }
+    };
+    if let Some(dir) = config.dictionary_dir() {
+        dictionaries_in(&dir).into_iter().for_each(&mut add);
+    }
+    #[cfg(feature = "bundled-dictionary")]
+    add(AvailableDictionary {
+        language: bundled::LANGUAGE.to_string(),
+        path: None,
+    });
+    for dir in system_dictionary_dirs() {
+        dictionaries_in(&dir).into_iter().for_each(&mut add);
+    }
+    found
+}
+
+/// Case and the kind of separator do not matter in language tags.
+fn tag_key(tag: &str) -> String {
+    tag.trim().replace('-', "_").to_lowercase()
+}
+
+/// Whether both are variants of the same language, such as `en_US` and `en`.
+pub fn is_same_language(a: &str, b: &str) -> bool {
+    let (a, b) = (tag_key(a), tag_key(b));
+    a.split('_').next() == b.split('_').next()
+}
+
+/// The dictionary for a language. Without the exact one, `de` also finds `de_DE`, and
+/// `de_DE` finds `de` or `de_DE_frami`, but `en_GB` does not find `en_US`.
+pub fn find_dictionary<'a>(
+    dictionaries: &'a [AvailableDictionary],
+    language: &str,
+) -> Option<&'a AvailableDictionary> {
+    let wanted = tag_key(language);
+    let variant = format!("{wanted}_");
+    let usual = match wanted.as_str() {
+        "en" => "en_us".to_string(),
+        _ => format!("{wanted}_{wanted}"),
+    };
+    let find = |test: &dyn Fn(String) -> bool| {
+        let mut dictionaries = dictionaries.iter();
+        dictionaries.find(|dictionary| test(tag_key(&dictionary.language)))
+    };
+    find(&|key| key == wanted)
+        .or_else(|| find(&|key| key == usual))
+        .or_else(|| find(&|key| key.starts_with(&variant)))
+        .or_else(|| find(&|key| wanted.starts_with(&format!("{key}_"))))
+}
+
 /// A loaded dictionary plus the words the user has added or ignored.
 pub struct SpellChecker {
     dict: Dictionary,
+    /// What was asked for, see [`SpellChecker::is_for`].
+    requested: String,
     language: String,
     /// Where the dictionary came from, for status messages.
     source: String,
@@ -143,25 +303,41 @@ pub struct SpellChecker {
 }
 
 impl SpellChecker {
-    /// Load the dictionary for `config`'s language, then layer the user's
-    /// personal word list on top.
-    pub fn load(config: &Config) -> Result<Self, SpellError> {
-        let language = normalize_language(&config.spell_language);
+    /// Load the dictionary for a language, then layer the user's personal word list
+    /// on top.
+    pub fn load(config: &Config, language: &str) -> Result<Self, SpellError> {
+        let is_configured = tag_key(language) == tag_key(&config.spell_language);
         let mut checker = match &config.spell_dictionary {
-            Some(path) => Self::from_dic_path(path, &language)?,
-            None => Self::discover(&language)?,
+            Some(path) if is_configured => Self::from_dic_path(path, language)?,
+            _ => Self::discover(config, language)?,
         };
-        checker.personal_path = Config::personal_dictionary_path();
+        checker.requested = language.to_string();
+        checker.personal_path = config.personal_dictionary_path();
         checker.load_personal_words();
         Ok(checker)
     }
 
+    /// Whether this was loaded for the language.
+    pub fn is_for(&self, language: &str) -> bool {
+        self.requested == language
+    }
+
+    /// Ignore what another one, for another language, was told to.
+    pub fn keep_ignoring(&mut self, other: SpellChecker) {
+        self.ignored.extend(other.ignored);
+    }
+
     /// Load an explicit `.dic` path, taking the `.aff` from beside it.
     pub fn from_dic_path(dic_path: &Path, language: &str) -> Result<Self, SpellError> {
-        let aff_path = dic_path.with_extension("aff");
-        let aff = read_dictionary_file(&aff_path)?;
+        let aff = read_dictionary_file(&dic_path.with_extension("aff"))?;
         let dic = read_dictionary_file(dic_path)?;
-        Self::from_str(&aff, &dic, language, &dic_path.display().to_string())
+        let source = dic_path.display().to_string();
+        let encoding = encoding_of(&aff, &dic).ok_or_else(|| SpellError::Invalid {
+            source: source.clone(),
+            error: "unknown encoding".to_string(),
+        })?;
+        let (aff, dic) = (encoding.decode(&aff).0, encoding.decode(&dic).0);
+        Self::from_str(&aff, &dic, language, &source)
     }
 
     /// Build a checker from dictionary contents already in memory.
@@ -177,6 +353,7 @@ impl SpellChecker {
         })?;
         Ok(Self {
             dict,
+            requested: language.to_string(),
             language: language.to_string(),
             source: source.to_string(),
             personal_path: None,
@@ -184,32 +361,23 @@ impl SpellChecker {
         })
     }
 
-    /// Search for `language`'s dictionary: the user's own directory first (so a
-    /// hand-installed dictionary always wins), then the bundled copy, then
-    /// `$DICPATH` and the system directories. Preferring the bundle over the
-    /// system dictionaries keeps American English identical on every machine.
-    fn discover(language: &str) -> Result<Self, SpellError> {
-        if let Some(dir) = Config::dictionary_dir()
-            && let Some(dic) = dictionary_pair_in(&dir, language)
-        {
-            return Self::from_dic_path(&dic, language);
-        }
-
-        #[cfg(feature = "bundled-dictionary")]
-        if language == bundled::LANGUAGE {
-            return Self::from_str(bundled::AFF, bundled::DIC, language, "bundled en_US");
-        }
-
-        for dir in system_dictionary_dirs() {
-            if let Some(dic) = dictionary_pair_in(&dir, language) {
-                return Self::from_dic_path(&dic, language);
+    /// Load the best of the available dictionaries.
+    fn discover(config: &Config, language: &str) -> Result<Self, SpellError> {
+        let available = available_dictionaries(config);
+        match find_dictionary(&available, language) {
+            Some(AvailableDictionary {
+                language,
+                path: Some(path),
+            }) => Self::from_dic_path(path, language),
+            #[cfg(feature = "bundled-dictionary")]
+            Some(AvailableDictionary { path: None, .. }) => {
+                Self::from_str(bundled::AFF, bundled::DIC, bundled::LANGUAGE, "bundled")
             }
+            _ => Err(SpellError::NoDictionary {
+                language: language.to_string(),
+                dictionary_dir: config.dictionary_dir(),
+            }),
         }
-
-        Err(SpellError::NoDictionary {
-            language: language.to_string(),
-            dictionary_dir: Config::dictionary_dir(),
-        })
     }
 
     /// Add every word in the personal word list. Unreadable or malformed lines
@@ -244,7 +412,7 @@ impl SpellChecker {
     /// The word is always accepted in memory; the returned error only reports
     /// that persisting it failed.
     pub fn add_word(&mut self, word: &str) -> Result<(), String> {
-        let word = normalize_apostrophes(word);
+        let word = normalize(word);
         let _ = self.dict.add(&word);
         let Some(path) = &self.personal_path else {
             return Ok(());
@@ -260,36 +428,65 @@ impl SpellChecker {
         writeln!(file, "{word}").map_err(|err| err.to_string())
     }
 
+    /// Take back [`SpellChecker::add_word`].
+    pub fn remove_word(&mut self, word: &str) -> Result<(), String> {
+        let word = normalize(word);
+        self.dict.remove_stem(&word);
+        let Some(path) = &self.personal_path else {
+            return Ok(());
+        };
+        let contents = fs::read_to_string(path).map_err(|err| err.to_string())?;
+        let mut lines: Vec<&str> = contents.lines().collect();
+        if let Some(index) = lines.iter().rposition(|line| line.trim() == word) {
+            lines.remove(index);
+        }
+        let contents: String = lines.iter().map(|line| format!("{line}\n")).collect();
+        recovery::write_file(path, contents.as_bytes()).map_err(|err| err.to_string())
+    }
+
     /// Skip a word for the rest of the session, without touching the
     /// dictionary on disk ("Ignore All").
     pub fn ignore_word(&mut self, word: &str) {
-        self.ignored.insert(word.to_lowercase());
+        self.ignored.insert(normalize(word).to_lowercase());
+    }
+
+    /// Take back [`SpellChecker::ignore_word`].
+    pub fn stop_ignoring(&mut self, word: &str) {
+        self.ignored.remove(&normalize(word).to_lowercase());
     }
 
     /// Whether `word` should be reported as a misspelling.
     pub fn is_misspelled(&self, word: &str) -> bool {
-        if word.chars().count() < MIN_WORD_LEN {
-            return false;
-        }
-        if self.ignored.contains(&word.to_lowercase()) {
-            return false;
-        }
-        // Acronyms are conventionally left alone: a dictionary can't hold every
-        // FTML, HTML, or TUI a document mentions.
-        if !word.chars().any(char::is_lowercase) {
-            return false;
-        }
-        let word = normalize_apostrophes(word);
-        if self.dict.check(&word) {
+        let word = normalize(word);
+        if word.chars().count() < MIN_WORD_LEN || self.ignored.contains(&word.to_lowercase()) {
             return false;
         }
         // A possessive of a word the dictionary knows: only nouns carry the `'s`
         // suffix flag, so "Pure's" or "FTML's" would otherwise be flagged even
         // though their stem is fine.
-        if let Some(stem) = possessive_stem(&word)
-            && self.dict.check(stem)
-        {
+        let possessive = word.strip_suffix("'s").or_else(|| word.strip_suffix("'S"));
+        // Acronyms are conventionally left alone, also several of them ("PDFs"): a
+        // dictionary can't hold every FTML, HTML, or TUI a document mentions.
+        let plural = word.strip_suffix('s').filter(|stem| stem.len() > 1);
+        let is_acronym = |stem: &str| {
+            // Some scripts have neither.
+            stem.chars().any(char::is_uppercase) && !stem.chars().any(char::is_lowercase)
+        };
+        let mut stems = [Some(word.as_str()), possessive, plural]
+            .into_iter()
+            .flatten();
+        if stems.any(is_acronym) {
             return false;
+        }
+        if self.dict.check(&word) || possessive.is_some_and(|stem| self.dict.check(stem)) {
+            return false;
+        }
+        // English dictionaries have "cafe" and "naive" only.
+        if is_same_language(&self.language, "en") {
+            let plain: String = word.nfd().filter(|ch| !is_combining_mark(*ch)).collect();
+            if plain != word && self.dict.check(&plain) {
+                return false;
+            }
         }
         // Only after the dictionary has had its say: a word with an interior
         // capital that isn't a known name (`camelCase`, `iPhone`) reads as an
@@ -300,81 +497,243 @@ impl SpellChecker {
     /// Corrections for a misspelled word, best first.
     pub fn suggest(&self, word: &str) -> Vec<String> {
         let mut out = Vec::new();
-        self.dict.suggest(&normalize_apostrophes(word), &mut out);
+        self.dict.suggest(&normalize(word), &mut out);
         out.truncate(MAX_SUGGESTIONS);
         out
     }
 
-    /// Every misspelling in `document`, in document order.
+    /// Every misspelling in a document that is being edited, in document order.
     ///
-    /// Code blocks, inline code, and read-only tables are skipped — code isn't
-    /// prose, and a table's text can't be edited — as are URLs, e-mail
-    /// addresses, file names, and identifiers (see [`is_prose_chunk`]).
+    /// Code and markup without an equivalent in the document model, such as HTML tags
+    /// in Markdown, are skipped, as are URLs, e-mail addresses, file names, and
+    /// identifiers (see [`is_prose_chunk`]).
     pub fn check_document(&self, document: &Document) -> Vec<Misspelling> {
-        let mut out = Vec::new();
-        for leaf in tree_walk::enumerate_leaves(document) {
-            if matches!(leaf.kind, ParaKind::CodeBlock { .. } | ParaKind::Table) {
-                continue;
-            }
-            let text = tree_walk::leaf_plain_text(document, &leaf.path);
-            if text.is_empty() {
-                continue;
-            }
-            let code = code_ranges(tree_walk::leaf_spans(document, &leaf.path).unwrap_or(&[]));
-            for (start, word) in words(&text) {
-                if code.iter().any(|&(from, to)| start >= from && start < to) {
-                    continue;
-                }
-                if self.is_misspelled(word) {
-                    out.push(Misspelling {
+        let mut found = Vec::new();
+        self.check_leaves(document, None, &mut found);
+        for index in 0..footnotes::all(document).len() {
+            let content = footnote_document(document, index);
+            self.check_leaves(&content, Some(index), &mut found);
+        }
+        found
+    }
+
+    fn check_leaves(
+        &self,
+        document: &Document,
+        footnote: Option<usize>,
+        found: &mut Vec<Misspelling>,
+    ) {
+        for (block_index, leaf) in tree_walk::enumerate_leaves(document).iter().enumerate() {
+            let mut check = |text: &str, content: &[InlineContent], cell| {
+                for (start, word) in self.check_text(text, content) {
+                    found.push(Misspelling {
+                        footnote,
                         path: leaf.path.clone(),
+                        cell,
+                        block_index,
                         start,
                         end: start + word.len(),
-                        word: word.to_string(),
+                        word,
                     });
+                }
+            };
+            if matches!(leaf.kind, ParaKind::CodeBlock { .. }) {
+                continue;
+            }
+            if !matches!(leaf.kind, ParaKind::Table) {
+                let text = tree_walk::leaf_plain_text(document, &leaf.path);
+                if !text.is_empty() {
+                    check(&text, &tree_walk::leaf_inline(document, &leaf.path), None);
+                }
+            } else if let BlockType::Table { rows } = tree_walk::leaf_block_type(document, leaf) {
+                for (y, row) in rows.iter().enumerate() {
+                    for (x, cell) in row.cells.iter().enumerate() {
+                        check(&cell.to_plain_text(), &cell.content, Some((y, x)));
+                    }
                 }
             }
         }
-        out
+    }
+
+    fn check_text(&self, text: &str, content: &[InlineContent]) -> Vec<(usize, String)> {
+        let code = code_ranges(content);
+        let raw = find::raw_ranges(content, 0);
+        let mut masked = text.as_bytes().to_vec();
+        for range in code.iter().chain(&raw) {
+            if let Some(bytes) = masked.get_mut(range.clone()) {
+                bytes.fill(b' ');
+            }
+        }
+        let masked = String::from_utf8(masked).unwrap_or_default();
+        words(&masked)
+            .into_iter()
+            .filter(|(start, word)| {
+                // The rest of a word, such as the plural of a name in code.
+                let end = start + word.len();
+                let touches = |code: &Range<usize>| code.end == *start || code.start == end;
+                !code.iter().any(touches) && self.is_misspelled(word)
+            })
+            .map(|(start, word)| (start, word.to_string()))
+            .collect()
     }
 }
 
-/// Normalize a language tag to the `en_US` shape dictionary files use.
-fn normalize_language(language: &str) -> String {
-    let language = language.trim().replace('-', "_");
-    match language.split_once('_') {
-        Some((lang, region)) => format!("{}_{}", lang.to_lowercase(), region.to_uppercase()),
-        None => language.to_lowercase(),
-    }
-}
-
-fn read_dictionary_file(path: &Path) -> Result<String, SpellError> {
-    fs::read_to_string(path).map_err(|error| SpellError::Unreadable {
+fn read_dictionary_file(path: &Path) -> Result<Vec<u8>, SpellError> {
+    fs::read(path).map_err(|error| SpellError::Unreadable {
         path: path.to_path_buf(),
         error: error.to_string(),
     })
 }
 
-/// The `.dic` of a complete dictionary pair for `language` in `dir`, if any.
-/// Both the flat (`dir/en_US.dic`) and per-language (`dir/en_US/en_US.dic`)
-/// layouts are recognized, as is a hyphenated tag (`en-US`).
-fn dictionary_pair_in(dir: &Path, language: &str) -> Option<PathBuf> {
-    let hyphenated = language.replace('_', "-");
-    let mut names = vec![language.to_string()];
-    if hyphenated != language {
-        names.push(hyphenated);
-    }
-    for name in names {
-        for dic in [
-            dir.join(format!("{name}.dic")),
-            dir.join(&name).join(format!("{name}.dic")),
-        ] {
-            if dic.is_file() && dic.with_extension("aff").is_file() {
-                return Some(dic);
+/// The encoding of a dictionary, which the `.aff` file has the name of. `None` if it is
+/// an unknown one.
+fn encoding_of(aff: &[u8], dic: &[u8]) -> Option<&'static Encoding> {
+    let name = String::from_utf8_lossy(aff).lines().find_map(|line| {
+        let name = line.trim_start_matches('\u{feff}').strip_prefix("SET")?;
+        name.starts_with(char::is_whitespace)
+            .then(|| name.trim().to_lowercase())
+    });
+    let Some(name) = name else {
+        let is_utf8 = [aff, dic].iter().all(|text| str::from_utf8(text).is_ok());
+        // Without a name it is Latin-1 according to Hunspell.
+        return Some(if is_utf8 { UTF_8 } else { WINDOWS_1252 });
+    };
+    // Hunspell has names of its own for these.
+    let name = match name.as_str() {
+        "tis620-2533" => "tis-620",
+        name => name.strip_prefix("microsoft-").unwrap_or(name),
+    };
+    Encoding::for_label(name.as_bytes())
+}
+
+/// The complete dictionaries (`.dic` and `.aff`) in `dir`. Both the flat
+/// (`dir/en_US.dic`) and per-language (`dir/en_US/en_US.dic`) layouts are recognized.
+fn dictionaries_in(dir: &Path) -> Vec<AvailableDictionary> {
+    let entries = fs::read_dir(dir).into_iter().flatten().flatten();
+    let mut paths: Vec<PathBuf> = entries
+        .filter_map(|entry| {
+            let path = entry.path();
+            if path.is_dir() {
+                return Some(path.join(format!("{}.dic", entry.file_name().to_str()?)));
             }
-        }
+            (path.extension()? == "dic").then_some(path)
+        })
+        .collect();
+    paths.sort();
+    paths
+        .into_iter()
+        .filter(|dic| dic.is_file() && dic.with_extension("aff").is_file())
+        .filter_map(|dic| {
+            let language = dic.file_stem()?.to_str()?.to_string();
+            // Rules for hyphenation look the same.
+            (!language.starts_with("hyph_")).then_some(AvailableDictionary {
+                language,
+                path: Some(dic),
+            })
+        })
+        .collect()
+}
+
+/// The English name of the language, if it is a common one.
+fn language_name(tag: &str) -> Option<&'static str> {
+    const NAMES: [(&str, &str); 41] = [
+        ("af", "Afrikaans"),
+        ("ar", "Arabic"),
+        ("bg", "Bulgarian"),
+        ("br", "Breton"),
+        ("ca", "Catalan"),
+        ("cs", "Czech"),
+        ("cy", "Welsh"),
+        ("da", "Danish"),
+        ("de", "German"),
+        ("el", "Greek"),
+        ("en", "English"),
+        ("eo", "Esperanto"),
+        ("es", "Spanish"),
+        ("et", "Estonian"),
+        ("eu", "Basque"),
+        ("fa", "Persian"),
+        ("fr", "French"),
+        ("ga", "Irish"),
+        ("gl", "Galician"),
+        ("he", "Hebrew"),
+        ("hr", "Croatian"),
+        ("hu", "Hungarian"),
+        ("id", "Indonesian"),
+        ("is", "Icelandic"),
+        ("it", "Italian"),
+        ("ko", "Korean"),
+        ("lt", "Lithuanian"),
+        ("lv", "Latvian"),
+        ("nb", "Norwegian Bokmål"),
+        ("nl", "Dutch"),
+        ("nn", "Norwegian Nynorsk"),
+        ("pl", "Polish"),
+        ("pt", "Portuguese"),
+        ("ro", "Romanian"),
+        ("ru", "Russian"),
+        ("sk", "Slovak"),
+        ("sl", "Slovenian"),
+        ("sr", "Serbian"),
+        ("sv", "Swedish"),
+        ("tr", "Turkish"),
+        ("uk", "Ukrainian"),
+    ];
+    let mut names = NAMES.iter();
+    names
+        .find(|(language, _)| is_same_language(language, tag))
+        .map(|(_, name)| *name)
+}
+
+/// How many files to remember the language of.
+const MAX_REMEMBERED: usize = 1000;
+
+/// The languages picked for documents, in a file with a line for each: the language, a
+/// space, and the path. The most recent one is last.
+pub struct LanguageMemory {
+    path: PathBuf,
+}
+
+impl LanguageMemory {
+    pub fn new(path: PathBuf) -> Self {
+        Self { path }
     }
-    None
+
+    /// `~/.local/state/pure/languages`, honoring `XDG_STATE_HOME`.
+    pub fn default_path() -> Option<PathBuf> {
+        Some(recovery::state_directory()?.join("languages"))
+    }
+
+    fn lines(&self) -> Vec<String> {
+        let content = fs::read_to_string(&self.path).unwrap_or_default();
+        content.lines().map(str::to_string).collect()
+    }
+
+    pub fn get(&self, document: &Path) -> Option<String> {
+        let document = recovery::identity(document);
+        self.lines().iter().rev().find_map(|line| {
+            let (language, path) = line.split_once(' ')?;
+            (Path::new(path) == document).then(|| language.to_string())
+        })
+    }
+
+    pub fn set(&self, document: &Path, language: &str) -> io::Result<()> {
+        let document = recovery::identity(document);
+        let Some(document) = document.to_str().filter(|path| !path.contains('\n')) else {
+            return Err(io::ErrorKind::InvalidInput.into());
+        };
+        let mut lines = self.lines();
+        lines.retain(|line| {
+            line.split_once(' ')
+                .is_some_and(|(_, path)| path != document)
+        });
+        lines.push(format!("{language} {document}"));
+        lines.drain(..lines.len().saturating_sub(MAX_REMEMBERED));
+        if let Some(parent) = self.path.parent() {
+            fs::create_dir_all(parent)?;
+        }
+        recovery::write_file(&self.path, (lines.join("\n") + "\n").as_bytes())
+    }
 }
 
 /// Directories searched for dictionaries after the user's own and the bundled
@@ -404,28 +763,23 @@ fn system_dictionary_dirs() -> Vec<PathBuf> {
     dirs
 }
 
-/// Byte ranges of inline code within a leaf's flattened plain text.
-///
-/// The flattening is `span.text` followed by each child in turn (matching
-/// `rutle`'s `leaf_plain_text`), so walking the spans in the same order tracks
-/// the offsets exactly.
-fn code_ranges(spans: &[Span]) -> Vec<(usize, usize)> {
-    fn walk(spans: &[Span], offset: &mut usize, in_code: bool, out: &mut Vec<(usize, usize)>) {
-        for span in spans {
-            let in_code = in_code || span.style == InlineStyle::Code;
-            let start = *offset;
-            *offset += span.text.len();
-            if in_code && *offset > start {
-                out.push((start, *offset));
+/// Byte ranges of inline code within the text.
+fn code_ranges(content: &[InlineContent]) -> Vec<Range<usize>> {
+    fn walk(content: &[InlineContent], mut offset: usize, found: &mut Vec<Range<usize>>) {
+        for item in content {
+            let end = offset + item.text_len();
+            match item {
+                InlineContent::Text(run) if run.style.code => found.push(offset..end),
+                InlineContent::Link { content, .. } => walk(content, offset, found),
+                _ => {}
             }
-            walk(&span.children, offset, in_code, out);
+            offset = end;
         }
     }
 
-    let mut out = Vec::new();
-    let mut offset = 0;
-    walk(spans, &mut offset, false, &mut out);
-    out
+    let mut found = Vec::new();
+    walk(content, 0, &mut found);
+    found
 }
 
 /// Every spell-checkable word in `text`, as `(byte offset, word)`.
@@ -463,11 +817,12 @@ fn whitespace_chunks(text: &str) -> Vec<(usize, &str)> {
 
 /// Whether a whitespace-delimited chunk is prose worth checking, as opposed to
 /// something no dictionary can vouch for: a URL, an e-mail address, a path, a
-/// file name, a version number, or a `snake_case` identifier.
+/// file name, a version number, a hashtag, or a `snake_case` identifier.
 fn is_prose_chunk(chunk: &str) -> bool {
-    if chunk.contains("://") || chunk.contains('@') || chunk.contains('_') || chunk.contains('\\') {
+    if chunk.contains("://") || chunk.contains(['@', '_', '\\']) {
         return false;
     }
+    let chunk = chunk.trim_start_matches(['(', '[', '{', '"', '\'', '“', '„', '‘', '«', '*']);
     // `get` rather than a slice: a chunk can start with a multi-byte character,
     // and slicing four bytes into one of those would panic.
     if chunk
@@ -476,10 +831,17 @@ fn is_prose_chunk(chunk: &str) -> bool {
     {
         return false;
     }
-    // A leading dot marks a file extension (".ftml", ".md").
-    if let Some(rest) = chunk.strip_prefix('.')
-        && rest.starts_with(|ch: char| ch.is_alphanumeric())
+    // "~/docs", "/etc", "./run", "src/bin/pure", but not "and/or".
+    if chunk.starts_with(['~', '/', '#', '$'])
+        || chunk.starts_with("./")
+        || chunk.starts_with("../")
+        || chunk.matches('/').count() > 1
     {
+        return false;
+    }
+    // ".ftml" and "--help"
+    let is_followed_by_letter = |prefix| matches!(chunk.strip_prefix(prefix), Some(rest) if rest.starts_with(char::is_alphanumeric));
+    if is_followed_by_letter(".") || is_followed_by_letter("--") {
         return false;
     }
     // A dot *between* two alphanumerics marks a domain, file name, or version
@@ -492,25 +854,27 @@ fn is_prose_chunk(chunk: &str) -> bool {
 
 /// Words inside one chunk: runs of letters, with apostrophes allowed between
 /// them ("don't", "we’ll") but never leading or trailing ("dogs'" → "dogs").
+/// Whatever has digits in it is not a word ("2nd", "16px", "mp3").
 fn chunk_words(chunk: &str) -> Vec<(usize, &str)> {
     let mut out = Vec::new();
     let mut start: Option<usize> = None;
     let mut word_end = 0;
-    for (index, ch) in chunk.char_indices() {
-        if ch.is_alphabetic() {
-            if start.is_none() {
-                start = Some(index);
-            }
+    let mut has_digits = false;
+    // The space ends the last word.
+    for (index, ch) in chunk.char_indices().chain([(chunk.len(), ' ')]) {
+        let is_part = start.is_some() && (is_combining_mark(ch) || ch == SOFT_HYPHEN);
+        if ch.is_alphanumeric() || is_part {
+            has_digits |= ch.is_numeric();
+            start.get_or_insert(index);
             word_end = index + ch.len_utf8();
         } else if is_apostrophe(ch) && start.is_some() {
             // Keep the word open: it only stays part of it if a letter follows,
             // which `word_end` decides.
-        } else if let Some(from) = start.take() {
+        } else if let Some(from) = start.take()
+            && !std::mem::take(&mut has_digits)
+        {
             out.push((from, &chunk[from..word_end]));
         }
-    }
-    if let Some(from) = start {
-        out.push((from, &chunk[from..word_end]));
     }
     out
 }
@@ -519,18 +883,16 @@ fn is_apostrophe(ch: char) -> bool {
     ch == '\'' || ch == '\u{2019}'
 }
 
-/// The stem of an English possessive: `Pure's` → `Pure`. `None` when the word
-/// isn't one.
-fn possessive_stem(word: &str) -> Option<&str> {
-    let stem = word
-        .strip_suffix("'s")
-        .or_else(|| word.strip_suffix("'S"))?;
-    (!stem.is_empty()).then_some(stem)
-}
+/// Only visible where a line is broken.
+const SOFT_HYPHEN: char = '\u{ad}';
 
-/// Map typographic apostrophes onto the ASCII form the dictionaries use.
-fn normalize_apostrophes(word: &str) -> String {
-    word.replace('\u{2019}', "'")
+/// The way words are written in dictionaries: with ASCII apostrophes, without soft
+/// hyphens, and with accents as part of the letters.
+fn normalize(word: &str) -> String {
+    word.nfc()
+        .filter(|ch| *ch != SOFT_HYPHEN)
+        .map(|ch| if is_apostrophe(ch) { '\'' } else { ch })
+        .collect()
 }
 
 /// Whether a word has an interior capital (`camelCase`, `iPhone`) — the shape
@@ -548,7 +910,7 @@ pub fn document_context(
     misspelling: &Misspelling,
     width: usize,
 ) -> ContextWindow {
-    let text = tree_walk::leaf_plain_text(document, &misspelling.path);
+    let text = misspelling.text(document);
     context_window(&text, misspelling.start, misspelling.end, width)
 }
 

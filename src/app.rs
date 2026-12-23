@@ -36,6 +36,7 @@ use ratatui::{
 };
 use rutle::editor::EditResult;
 use rutle::render_context::RenderContext as DrawContext;
+use rutle::renderer::SearchMatch;
 use rutle::tree_edit::{self, ContainerKind};
 use rutle::tree_path::{PathSegment, TreePath};
 use rutle::tree_walk::ParaKind;
@@ -66,13 +67,13 @@ use crate::menu_bar::{
     AppAction, MENU_BAR, MenuBarEntry, MenuBarState, menu_at_column, menu_title_offset,
     menu_with_accel,
 };
-use crate::picker::{PickerItem, PickerState};
+use crate::picker::{PickerItem, PickerState, PickerTarget};
 use crate::prompt::{PromptAction, PromptState};
 use crate::properties::{self, PropertiesDialog};
 use crate::ratatui_draw_context::{CodeFrame, ImagesInView, RatatuiDrawContext, terminal_theme};
 use crate::recovery::{self, Changes, Leftover, Recovery};
-use crate::spell::{self, Misspelling, SpellChecker};
-use crate::spell_dialog::{SpellControl, SpellDialogState};
+use crate::spell::{self, LanguageMemory, Misspelling, SpellChecker};
+use crate::spell_dialog::{SpellControl, SpellDialogState, SpellPass, SpellUndo};
 use crate::table_dialog::{TableDialog, table_rows};
 use crate::theme::Theme;
 
@@ -1344,6 +1345,12 @@ pub struct App {
     spell: Option<SpellChecker>,
     /// The modal spell-check dialog, while a pass is running.
     spell_dialog: Option<SpellDialogState>,
+    /// What can be clicked in that dialog.
+    spell_targets: Vec<(Rect, SpellTarget)>,
+    /// The language picked for this document.
+    spell_language: Option<String>,
+    /// The languages picked for documents before.
+    language_memory: Option<LanguageMemory>,
     /// Whether the viewport should keep the cursor visible (false after a
     /// manual scroll via wheel/Ctrl+arrows/scrollbar).
     follow_cursor: bool,
@@ -1438,6 +1445,9 @@ impl App {
             pending_command: None,
             spell: None,
             spell_dialog: None,
+            spell_targets: Vec::new(),
+            spell_language: None,
+            language_memory: None,
             follow_cursor: true,
             line_scroll: None,
             last_click_instant: None,
@@ -1602,7 +1612,7 @@ impl App {
         self.dirty = *self.display.editor().document() != self.saved_document;
     }
 
-    fn has_selection(&self) -> bool {
+    pub(crate) fn has_selection(&self) -> bool {
         self.display.editor().selection().is_some()
     }
 
@@ -2155,7 +2165,7 @@ impl App {
                 let text = images::visible_text(&text).replace('\n', " ");
                 items.push(PickerItem {
                     label: format!("{indent}{text}"),
-                    position: DocumentPosition::at(info.path, 0),
+                    target: PickerTarget::Position(DocumentPosition::at(info.path, 0)),
                 });
             }
         }
@@ -2165,7 +2175,9 @@ impl App {
         }
         // Start with the section the cursor is in.
         let cursor = editor.cursor();
-        let current = items.iter().rposition(|item| item.position <= cursor);
+        let current = items.iter().rposition(
+            |item| matches!(&item.target, PickerTarget::Position(position) if *position <= cursor),
+        );
         let outline = PickerState::new("Go to Heading", items);
         self.picker = Some(outline.with_selected(current.unwrap_or(0)));
     }
@@ -2331,7 +2343,7 @@ impl App {
             if let Some(problem) = resolver.problem(&link.target) {
                 items.push(PickerItem {
                     label: format!("{}: {problem}", link.target),
-                    position: link.position,
+                    target: PickerTarget::Position(link.position),
                 });
             }
         }
@@ -3266,38 +3278,121 @@ impl App {
 
     // ----- spell checking --------------------------------------------------
 
-    /// F7: start a spell-check pass at the top of the document, loading the
+    /// Hand over where to remember the languages of documents.
+    pub fn set_language_memory(&mut self, memory: LanguageMemory) {
+        self.language_memory = Some(memory);
+    }
+
+    /// The language picked for this document, now or in another session.
+    fn picked_language(&self) -> Option<String> {
+        self.spell_language.clone().or_else(|| {
+            let path = self.file_path.as_deref()?;
+            self.language_memory.as_ref()?.get(path)
+        })
+    }
+
+    /// The language to check: the one that was picked, or the one the document says it
+    /// is in, or the one in the config.
+    fn document_language(&self) -> String {
+        let configured = &self.config.spell_language;
+        self.picked_language()
+            .or_else(|| {
+                let metadata = self.display.editor().document().metadata.as_ref()?;
+                let language = ["lang", "language"]
+                    .iter()
+                    .find_map(|key| metadata.get(*key)?.as_str())
+                    .filter(|language| !language.trim().is_empty())?;
+                // The config knows better which kind of English it is.
+                let is_general = !language.contains(['-', '_']);
+                let is_same = is_general && spell::is_same_language(language, configured);
+                (!is_same).then(|| language.to_string())
+            })
+            .unwrap_or_else(|| configured.clone())
+    }
+
+    fn open_language_picker(&mut self) {
+        let dictionaries = spell::available_dictionaries(&self.config);
+        let current = spell::find_dictionary(&dictionaries, &self.document_language());
+        let current = current.and_then(|found| dictionaries.iter().position(|d| d == found));
+        if dictionaries.len() < 2
+            && let Some(directory) = self.config.dictionary_dir()
+        {
+            self.status(format!("Put more in {}", directory.display()));
+        }
+        if dictionaries.is_empty() {
+            return;
+        }
+        let items = dictionaries
+            .into_iter()
+            .map(|dictionary| PickerItem {
+                label: dictionary.label(),
+                target: PickerTarget::Language(dictionary.language),
+            })
+            .collect();
+        let mut picker = PickerState::new("Language of the Document", items);
+        picker.hint = "Enter: use for this document   Esc: cancel";
+        self.picker = Some(picker.with_selected(current.unwrap_or(0)));
+    }
+
+    fn set_spell_language(&mut self, language: String) {
+        let saved = match (&self.language_memory, &self.file_path) {
+            (Some(memory), Some(path)) => memory.set(path, &language),
+            _ => Ok(()),
+        };
+        self.status(match saved {
+            Ok(()) => format!("Language: {language}, press F7 to check the spelling"),
+            Err(err) => format!("Language: {language}, for this session only — {err}"),
+        });
+        self.spell_language = Some(language);
+    }
+
+    /// F7: check the selection, or else the document from the cursor on. This loads the
     /// dictionary on first use.
     fn start_spell_check(&mut self) {
-        if self.spell.is_none() {
-            match SpellChecker::load(&self.config) {
-                Ok(checker) => self.spell = Some(checker),
+        let language = self.document_language();
+        let is_loaded = |checker: &SpellChecker| checker.is_for(&language);
+        if !self.spell.as_ref().is_some_and(is_loaded) {
+            match SpellChecker::load(&self.config, &language) {
+                Ok(mut checker) => {
+                    if let Some(previous) = self.spell.take() {
+                        checker.keep_ignoring(previous);
+                    }
+                    self.spell = Some(checker);
+                }
                 Err(err) => {
                     self.status(err.to_string());
                     return;
                 }
             }
         }
-        self.spell_show_next(None);
+        let place = |position: DocumentPosition| (None, (position.path, None, position.offset));
+        let editor = self.display.editor();
+        let pass = match editor.selection() {
+            Some((a, b)) if a != b => {
+                let (start, end) = if a <= b { (a, b) } else { (b, a) };
+                SpellPass::new(place(start), Some(place(end)))
+            }
+            _ => {
+                // Begin with the word the cursor is in.
+                let cursor = place(editor.cursor());
+                let words = self.spell_scan();
+                let current = words
+                    .iter()
+                    .find(|word| word.place() <= cursor && cursor <= word.end_place());
+                SpellPass::new(current.map_or(cursor, Misspelling::place), None)
+            }
+        };
+        self.spell_show_next(pass);
     }
 
-    /// Review the first misspelling at or after `from` — the document start when
-    /// `None`. The document is rescanned every time, because a replacement, an
-    /// added word, or an ignored word all change what is left to find (and shift
-    /// the offsets of everything after an edit).
-    fn spell_show_next(&mut self, from: Option<DocumentPosition>) {
-        let misspellings = self.spell_scan();
-        let next = match &from {
-            Some(from) => misspellings.iter().position(|m| m.position() >= *from),
-            None => (!misspellings.is_empty()).then_some(0),
-        };
-        let Some(index) = next else {
-            self.spell_end(true);
+    /// Review the next misspelling. The document is scanned again every time, because a
+    /// replacement, an added word, or an ignored word all change what is left to find.
+    fn spell_show_next(&mut self, pass: SpellPass) {
+        let pending = pass.pending(self.spell_scan());
+        let Some(current) = pending.first().cloned() else {
+            self.spell_complete(&pass);
             return;
         };
-
-        let current = misspellings[index].clone();
-        let remaining = misspellings.len() - index;
         let context = spell::document_context(
             self.display.editor().document(),
             &current,
@@ -3309,23 +3404,64 @@ impl App {
             .map(|checker| checker.suggest(&current.word))
             .unwrap_or_default();
 
-        // Select the word so it stays visible (and highlighted) behind the dialog.
-        let editor = self.display.editor_mut();
-        editor.set_cursor(current.position());
-        editor.extend_selection_to(current.end_position());
+        // Select the word so it stays visible (and highlighted) behind the dialog. The
+        // cursor can't get into tables and footnotes, so go to those.
+        let mut cursor = self.display.cursor_mut();
+        if current.footnote.is_some() {
+            self.go_to_footnote_reference(&current);
+        } else if current.cell.is_some() {
+            cursor.set_cursor(DocumentPosition::at(current.path.clone(), 0));
+        } else {
+            let at = |offset| DocumentPosition::at(current.path.clone(), offset);
+            cursor.set_cursor(at(current.start));
+            cursor.extend_selection_to(at(current.end));
+        }
         self.follow_cursor = true;
 
         match &mut self.spell_dialog {
-            Some(dialog) => dialog.show(current, context, suggestions, remaining),
+            Some(dialog) => {
+                dialog.pass = pass;
+                dialog.show(current, context, suggestions, pending.len());
+            }
             None => {
                 self.spell_dialog = Some(SpellDialogState::new(
                     current,
                     context,
                     suggestions,
-                    remaining,
+                    pending.len(),
+                    pass,
                 ))
             }
         }
+    }
+
+    /// Go to where the text refers to the footnote with this word.
+    fn go_to_footnote_reference(&mut self, word: &Misspelling) {
+        let document = self.display.editor().document();
+        let footnotes = rutle::footnotes::all(document);
+        let position = word
+            .footnote
+            .and_then(|index| footnotes.get(index)?.footnote_label())
+            .and_then(|label| footnotes::find_reference(document, label));
+        if let Some(position) = position {
+            self.display.cursor_mut().set_cursor(position);
+        } else {
+            self.display.cursor_mut().clear_selection();
+        }
+    }
+
+    /// The word under review for highlighting, if it is in a table.
+    fn spell_match_in_cell(&self) -> Option<SearchMatch> {
+        let word = self.spell_dialog.as_ref()?.current();
+        if word.footnote.is_some() {
+            return None;
+        }
+        Some(SearchMatch {
+            block_index: word.block_index,
+            start_offset: word.start,
+            end_offset: word.end,
+            cell: Some(word.cell?),
+        })
     }
 
     /// Every misspelling in the document, in document order.
@@ -3336,31 +3472,54 @@ impl App {
         }
     }
 
-    /// Close the dialog and report what the pass did. `complete` distinguishes
-    /// reaching the end of the document from stopping early (Esc / Close).
-    fn spell_end(&mut self, complete: bool) {
-        let tally = self
-            .spell_dialog
-            .take()
-            .map(|dialog| dialog.tally())
-            .unwrap_or_default();
-        self.display.editor_mut().clear_selection();
-        let summary = tally.summary();
-        match (complete, summary.is_empty()) {
-            (true, true) => self.status("Spell check complete — no misspellings found"),
-            (true, false) => self.status(format!("Spell check complete — {summary}")),
-            (false, true) => self.status("Spell check stopped"),
-            (false, false) => self.status(format!("Spell check stopped — {summary}")),
+    /// There is nothing left to review. Go back to where the pass started.
+    fn spell_complete(&mut self, pass: &SpellPass) {
+        let position = |place: &spell::Place| {
+            let (_, (path, _, offset)) = place;
+            DocumentPosition::at(path.clone(), *offset)
+        };
+        let mut cursor = self.display.cursor_mut();
+        cursor.set_cursor(position(pass.start()));
+        if let Some(end) = pass.end() {
+            cursor.extend_selection_to(position(end));
         }
+        self.follow_cursor = true;
+        let summary = self.spell_close();
+        let scope = if pass.is_selection() {
+            "Spell check of the selection"
+        } else {
+            "Spell check"
+        };
+        self.status(if summary.is_empty() {
+            format!("{scope} complete — no misspellings found")
+        } else {
+            format!("{scope} complete — {summary}")
+        });
     }
 
-    /// Replace the misspelling under review with the dialog's replacement text.
-    ///
-    /// `all` extends that to every later occurrence of the same word. Earlier
-    /// occurrences are left alone: the pass is a forward walk, so anything
-    /// before the current word has already been reviewed and kept.
+    /// Stop early (Esc / Close), and stay at the current word.
+    fn spell_stop(&mut self) {
+        self.display.editor_mut().clear_selection();
+        let summary = self.spell_close();
+        self.status(if summary.is_empty() {
+            "Spell check stopped".to_string()
+        } else {
+            format!("Spell check stopped — {summary}")
+        });
+    }
+
+    /// Close the dialog. Returns what the pass did.
+    fn spell_close(&mut self) -> String {
+        self.spell_targets.clear();
+        let dialog = self.spell_dialog.take();
+        dialog.map_or_else(String::new, |dialog| dialog.tally().summary())
+    }
+
+    /// Replace the misspelling under review with the dialog's replacement text, or `all`
+    /// of those with the same word that are left.
     fn spell_replace(&mut self, all: bool) {
-        let Some(dialog) = &self.spell_dialog else {
+        let words = if all { self.spell_scan() } else { Vec::new() };
+        let Some(dialog) = &mut self.spell_dialog else {
             return;
         };
         if !dialog.can_replace() {
@@ -3368,114 +3527,68 @@ impl App {
             return;
         }
         let current = dialog.current().clone();
-        let replacement = dialog.replacement().trim().to_string();
-
-        let targets: Vec<Misspelling> = if all {
-            self.spell_scan()
-                .into_iter()
-                .filter(|m| m.word == current.word && m.position() >= current.position())
-                .collect()
-        } else {
-            vec![current.clone()]
-        };
-
-        // Apply back to front: replacing an earlier occurrence would shift the
-        // offsets of every later one in the same paragraph.
-        for target in targets.iter().rev() {
-            self.spell_swap_word(target, &replacement);
+        let replacement = dialog.replacement.text().trim().to_string();
+        let mut words = dialog.pass.pending(words);
+        words.retain(|word| word.word == current.word);
+        words.sort_by_key(Misspelling::place);
+        if !all {
+            words = vec![current.clone()];
         }
-        // One undo step for the whole command, so a single Ctrl+Z takes back a
-        // Replace — or a Replace All, however many words it touched.
-        self.after_edit(UndoKind::Other);
 
-        if let Some(dialog) = &mut self.spell_dialog {
-            dialog.count_replaced(targets.len());
+        dialog.remember(SpellUndo::Replace);
+        dialog.count_replaced(words.len());
+        let mut pass = dialog.pass.clone();
+        pass.review(&current);
+        for word in words.iter().rev() {
+            pass.shift(word, replacement.len());
         }
-        let resume = DocumentPosition::at(current.path.clone(), current.start + replacement.len());
-        self.spell_show_next(Some(resume));
-    }
 
-    /// Swap the word at `target` for `replacement`, keeping whatever inline
-    /// styling the word carried.
-    ///
-    /// Selecting the word and typing over it would empty the run that holds it,
-    /// and an emptied run takes its bold, italic, or link with it. So the new
-    /// text goes in *after the word's first character* — an offset unambiguously
-    /// inside that run — and the two leftovers of the old word are deleted around
-    /// it. Every reported misspelling is at least two characters long, so such an
-    /// interior offset always exists.
-    fn spell_swap_word(&mut self, target: &Misspelling, replacement: &str) {
-        let Some(first) = target.word.chars().next() else {
-            return;
-        };
-        let mid = target.start + first.len_utf8();
-        let path = &target.path;
         let editor = self.display.editor_mut();
-
-        editor.set_cursor(DocumentPosition::at(path.clone(), mid));
-        let _ = editor.insert_text(replacement);
-
-        // Delete the old word's tail, then its head — back to front, so the
-        // head's offsets are still the ones we started with.
-        editor.set_cursor(DocumentPosition::at(path.clone(), mid + replacement.len()));
-        editor.extend_selection_to(DocumentPosition::at(
-            path.clone(),
-            target.end + replacement.len(),
-        ));
-        let _ = editor.delete_selection();
-
-        editor.set_cursor(target.position());
-        editor.extend_selection_to(DocumentPosition::at(path.clone(), mid));
-        let _ = editor.delete_selection();
-
-        // Leave the caret just past the correction — where the deleted head
-        // would have put it, and where typing on would continue.
-        editor.set_cursor(DocumentPosition::at(
-            path.clone(),
-            target.start + replacement.len(),
-        ));
+        // Undoing it selects the word again.
+        editor.commit_undo_step(UndoKind::Other, Instant::now());
+        editor.clear_selection();
+        spell::replace(editor, &words, &replacement);
+        self.after_edit(UndoKind::Other);
+        self.spell_show_next(pass);
     }
 
     /// Leave the misspelling as it is. `all` also skips every further occurrence
     /// of the word for the rest of the session.
     fn spell_ignore(&mut self, all: bool) {
-        let Some(dialog) = &self.spell_dialog else {
+        let words = if all { self.spell_scan() } else { Vec::new() };
+        let Some(dialog) = &mut self.spell_dialog else {
             return;
         };
         let current = dialog.current().clone();
-        let mut skipped = 1;
-        if all {
-            skipped = self
-                .spell_scan()
-                .iter()
-                .filter(|m| m.word == current.word && m.position() >= current.position())
-                .count()
-                .max(1);
-            if let Some(checker) = &mut self.spell {
-                checker.ignore_word(&current.word);
-            }
+        let mut count = 1;
+        if all && let Some(checker) = &mut self.spell {
+            dialog.remember(SpellUndo::IgnoreAll(current.word.clone()));
+            checker.ignore_word(&current.word);
+            let mut words = dialog.pass.pending(words);
+            words.retain(|word| !checker.is_misspelled(&word.word));
+            count = words.len();
+        } else {
+            dialog.remember(SpellUndo::Ignore);
         }
-        if let Some(dialog) = &mut self.spell_dialog {
-            dialog.count_ignored(skipped);
-        }
-        self.spell_show_next(Some(current.end_position()));
+        dialog.count_ignored(count);
+        let mut pass = dialog.pass.clone();
+        pass.review(&current);
+        self.spell_show_next(pass);
     }
 
     /// Teach the dictionary the misspelled word, saving it to the personal word
     /// list so later sessions accept it too.
     fn spell_add(&mut self) {
-        let Some(dialog) = &self.spell_dialog else {
+        let (Some(dialog), Some(checker)) = (&mut self.spell_dialog, &mut self.spell) else {
             return;
         };
         let current = dialog.current().clone();
-        let Some(checker) = &mut self.spell else {
-            return;
-        };
+        dialog.remember(SpellUndo::Add(current.word.clone()));
+        dialog.count_added();
         let saved = checker.add_word(&current.word);
-        if let Some(dialog) = &mut self.spell_dialog {
-            dialog.count_added();
-        }
-        self.spell_show_next(Some(current.end_position()));
+        let mut pass = dialog.pass.clone();
+        pass.review(&current);
+        self.spell_show_next(pass);
         // Reported after moving on, so a failed save isn't hidden by the
         // pass-finished message: the word still counts for this session, it just
         // won't be remembered next time.
@@ -3485,6 +3598,29 @@ impl App {
                 current.word
             ));
         }
+    }
+
+    /// Take back the last decision, and review that word again.
+    fn spell_undo(&mut self) {
+        let Some(dialog) = &mut self.spell_dialog else {
+            return;
+        };
+        let Some(undo) = dialog.undo() else {
+            self.status("Nothing to undo in this spell check");
+            return;
+        };
+        let pass = dialog.pass.clone();
+        match (undo, &mut self.spell) {
+            (SpellUndo::Replace, _) => self.undo(),
+            (SpellUndo::IgnoreAll(word), Some(checker)) => checker.stop_ignoring(&word),
+            (SpellUndo::Add(word), Some(checker)) => {
+                if let Err(err) = checker.remove_word(&word) {
+                    self.status(format!("{word} is still in the dictionary: {err}"));
+                }
+            }
+            _ => {}
+        }
+        self.spell_show_next(pass);
     }
 
     /// Run the focused control's action (Enter, or Space on a button). The
@@ -3499,7 +3635,7 @@ impl App {
             SpellControl::Add => self.spell_add(),
             SpellControl::Ignore => self.spell_ignore(false),
             SpellControl::IgnoreAll => self.spell_ignore(true),
-            SpellControl::Close => self.spell_end(false),
+            SpellControl::Close => self.spell_stop(),
         }
     }
 
@@ -3651,6 +3787,7 @@ impl App {
             AppAction::ToggleRevealCodes => self.toggle_reveal_codes(),
             AppAction::GoToHeading => self.open_outline(),
             AppAction::CheckSpelling => self.start_spell_check(),
+            AppAction::SpellLanguage => self.open_language_picker(),
         }
         Ok(())
     }
@@ -3849,6 +3986,7 @@ impl App {
         self.find_unused_footnotes();
         self.display.set_scroll(0);
         self.file_path = path;
+        self.spell_language = None;
         self.document_format = format;
         self.set_source(source);
         self.set_file_content(content);
@@ -4001,10 +4139,13 @@ impl App {
         }
         // The dialog has already asked before replacing another file.
         let previous_format = std::mem::replace(&mut self.document_format, format);
-        let previous_path = self.file_path.replace(path);
+        let language = self.picked_language();
+        let previous_path = self.file_path.replace(path.clone());
         if !self.write_file() {
             self.document_format = previous_format;
             self.file_path = previous_path;
+        } else if let (Some(language), Some(memory)) = (language, &self.language_memory) {
+            let _ = memory.set(&path, &language);
         }
     }
 
@@ -4102,7 +4243,10 @@ impl App {
                 self.display
                     .set_search_matches(matches.collect(), bar.current);
             }
-            None => self.display.clear_search(),
+            None => match self.spell_match_in_cell() {
+                Some(found) => self.display.set_search_matches(vec![found], Some(0)),
+                None => self.display.clear_search(),
+            },
         }
 
         let follow = self.follow_cursor;
@@ -4128,10 +4272,8 @@ impl App {
                 .with_reveal_codes(self.display.reveal_codes())
                 .with_caret_affinity(self.config.caret_affinity);
             if follow {
-                let in_table = self.find_bar.as_ref().is_some_and(|bar| {
-                    let current = bar.current.and_then(|index| bar.matches.get(index));
-                    current.is_some_and(|found| found.highlight.cell.is_some())
-                });
+                let current = self.display.current_search_match();
+                let in_table = current.is_some_and(|found| found.cell.is_some());
                 // The cursor can only be at the start of a table.
                 if !in_table || !shows_current_match(&mut self.display, &mut ctx) {
                     self.display.ensure_cursor_visible(&mut ctx);
@@ -4261,7 +4403,7 @@ impl App {
             self.render_link_dialog(frame, area);
         }
         if self.spell_dialog.is_some() {
-            self.render_spell_dialog(frame, area);
+            self.spell_targets = self.render_spell_dialog(frame, area);
         }
         if self.picker.is_some() {
             self.render_picker(frame, area);
@@ -4754,12 +4896,14 @@ impl App {
 
     /// The modal spell-check dialog: the misspelled word and its context, the
     /// editable replacement with the dictionary's suggestions, and the commands.
-    fn render_spell_dialog(&self, frame: &mut Frame, area: Rect) {
+    /// Returns what can be clicked.
+    fn render_spell_dialog(&self, frame: &mut Frame, area: Rect) -> Vec<(Rect, SpellTarget)> {
+        let mut targets = Vec::new();
         let Some(dialog) = &self.spell_dialog else {
-            return;
+            return targets;
         };
         if area.width < 32 || area.height < 8 {
-            return;
+            return targets;
         }
         let popup_style = self.theme.menu_style();
         let dim = self.theme.menu_disabled_style();
@@ -4781,15 +4925,17 @@ impl App {
             height,
         );
         frame.render_widget(Clear, popup_area);
+        let language = self.spell.as_ref().map_or("", SpellChecker::language);
         let block = Block::default()
             .title(format!("Check Spelling — {} remaining", dialog.remaining()))
+            .title(Line::from(language).right_aligned())
             .borders(Borders::ALL)
             .style(popup_style)
             .border_style(Style::default().fg(Color::Gray));
         let inner = block.inner(popup_area);
         frame.render_widget(block, popup_area);
         if inner.width < 20 || inner.height < 4 {
-            return;
+            return targets;
         }
         let inner_width = inner.width as usize;
 
@@ -4814,19 +4960,24 @@ impl App {
 
         // The replacement field, scrolled to keep its caret visible.
         const CHANGE_TO: &str = "Change to: ";
-        let field_width = inner_width.saturating_sub(CHANGE_TO.len()).max(1);
-        let caret = dialog.cursor().unwrap_or(0);
-        let field_skip = (caret + 1).saturating_sub(field_width);
-        let shown: String = dialog
-            .replacement()
-            .chars()
-            .skip(field_skip)
-            .take(field_width)
-            .collect();
-        lines.push(Line::from(vec![
-            Span::styled(CHANGE_TO, dim),
-            Span::raw(shown),
-        ]));
+        let field_row = Rect::new(inner.x, inner.y + lines.len() as u16, inner.width, 1);
+        let label_width = CHANGE_TO.len() as u16;
+        let field_area = Rect::new(
+            inner.x + label_width,
+            field_row.y,
+            inner.width - label_width,
+            1,
+        );
+        let caret = Line::from(dialog.replacement.before_cursor()).width() as u16;
+        let scroll = (caret + 1).saturating_sub(field_area.width);
+        lines.push(Line::from(Span::styled(CHANGE_TO, dim)));
+        targets.push((
+            field_row,
+            SpellTarget::Field {
+                area: field_area,
+                scroll,
+            },
+        ));
 
         // The suggestions, scrolled so the selected one stays in view.
         let rows = suggestion_rows as usize;
@@ -4850,6 +5001,8 @@ impl App {
                     popup_style
                 };
                 // Pad the row so a selected suggestion highlights edge to edge.
+                let row = Rect::new(inner.x, inner.y + lines.len() as u16, inner.width, 1);
+                targets.push((row, SpellTarget::Suggestion(index)));
                 let label = format!("  {suggestion}");
                 let padding = inner_width.saturating_sub(UnicodeWidthStr::width(label.as_str()));
                 lines.push(Line::from(vec![
@@ -4871,7 +5024,6 @@ impl App {
                     .unwrap_or(0)
             })
             .collect();
-        let mut button_positions: Vec<(SpellControl, u16, u16)> = Vec::new();
         let buttons_top = inner.y + lines.len() as u16;
         for (row_index, row) in button_grid.iter().enumerate() {
             let mut spans: Vec<Span> = Vec::new();
@@ -4885,11 +5037,13 @@ impl App {
                 } else {
                     popup_style.patch(dim)
                 };
-                button_positions.push((
-                    *control,
+                let button = Rect::new(
                     inner.x + column_x as u16,
                     buttons_top + row_index as u16,
-                ));
+                    label.chars().count() as u16,
+                    1,
+                );
+                targets.push((button, SpellTarget::Control(*control)));
                 spans.push(Span::styled(*label, style));
                 // Pad to the column width, plus a two-cell gutter.
                 let gap = columns[column_index].saturating_sub(label.chars().count()) + 2;
@@ -4900,26 +5054,34 @@ impl App {
         }
 
         lines.push(Line::from(Span::styled(
-            "Enter: replace  Tab: next  ↑↓: pick  Esc: close",
+            "Enter: replace  Tab: next  ↑↓: pick  ^Z: undo  Esc: close",
             dim,
         )));
 
         frame.render_widget(Paragraph::new(lines).style(popup_style), inner);
 
+        frame.render_widget(
+            Paragraph::new(dialog.replacement.text())
+                .style(popup_style)
+                .scroll((0, scroll)),
+            field_area.intersection(inner),
+        );
+        for (area, _) in &mut targets {
+            *area = area.intersection(inner);
+        }
+        targets.retain(|(area, _)| !area.is_empty());
+
         // Park the caret in the replacement field, or on the focused button so
         // it doesn't show through at the document cursor's position.
         if dialog.focus() == SpellControl::ChangeTo {
-            frame.set_cursor_position(Position::new(
-                inner.x + (CHANGE_TO.len() + caret - field_skip) as u16,
-                inner.y + 3,
-            ));
-        } else if let Some((_, x, y)) = button_positions
+            frame.set_cursor_position(Position::new(field_area.x + caret - scroll, field_area.y));
+        } else if let Some((button, _)) = targets
             .iter()
-            .find(|(control, _, _)| *control == dialog.focus())
-            .filter(|(_, _, y)| *y < inner.y + inner.height)
+            .find(|(_, target)| *target == SpellTarget::Control(dialog.focus()))
         {
-            frame.set_cursor_position(Position::new(*x, *y));
+            frame.set_cursor_position(button.as_position());
         }
+        targets
     }
 
     fn render_picker(&self, frame: &mut Frame, area: Rect) {
@@ -4974,8 +5136,8 @@ impl App {
         let list_area = Rect::new(inner.x, inner.y + 1, inner.width, inner.height - 2);
         frame.render_stateful_widget(list, list_area, &mut state);
 
-        let hint = Paragraph::new("Enter: go there   Esc: cancel")
-            .style(popup_style.patch(self.theme.menu_disabled_style()));
+        let hint =
+            Paragraph::new(picker.hint).style(popup_style.patch(self.theme.menu_disabled_style()));
         frame.render_widget(hint, row(inner.bottom() - 1));
     }
 
@@ -5474,6 +5636,7 @@ impl App {
                     || self.markup_dialog.is_some()
                     || self.language_dialog.is_some()
                     || self.table_dialog.is_some()
+                    || self.spell_dialog.is_some()
                     || self.find_bar.is_some()
                 {
                     self.handle_dialog_paste(&text);
@@ -5520,6 +5683,9 @@ impl App {
         } else if let Some(dialog) = &mut self.table_dialog {
             dialog.field.insert_str(&clean);
             dialog.update_cell();
+        } else if let Some(dialog) = &mut self.spell_dialog {
+            dialog.set_focus(SpellControl::ChangeTo);
+            dialog.edit(|field| field.insert_str(&clean));
         } else if let Some(bar) = &mut self.find_bar {
             bar.focused().insert_str(&clean);
             if !bar.replacing {
@@ -5913,10 +6079,12 @@ impl App {
         match key.code {
             KeyCode::Esc => self.picker = None,
             KeyCode::Enter => {
-                let position = picker.selected_position();
+                let target = picker.selected_target();
                 self.picker = None;
-                if let Some(position) = position {
-                    self.go_to(position);
+                match target {
+                    Some(PickerTarget::Position(position)) => self.go_to(position),
+                    Some(PickerTarget::Language(language)) => self.set_spell_language(language),
+                    None => {}
                 }
             }
             KeyCode::Up => picker.move_selection(-1),
@@ -6080,32 +6248,67 @@ impl App {
         // Esc and a second F7 both leave the pass; every other key is either a
         // dialog command or an edit of the replacement field.
         match key.code {
-            KeyCode::Esc | KeyCode::F(7) => self.spell_end(false),
-            KeyCode::Enter => self.activate_spell_control(),
-            KeyCode::Char(' ') if self.spell_focus_is_button() => self.activate_spell_control(),
-            KeyCode::Tab => self.with_spell_dialog(SpellDialogState::focus_next),
-            KeyCode::BackTab => self.with_spell_dialog(SpellDialogState::focus_prev),
-            KeyCode::Up => self.with_spell_dialog(|dialog| dialog.select_suggestion(-1)),
-            KeyCode::Down => self.with_spell_dialog(|dialog| dialog.select_suggestion(1)),
-            KeyCode::Left => self.with_spell_dialog(SpellDialogState::move_cursor_left),
-            KeyCode::Right => self.with_spell_dialog(SpellDialogState::move_cursor_right),
-            KeyCode::Home => self.with_spell_dialog(SpellDialogState::move_cursor_start),
-            KeyCode::End => self.with_spell_dialog(SpellDialogState::move_cursor_end),
-            KeyCode::Char('a') if ctrl => {
-                self.with_spell_dialog(SpellDialogState::move_cursor_start)
+            KeyCode::Esc | KeyCode::F(7) => return self.spell_stop(),
+            KeyCode::Enter => return self.activate_spell_control(),
+            KeyCode::Char(' ') if self.spell_focus_is_button() => {
+                return self.activate_spell_control();
             }
-            KeyCode::Char('e') if ctrl => self.with_spell_dialog(SpellDialogState::move_cursor_end),
-            KeyCode::Backspace => self.with_spell_dialog(SpellDialogState::backspace),
-            KeyCode::Delete => self.with_spell_dialog(SpellDialogState::delete),
-            KeyCode::Char(ch) if !ctrl => self.with_spell_dialog(|dialog| dialog.insert_char(ch)),
+            KeyCode::Char('z') if ctrl => return self.spell_undo(),
+            _ => {}
+        }
+        let Some(dialog) = &mut self.spell_dialog else {
+            return;
+        };
+        match key.code {
+            KeyCode::Tab => dialog.focus_next(),
+            KeyCode::BackTab => dialog.focus_prev(),
+            KeyCode::Up => dialog.select_suggestion(-1),
+            KeyCode::Down => dialog.select_suggestion(1),
+            KeyCode::Left => dialog.edit(TextField::move_left),
+            KeyCode::Right => dialog.edit(TextField::move_right),
+            KeyCode::Home => dialog.edit(TextField::move_start),
+            KeyCode::End => dialog.edit(TextField::move_end),
+            KeyCode::Char('a') if ctrl => dialog.edit(TextField::move_start),
+            KeyCode::Char('e') if ctrl => dialog.edit(TextField::move_end),
+            KeyCode::Char('w') if ctrl => dialog.edit(TextField::delete_word_backward),
+            KeyCode::Backspace => dialog.edit(TextField::backspace),
+            KeyCode::Delete => dialog.edit(TextField::delete),
+            KeyCode::Char(ch) if !ctrl => {
+                dialog.edit(|field| field.insert_str(ch.encode_utf8(&mut [0; 4])));
+            }
             _ => {}
         }
     }
 
-    /// Run `f` on the open spell-check dialog, if there is one.
-    fn with_spell_dialog(&mut self, f: impl FnOnce(&mut SpellDialogState)) {
-        if let Some(dialog) = &mut self.spell_dialog {
-            f(dialog);
+    fn handle_spell_dialog_mouse(&mut self, mouse: MouseEvent) {
+        let Some(dialog) = &mut self.spell_dialog else {
+            return;
+        };
+        match mouse.kind {
+            MouseEventKind::ScrollUp => dialog.select_suggestion(-1),
+            MouseEventKind::ScrollDown => dialog.select_suggestion(1),
+            MouseEventKind::Down(MouseButton::Left) => {
+                let position = Position::new(mouse.column, mouse.row);
+                let mut targets = self.spell_targets.iter();
+                let target = targets.find(|(area, _)| area.contains(position));
+                match target.map(|(_, target)| *target) {
+                    Some(SpellTarget::Field { area, scroll }) => {
+                        dialog.set_focus(SpellControl::ChangeTo);
+                        let column = mouse.column.saturating_sub(area.x) + scroll;
+                        dialog.edit(|field| field.move_to_column(column.into()));
+                    }
+                    Some(SpellTarget::Suggestion(index)) => {
+                        dialog.set_focus(SpellControl::ChangeTo);
+                        dialog.pick_suggestion(index);
+                    }
+                    Some(SpellTarget::Control(control)) => {
+                        dialog.set_focus(control);
+                        self.activate_spell_control();
+                    }
+                    None => {}
+                }
+            }
+            _ => {}
         }
     }
 
@@ -6151,7 +6354,11 @@ impl App {
         if self.context_menu.is_some() || self.menu_bar.is_some() {
             return self.handle_menu_mouse(mouse);
         }
-        // The dialogs ignore the mouse for now.
+        if self.spell_dialog.is_some() && self.prompt.is_none() {
+            self.handle_spell_dialog_mouse(mouse);
+            return Ok(());
+        }
+        // The other dialogs ignore the mouse for now.
         if self.prompt.is_some()
             || self.file_dialog.is_some()
             || self.link_dialog.is_some()
@@ -6160,7 +6367,6 @@ impl App {
             || self.markup_dialog.is_some()
             || self.language_dialog.is_some()
             || self.table_dialog.is_some()
-            || self.spell_dialog.is_some()
             || self.find_bar.is_some()
         {
             return Ok(());
@@ -6407,6 +6613,18 @@ fn rule_line(width: usize) -> Line<'static> {
         "─".repeat(width),
         Style::default().fg(Color::DarkGray),
     ))
+}
+
+/// Something to click in the spell-check dialog.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum SpellTarget {
+    /// The replacement, whose text is in this area, scrolled by this many columns.
+    Field {
+        area: Rect,
+        scroll: u16,
+    },
+    Suggestion(usize),
+    Control(SpellControl),
 }
 
 /// Whether a spell-dialog button can act: replacing needs a replacement that

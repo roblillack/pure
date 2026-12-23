@@ -196,6 +196,16 @@ jobs:
           changelog: CHANGELOG.md
           token: ${{ secrets.GITHUB_TOKEN }}
 
+      # The binaries contain the en_US dictionary, whose license wants its notices to
+      # be distributed along with it.
+      - name: Add licenses
+        run: |
+          {
+            cat LICENSE
+            printf '\n%s\n\n' '===== Bundled en_US spelling dictionary ====='
+            cat dictionaries/en_US/LICENSE
+          } > release/pure-LICENSES.txt
+
       - name: Upload binaries
         env:
           GH_TOKEN: ${{ github.token }}

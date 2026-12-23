@@ -2664,4 +2664,237 @@ mod spell_check {
             }
         }
     }
+    fn markdown(source: &str) -> TestApp {
+        let document = tdoc::markdown::parse(std::io::Cursor::new(source)).unwrap();
+        TestApp::new(WIDTH, HEIGHT, document)
+    }
+
+    /// The document as Markdown.
+    fn text(app: &TestApp) -> String {
+        let mut out = Vec::new();
+        tdoc::markdown::write(&mut out, app.app.document()).unwrap();
+        String::from_utf8(out).unwrap()
+    }
+
+    /// Accept the suggestions, or type a replacement, for each of these words.
+    fn review(app: &mut TestApp, words: &[(&str, &str)]) {
+        for (word, replacement) in words {
+            assert!(
+                contains_line(app, &format!("Not in dictionary: {word} ")),
+                "{word}: {:?}",
+                app.buffer_lines()
+            );
+            for _ in 0..20 {
+                app.key(KeyCode::Backspace);
+            }
+            app.type_text(replacement);
+            app.key(KeyCode::Enter);
+        }
+    }
+
+    #[test]
+    fn html_tags_stay_as_they_are() {
+        let source = "Press <kbd>Ctrll</kbd> <span class=\"fooo\">teh</span> end\n";
+        let mut app = markdown(source);
+        app.key(KeyCode::F(7));
+        review(&mut app, &[("Ctrll", "Ctrl"), ("teh", "the")]);
+        assert!(contains_line(&app, "complete — 2 replaced"));
+        let expected = "Press <kbd>Ctrl</kbd> <span class=\"fooo\">the</span> end\n";
+        assert_eq!(text(&app), expected);
+    }
+
+    #[test]
+    fn pasting_goes_into_the_dialog() {
+        let mut app = TestApp::new(WIDTH, HEIGHT, typo_document());
+        app.key(KeyCode::F(7));
+        app.ctrl('w');
+        app.key(KeyCode::Tab);
+        app.event(Event::Paste("basics\n".to_string()));
+        app.key(KeyCode::Enter);
+        app.key(KeyCode::Esc);
+        assert!(text(&app).contains("Pack the basics before the long trip abroad."));
+        assert!(text(&app).contains("Check the essentails twice."));
+    }
+
+    #[test]
+    fn tables_and_footnotes_can_be_corrected() {
+        let source =
+            "Text[^1] first\n\n| Tabel | b |\n| --- | --- |\n| a | **wrod** |\n\n[^1]: A footnot\n";
+        let mut app = markdown(source);
+        app.key(KeyCode::F(7));
+        app.key(KeyCode::Down);
+        assert_svg("spell_dialog_table", &mut app);
+        review(&mut app, &[("Tabel", "Table"), ("wrod", "word")]);
+        assert!(contains_line(&app, "A footnot"), "the context is shown");
+        assert_eq!(app.app.cursor().path, rutle::tree_path::TreePath::root(0));
+        review(&mut app, &[("footnot", "footnote")]);
+        let text = text(&app);
+        for part in ["Table", "**word**", "[^1]: A footnote\n"] {
+            assert!(text.contains(part), "{part}: {text}");
+        }
+        for before in ["[^1]: A footnot\n", "**wrod**", "Tabel"] {
+            app.ctrl('z');
+            assert!(self::text(&app).contains(before), "{before}");
+        }
+    }
+
+    #[test]
+    fn a_pass_starts_at_the_cursor_and_goes_on_from_the_top() {
+        let mut app = markdown("frst\n\nsecnd thrd\n");
+        app.key(KeyCode::Down);
+        app.key(KeyCode::Down);
+        app.key_with(KeyCode::Right, KeyModifiers::CONTROL);
+        app.key(KeyCode::Right);
+        app.key(KeyCode::Right);
+        let cursor = app.app.cursor();
+        app.key(KeyCode::F(7));
+        assert!(contains_line(&app, "3 remaining"));
+        review(
+            &mut app,
+            &[("thrd", "third"), ("frst", "first"), ("secnd", "second")],
+        );
+        assert_eq!(text(&app), "first\n\nsecond third\n");
+        assert_eq!(app.app.cursor().path, cursor.path);
+        assert!(contains_line(&app, "Spell check complete — 3 replaced"));
+    }
+
+    #[test]
+    fn only_the_selection_is_checked() {
+        let mut app = markdown("frst secnd thrd\n");
+        app.key_with(KeyCode::Right, KeyModifiers::CONTROL);
+        let extend = KeyModifiers::CONTROL.union(KeyModifiers::SHIFT);
+        app.key_with(KeyCode::Right, extend);
+        app.key(KeyCode::F(7));
+        assert!(contains_line(&app, "1 remaining"));
+        review(&mut app, &[("secnd", "second")]);
+        assert!(contains_line(&app, "check of the selection complete"));
+        assert_eq!(text(&app), "frst second thrd\n");
+        assert!(app.app.has_selection());
+    }
+
+    #[test]
+    fn decisions_can_be_undone_in_the_dialog() {
+        let mut app = markdown("so frst scnd frst thrd\n");
+        app.key(KeyCode::F(7));
+        app.ctrl('z');
+        assert!(contains_line(&app, "Nothing to undo"));
+        review(&mut app, &[("frst", "first")]);
+        for _ in 0..4 {
+            app.key(KeyCode::Tab);
+        }
+        app.key(KeyCode::Enter); // Ignore
+        app.key(KeyCode::Tab);
+        app.key(KeyCode::Enter); // Ignore All
+        app.key_with(KeyCode::BackTab, KeyModifiers::SHIFT);
+        app.key_with(KeyCode::BackTab, KeyModifiers::SHIFT);
+        assert!(contains_line(&app, "Not in dictionary: thrd "));
+        for (word, document) in [
+            ("frst", "so first scnd frst thrd\n"),
+            ("scnd", "so first scnd frst thrd\n"),
+            ("frst", "so frst scnd frst thrd\n"),
+        ] {
+            app.ctrl('z');
+            assert!(
+                contains_line(&app, &format!("dictionary: {word} ")),
+                "{word}"
+            );
+            assert_eq!(text(&app), document);
+        }
+        assert!(contains_line(&app, "4 remaining"));
+        app.key(KeyCode::Enter); // Add to Dictionary
+        assert!(contains_line(&app, "Not in dictionary: scnd "));
+        app.ctrl('z');
+        assert!(contains_line(&app, "Not in dictionary: frst "));
+        app.key(KeyCode::Esc);
+        assert!(contains_line(&app, "Spell check stopped "));
+    }
+
+    /// Where the text is on the screen.
+    fn locate(app: &TestApp, needle: &str) -> (u16, u16) {
+        let lines = app.buffer_lines();
+        let mut found = lines.iter().enumerate().filter_map(|(y, line)| {
+            let at = line.find(needle)?;
+            Some((line[..at].chars().count() as u16, y as u16))
+        });
+        found
+            .next()
+            .unwrap_or_else(|| panic!("{needle}: {lines:?}"))
+    }
+
+    #[test]
+    fn the_dialog_can_be_used_with_the_mouse() {
+        let mut app = TestApp::new(WIDTH, HEIGHT, typo_document());
+        app.key(KeyCode::F(7));
+        let (x, y) = locate(&app, "  entails ");
+        app.click(x + 3, y);
+        let (x, y) = locate(&app, "Change to: entails");
+        app.click(x + 11, y);
+        app.type_text("X");
+        assert!(contains_line(&app, "Change to: Xentails"));
+        // Clicks next to the dialog, or on nothing in it, don't get through.
+        let cursor = app.app.cursor();
+        app.click(0, 0);
+        let (x, y) = locate(&app, "Not in dictionary");
+        app.click(x, y);
+        assert_eq!(app.app.cursor(), cursor);
+        let (x, y) = locate(&app, "[ Replace ]");
+        app.click(x + 4, y);
+        assert!(text(&app).contains("Pack the Xentails"));
+        let (x, y) = locate(&app, "[ Ignore ]");
+        app.click(x, y);
+        assert!(contains_line(&app, "complete — 1 replaced, 1 ignored"));
+    }
+
+    #[test]
+    fn the_language_is_remembered_for_each_document() {
+        use crate::app::{App, DocumentFormat};
+        use crate::spell::LanguageMemory;
+
+        let dir = std::env::temp_dir().join(format!("pure_language_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let dictionaries = dir.join("dictionaries");
+        std::fs::create_dir_all(&dictionaries).unwrap();
+        std::fs::write(dictionaries.join("de_DE.aff"), "SET ISO8859-1\n").unwrap();
+        std::fs::write(dictionaries.join("de_DE.dic"), b"2\nsch\xf6n\nWort\n").unwrap();
+        let open = |name: &str, source: &str| {
+            let document = tdoc::markdown::parse(std::io::Cursor::new(source)).unwrap();
+            let path = Some(dir.join(name));
+            let mut app = App::new(document, path, DocumentFormat::Markdown, None);
+            app.set_config(Config {
+                directory: Some(dir.clone()),
+                ..Config::default()
+            });
+            app.set_language_memory(LanguageMemory::new(dir.join("languages")));
+            TestApp::with_app(WIDTH, HEIGHT, app)
+        };
+        let is_german = |app: &mut TestApp| {
+            app.key(KeyCode::F(7));
+            let is_german = contains_line(app, "no misspellings found");
+            app.key(KeyCode::Esc);
+            is_german
+        };
+
+        let mut app = open("a.md", "schön Wort\n");
+        assert!(!is_german(&mut app));
+        let mut app = open("a.md", "schön Wort\n");
+        app.key_with(KeyCode::Char('t'), KeyModifiers::ALT);
+        app.key(KeyCode::Down);
+        app.key(KeyCode::Enter);
+        assert!(contains_line(&app, "German (de_DE)"));
+        assert!(contains_line(&app, "English (en_US), built in"));
+        app.type_text("germ");
+        app.key(KeyCode::Enter);
+        assert!(contains_line(&app, "Language: de_DE"));
+        assert!(is_german(&mut app));
+        assert!(!app.app.is_dirty());
+
+        assert!(is_german(&mut open("a.md", "schön Wort\n")), "remembered");
+        assert!(
+            !is_german(&mut open("b.md", "schön Wort\n")),
+            "but only for a.md"
+        );
+        let source = "---\nlang: de\n---\n\nschön Wort\n";
+        assert!(is_german(&mut open("c.md", source)), "from the metadata");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 }

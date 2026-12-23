@@ -28,7 +28,7 @@ fn main() {
         .unwrap_or_else(|| PathBuf::from("USER-GUIDE.md"));
 
     let started = Instant::now();
-    let checker = match SpellChecker::load(&Config::default()) {
+    let checker = match SpellChecker::load(&Config::load(), "en_US") {
         Ok(checker) => checker,
         Err(err) => {
             eprintln!("{err}");

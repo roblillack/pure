@@ -1,7 +1,7 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="720" height="360" viewBox="0 0 720 360" font-family="'DejaVu Sans Mono', Menlo, Consolas, monospace" font-size="16px">
 <rect width="100%" height="100%" fill="#101010"/>
 <rect x="60" y="40" width="600" height="20" fill="#000000"/>
-<text x="60" y="55" fill="#e5e5e5" textLength="600" lengthAdjust="spacingAndGlyphs" xml:space="preserve">┌Check Spelling — 2 remaining──────────────────────────────┐</text>
+<text x="60" y="55" fill="#e5e5e5" textLength="600" lengthAdjust="spacingAndGlyphs" xml:space="preserve">┌Check Spelling — 2 remaining─────────────────────────en_US┐</text>
 <rect x="60" y="60" width="10" height="20" fill="#000000"/>
 <text x="60" y="75" fill="#e5e5e5" textLength="10" lengthAdjust="spacingAndGlyphs" xml:space="preserve">│</text>
 <rect x="70" y="60" width="190" height="20" fill="#000000"/>
@@ -87,9 +87,9 @@
 <text x="650" y="275" fill="#e5e5e5" textLength="10" lengthAdjust="spacingAndGlyphs" xml:space="preserve">│</text>
 <rect x="60" y="280" width="10" height="20" fill="#000000"/>
 <text x="60" y="295" fill="#e5e5e5" textLength="10" lengthAdjust="spacingAndGlyphs" xml:space="preserve">│</text>
-<rect x="70" y="280" width="470" height="20" fill="#000000"/>
-<text x="70" y="295" fill="#666666" textLength="470" lengthAdjust="spacingAndGlyphs" xml:space="preserve">Enter: replace  Tab: next  ↑↓: pick  Esc: close</text>
-<rect x="540" y="280" width="110" height="20" fill="#000000"/>
+<rect x="70" y="280" width="570" height="20" fill="#000000"/>
+<text x="70" y="295" fill="#666666" textLength="570" lengthAdjust="spacingAndGlyphs" xml:space="preserve">Enter: replace  Tab: next  ↑↓: pick  ^Z: undo  Esc: close</text>
+<rect x="640" y="280" width="10" height="20" fill="#000000"/>
 <rect x="650" y="280" width="10" height="20" fill="#000000"/>
 <text x="650" y="295" fill="#e5e5e5" textLength="10" lengthAdjust="spacingAndGlyphs" xml:space="preserve">│</text>
 <rect x="60" y="300" width="600" height="20" fill="#000000"/>

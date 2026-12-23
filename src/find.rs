@@ -8,6 +8,7 @@ use rutle::renderer::SearchMatch;
 use rutle::tree_path::{PathSegment, TreePath};
 use rutle::{BlockType, Editor, InlineContent, TextRun, tree_walk};
 use tdoc::{Document, Paragraph, Span};
+use unicode_width::UnicodeWidthChar;
 
 /// A place in the document that contains the search term.
 #[derive(Clone, Debug, PartialEq)]
@@ -65,7 +66,7 @@ fn find_in_text(text: &str, term: &str) -> Vec<Range<usize>> {
 }
 
 /// The ranges of the text that stand for markup without an equivalent.
-fn raw_ranges(content: &[InlineContent], mut offset: usize) -> Vec<Range<usize>> {
+pub(crate) fn raw_ranges(content: &[InlineContent], mut offset: usize) -> Vec<Range<usize>> {
     let mut ranges = Vec::new();
     for item in content {
         match item {
@@ -192,6 +193,33 @@ fn replace_in_leaf(document: &mut Document, path: &TreePath, range: &Range<usize
     tree_walk::set_leaf_inline(document, path, &content);
 }
 
+/// Replaces a part of the text of a paragraph, or of a cell if it is a table. Follow up with
+/// [`Editor::after_external_change`].
+pub(crate) fn replace_text(
+    document: &mut Document,
+    path: &TreePath,
+    cell: Option<(usize, usize)>,
+    range: &Range<usize>,
+    text: &str,
+) -> bool {
+    let Some(cell) = cell else {
+        replace_in_leaf(document, path, range, text);
+        return true;
+    };
+    let Some(content) = cell_mut(document, path, cell) else {
+        return false;
+    };
+    // Cells can't be edited in place, so treat it as a paragraph meanwhile.
+    let paragraph = Paragraph::new_text().with_content(std::mem::take(content));
+    let mut single = Document::new().with_paragraphs(vec![paragraph]);
+    let path = TreePath::root(0);
+    replace_in_leaf(&mut single, &path, range, text);
+    if let Some(changed) = tree_walk::leaf_spans_mut(&mut single, &path) {
+        *content = std::mem::take(changed);
+    }
+    true
+}
+
 /// Replaces some of the matches of the document. The other ones become outdated.
 pub fn replace(editor: &mut Editor, matches: &[Match], text: &str) -> usize {
     let mut count = 0;
@@ -199,22 +227,9 @@ pub fn replace(editor: &mut Editor, matches: &[Match], text: &str) -> usize {
     for found in matches.iter().rev().filter(|found| found.replaceable) {
         let document = editor.document_mut();
         let range = found.highlight.start_offset..found.highlight.end_offset;
-        if let Some(cell) = found.highlight.cell {
-            let Some(content) = cell_mut(document, &found.path, cell) else {
-                continue;
-            };
-            // Cells can't be edited in place, so treat it as a paragraph meanwhile.
-            let paragraph = Paragraph::new_text().with_content(std::mem::take(content));
-            let mut single = Document::new().with_paragraphs(vec![paragraph]);
-            let path = TreePath::root(0);
-            replace_in_leaf(&mut single, &path, &range, text);
-            if let Some(changed) = tree_walk::leaf_spans_mut(&mut single, &path) {
-                *content = std::mem::take(changed);
-            }
-        } else {
-            replace_in_leaf(document, &found.path, &range, text);
+        if replace_text(document, &found.path, found.highlight.cell, &range, text) {
+            count += 1;
         }
-        count += 1;
     }
     editor.after_external_change();
     count
@@ -287,6 +302,18 @@ impl TextField {
 
     pub fn move_end(&mut self) {
         self.cursor = self.text.len();
+    }
+
+    /// Put the cursor in front of the character at this column.
+    pub fn move_to_column(&mut self, column: usize) {
+        let mut end = 0;
+        let chars = self.text.char_indices().map(|(at, ch)| (at, ch.width()));
+        let mut chars = chars.map(|(at, width)| {
+            end += width.unwrap_or(0);
+            (at, end)
+        });
+        let found = chars.find(|(_, end)| *end > column);
+        self.cursor = found.map_or(self.text.len(), |(at, _)| at);
     }
 }
 
@@ -386,6 +413,22 @@ mod tests {
             let matches = find(editor.document(), "x|y");
             replace(&mut editor, &matches, "a");
             assert_eq!(*editor.document(), parse(&source), "{text}");
+        }
+    }
+
+    #[test]
+    fn columns_are_not_characters() {
+        let mut field = TextField::new("a日本b".to_string());
+        for (column, before) in [
+            (0, ""),
+            (1, "a"),
+            (2, "a"),
+            (3, "a日"),
+            (5, "a日本"),
+            (9, "a日本b"),
+        ] {
+            field.move_to_column(column);
+            assert_eq!(field.before_cursor(), before, "{column}");
         }
     }
 

@@ -68,6 +68,10 @@ serde = { version = "1.0", features = ["derive"] }
 # Spell checking: a pure-Rust checker for Hunspell `.aff`/`.dic` dictionaries
 # (no C library, no system dependency).
 spellbook = "0.4"
+# Many Hunspell dictionaries are not in UTF-8.
+encoding_rs = "0.8"
+# Accents can be characters of their own, which dictionaries do not expect.
+unicode-normalization = "0.1"
 toml = "0.8"
 # Entities in the head of HTML files.
 html-escape = "0.2"

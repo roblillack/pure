@@ -185,15 +185,6 @@ fn nested_structure_is_scanned_too() {
 }
 
 #[test]
-fn tables_are_skipped_because_they_are_read_only() {
-    let document = tdoc::markdown::parse(std::io::Cursor::new(
-        "Intro with a typoo.\n\n| Name | Note |\n| --- | --- |\n| Alice | tabel typoo |\n",
-    ))
-    .expect("parse markdown");
-    assert_eq!(misspelled(&document), ["typoo"]);
-}
-
-#[test]
 fn words_keeps_offsets_and_trims_punctuation() {
     // Offsets are byte offsets, so the multi-byte dash and quotes shift them.
     let text = "Hello, world — don't “quote” dogs' F7 3D";
@@ -206,9 +197,7 @@ fn words_keeps_offsets_and_trims_punctuation() {
             (17, "don't"),
             (26, "quote"),
             (35, "dogs"),
-            // Digits end a word; what's left is too short to ever be reported.
-            (41, "F"),
-            (45, "D"),
+            // Nothing with digits in it is a word.
         ]
     );
 }
@@ -278,14 +267,6 @@ fn context_windows_center_the_word_and_mark_trimmed_ends() {
 }
 
 #[test]
-fn language_tags_normalize_to_the_dictionary_file_shape() {
-    assert_eq!(normalize_language("en_US"), "en_US");
-    assert_eq!(normalize_language("en-us"), "en_US");
-    assert_eq!(normalize_language(" DE_de "), "de_DE");
-    assert_eq!(normalize_language("eo"), "eo");
-}
-
-#[test]
 fn a_missing_dictionary_explains_where_to_put_one() {
     let error = SpellError::NoDictionary {
         language: "de_DE".to_string(),
@@ -299,12 +280,209 @@ fn a_missing_dictionary_explains_where_to_put_one() {
     );
 }
 
+fn markdown(source: &str) -> Editor {
+    let document = tdoc::markdown::parse(std::io::Cursor::new(source)).expect("parse markdown");
+    Editor::with_tdoc(document)
+}
+
+fn flagged(source: &str) -> Vec<String> {
+    misspelled(markdown(source).document())
+}
+
+/// A directory for a test, which is empty.
+fn test_directory(name: &str) -> PathBuf {
+    let dir = env::temp_dir().join(format!("pure_spell_{name}_{}", std::process::id()));
+    let _ = fs::remove_dir_all(&dir);
+    fs::create_dir_all(&dir).expect("create directory");
+    dir
+}
+
+#[test]
+fn tables_and_footnotes_are_checked() {
+    let mut editor = markdown(
+        "Intro typoo.[^1] End\n\n| Name | Noote |\n| --- | --- |\n| Alice | **tabel** x |\n\n[^1]: A *footnot* here\n",
+    );
+    let found = checker().check_document(editor.document());
+    let words: Vec<_> = found.iter().map(|m| m.word.as_str()).collect();
+    assert_eq!(words, ["typoo", "Noote", "tabel", "footnot"]);
+    assert!(found.is_sorted_by_key(Misspelling::place));
+    let context = document_context(editor.document(), &found[3], 40);
+    assert_eq!(context.text, "A footnot here");
+    let context = document_context(editor.document(), &found[2], 40);
+    assert_eq!(context.text, "tabel x");
+
+    replace(&mut editor, &found, "good");
+    let mut out = Vec::new();
+    tdoc::markdown::write(&mut out, editor.document()).unwrap();
+    let text = String::from_utf8(out).unwrap();
+    for part in [
+        "Intro good.[^1]",
+        "Name",
+        "| good",
+        "**good** x",
+        "A _good_ here",
+    ] {
+        assert!(text.contains(part), "{part}: {text}");
+    }
+}
+
+#[test]
+fn markup_is_not_checked() {
+    assert_eq!(
+        flagged("Press <kbd>Ctrll</kbd> <span class=\"fooo\">teh</span>, wrod[^1]\n\n[^1]: x\n"),
+        ["Ctrll", "teh", "wrod"]
+    );
+    assert!(flagged("Many `Vec`ed and `foo`ish things <!-- commment -->\n").is_empty());
+}
+
+#[test]
+fn numbers_and_plurals_of_acronyms_are_fine() {
+    let text = "The 2nd, 3rd, 4th, 16px, 5pm, mp3, h2o, PDFs, URLs, PDF's, IDs, URLs’\n";
+    assert_eq!(flagged(text), Vec::<String>::new());
+    assert_eq!(flagged("Teh thss Asss\n"), ["Teh", "thss", "Asss"]);
+}
+
+#[test]
+fn paths_and_options_are_fine() {
+    let text =
+        "In ~/dosc/fiel (./srcc /etcc ../foob a/bbb/cccc/dddd) use --frobnicat #hashtagg $PATHH\n";
+    assert_eq!(flagged(text), Vec::<String>::new());
+    assert_eq!(flagged("teh/and –teh– (teh)\n"), ["teh", "teh", "teh"]);
+}
+
+#[test]
+fn accents_can_be_separate_characters() {
+    assert!(flagged("cafe\u{301} nai\u{308}ve café naïve co\u{ad}operation\n").is_empty());
+    // The range covers what is in the document.
+    let text = "xe\u{301}zq ok\n";
+    let found = checker().check_document(markdown(text).document());
+    assert_eq!((found[0].start, found[0].end), (0, "xe\u{301}zq".len()));
+}
+
+#[test]
+fn scripts_without_case_are_checked() {
+    let checker = SpellChecker::from_str("SET UTF-8\n", "1\nשלום\n", "he", "test").unwrap();
+    assert!(!checker.is_misspelled("שלום"));
+    assert!(checker.is_misspelled("שלוםם"));
+}
+
+#[test]
+fn added_words_can_be_removed_again() {
+    let path = test_directory("remove").join("dictionary.txt");
+    fs::write(&path, "Vizzlo\n# comment\n").unwrap();
+    let mut checker = SpellChecker::from_str("SET UTF-8\n", "1\nword\n", "en_US", "test").unwrap();
+    checker.personal_path = Some(path.clone());
+    checker.add_word("rutle").unwrap();
+    assert!(!checker.is_misspelled("rutle"));
+    checker.remove_word("rutle").unwrap();
+    assert!(checker.is_misspelled("rutle"));
+    assert_eq!(fs::read_to_string(&path).unwrap(), "Vizzlo\n# comment\n");
+}
+
+#[test]
+fn dictionaries_are_read_in_their_encoding() {
+    let dir = test_directory("encoding");
+    let write = |name: &str, set: &str, word: &[u8]| {
+        let dic = dir.join(format!("{name}.dic"));
+        fs::write(dir.join(format!("{name}.aff")), set).unwrap();
+        fs::write(&dic, [b"1\n", word, b"\n"].concat()).unwrap();
+        SpellChecker::from_dic_path(&dic, name)
+    };
+    for (name, set, word, expected) in [
+        (
+            "latin1",
+            "# x\nSET ISO8859-1\r\n",
+            &b"sch\xf6n"[..],
+            "schön",
+        ),
+        ("latin2", "SET ISO8859-2\n", b"\xbeena", "žena"),
+        ("cyrillic", "SET microsoft-cp1251\n", b"\xe4\xe0", "да"),
+        ("koi", "SET KOI8-R\n", b"\xc4\xc1", "да"),
+        ("bom", "\u{feff}SET UTF-8\n", "schön".as_bytes(), "schön"),
+        ("unnamed", "", b"sch\xf6n", "schön"),
+        ("unnamed_utf8", "", "schön".as_bytes(), "schön"),
+    ] {
+        let checker = write(name, set, word).unwrap_or_else(|err| panic!("{name}: {err}"));
+        assert!(!checker.is_misspelled(expected), "{name}");
+        assert!(checker.is_misspelled("xyzzy"), "{name}");
+    }
+    let error = write("strange", "SET FOO-8\n", b"x").err().unwrap();
+    assert!(error.to_string().contains("unknown encoding"), "{error}");
+}
+
+fn dictionaries(tags: &[&str]) -> Vec<AvailableDictionary> {
+    let tags = tags.iter().map(|tag| AvailableDictionary {
+        language: tag.to_string(),
+        path: Some(PathBuf::from(tag)),
+    });
+    tags.collect()
+}
+
+#[test]
+fn a_language_finds_the_dictionary_that_fits() {
+    let find = |tags: &[&str], language| {
+        find_dictionary(&dictionaries(tags), language).map(|found| found.language.clone())
+    };
+    let all = ["de_AT", "de_DE", "en_AU", "en_US", "pt", "sv_FI", "nl_NL_x"];
+    for (language, expected) in [
+        ("de-de", Some("de_DE")),
+        ("de", Some("de_DE")),
+        ("en", Some("en_US")),
+        ("sv", Some("sv_FI")),
+        ("pt_BR", Some("pt")),
+        ("nl_NL", Some("nl_NL_x")),
+        ("en_GB", None),
+        ("d", None),
+    ] {
+        assert_eq!(find(&all, language).as_deref(), expected, "{language}");
+    }
+}
+
+#[test]
+fn dictionaries_of_the_user_come_first() {
+    let dir = test_directory("available");
+    let config = Config {
+        directory: Some(dir.clone()),
+        ..Config::default()
+    };
+    let nested = dir.join("dictionaries").join("de_DE");
+    fs::create_dir_all(&nested).unwrap();
+    for name in [
+        "dictionaries/en-us",
+        "dictionaries/hyph_de",
+        "dictionaries/de_DE/de_DE",
+    ] {
+        fs::write(dir.join(format!("{name}.aff")), "SET UTF-8\n").unwrap();
+        fs::write(dir.join(format!("{name}.dic")), "1\nwort\n").unwrap();
+    }
+    // Without its other half.
+    fs::write(dir.join("dictionaries/fr.dic"), "0\n").unwrap();
+    let found = available_dictionaries(&config);
+    let labels: Vec<_> = found.iter().take(2).map(|found| found.label()).collect();
+    assert_eq!(labels, ["German (de_DE)", "English (en-us)"]);
+    let german = SpellChecker::load(&config, "de").unwrap();
+    assert!(!german.is_misspelled("wort"));
+    assert!(german.is_for("de") && german.language() == "de_DE");
+}
+
 #[cfg(feature = "bundled-dictionary")]
 #[test]
 fn the_bundled_dictionary_is_found_without_any_config() {
-    // Only meaningful where the user hasn't dropped their own en_US dictionary
-    // into `~/.config/pure/dictionaries`; that copy legitimately wins.
-    let checker = SpellChecker::discover("en_US").expect("en_US resolves");
+    let checker = SpellChecker::load(&Config::default(), "en-us").expect("en_US resolves");
     assert_eq!(checker.language(), "en_US");
     assert!(!checker.is_misspelled("essentials"));
+}
+
+#[test]
+fn languages_are_remembered() {
+    let dir = test_directory("memory");
+    let memory = LanguageMemory::new(dir.join("state").join("languages"));
+    let (a, b) = (dir.join("a b.md"), dir.join("b.md"));
+    assert_eq!(memory.get(&a), None);
+    memory.set(&a, "de_DE").unwrap();
+    memory.set(&b, "fr_FR").unwrap();
+    memory.set(&a, "en_US").unwrap();
+    assert_eq!(memory.get(&a).as_deref(), Some("en_US"));
+    assert_eq!(memory.get(&b).as_deref(), Some("fr_FR"));
+    assert_eq!(memory.lines().len(), 2);
 }
