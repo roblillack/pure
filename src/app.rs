@@ -40,7 +40,7 @@ use rutle::tree_edit::{self, ContainerKind};
 use rutle::tree_path::{PathSegment, TreePath};
 use rutle::tree_walk::ParaKind;
 use rutle::{
-    Affinity, BlockType, DocumentPosition, Editor, InlineContent,
+    Affinity, BlockRange, BlockType, DocumentPosition, Editor, InlineContent,
     Renderer as StructuredRichDisplay, TextStyle, UndoKind, tree_walk,
 };
 use tdoc::ftml::{Writer, parse};
@@ -313,18 +313,18 @@ enum MenuAction {
     SetAlert(&'static str),
     OpenAlertMenu,
     EditLink,
-    IndentMore,
-    IndentLess,
-    /// Open the "wrap inside…" submenu (`.`).
-    WrapInSubmenu,
-    /// Wrap the current paragraph/selection in a new container, preserving inner types.
-    WrapInContainer(ContainerKind),
-    /// Open the "select parent" menu targeting the ancestor container at this path depth.
-    SelectParent(usize),
-    /// Convert the ancestor container at this depth to another kind.
-    ConvertContainer(ContainerKind, usize),
-    /// Dissolve (unwrap) the ancestor container at this depth.
-    DissolveContainer(usize),
+    /// Open the "Nest…" submenu (`>`) to pick the container kind to nest into.
+    NestSubmenu,
+    /// Nest the current paragraph/selection in a new container, preserving inner types.
+    NestInContainer(ContainerKind),
+    /// Lift the current paragraph/selection out of its container one level (`<`).
+    Unnest,
+    /// Remove the selected container, but keep what is in it (`w`).
+    Unwrap,
+    /// Select the block at the cursor, or the one around what is selected (`,`).
+    SelectOuter,
+    /// Go back to the block inside of the selected one (`.`).
+    SelectInner,
     Cut,
     Copy,
     Paste,
@@ -352,15 +352,22 @@ impl MenuShortcut {
     }
 
     fn matches(&self, code: KeyCode, modifiers: KeyModifiers) -> bool {
-        match code {
-            KeyCode::Char(ch) if ch == self.key => {
-                if self.requires_shift {
-                    modifiers == KeyModifiers::SHIFT
-                } else {
-                    modifiers.is_empty()
-                }
-            }
-            _ => false,
+        let KeyCode::Char(ch) = code else {
+            return false;
+        };
+        // Shift is the only modifier a menu shortcut ever carries; anything else is a
+        // different key entirely.
+        if ch != self.key || !modifiers.difference(KeyModifiers::SHIFT).is_empty() {
+            return false;
+        }
+        let shift = modifiers.contains(KeyModifiers::SHIFT);
+        if self.requires_shift {
+            shift
+        } else {
+            // A punctuation shortcut already carries its shift state in the character
+            // itself (`>` *is* Shift+`.`), and terminals disagree on whether they report
+            // the modifier on top of it — Windows does, most others do not — so take both.
+            !shift || !self.key.is_ascii_alphabetic()
         }
     }
 }
@@ -525,23 +532,25 @@ fn draw_scroll_hints(frame: &mut Frame, menu: MenuArea, entries: usize) {
     }
 }
 
-struct StructureFlags {
-    /// Wrap the current paragraph/selection in a new container (`.`); top-level only.
-    wrap_available: bool,
-    /// Depth of the ancestor container the "select parent" (`,`) menu should target.
-    select_parent_depth: Option<usize>,
-    /// The cursor's item can be indented deeper (`]`): a list/checklist item.
-    can_indent: bool,
-    /// The cursor's paragraph can be lifted out of its container (`[`).
+/// What the "Nesting" section of the format menu offers.
+struct NestingFlags {
+    /// There is a container that what is selected can be put in.
+    can_nest: bool,
     can_unnest: bool,
+    /// A container is selected.
+    can_unwrap: bool,
+    /// There is a block at the cursor, or around the selected one.
+    can_select_outer: bool,
+    /// A block is selected.
+    can_select_inner: bool,
 }
 
 fn build_context_menu_entries(
     checklist_state: Option<bool>,
     has_selection: bool,
     can_style: bool,
-    structure: StructureFlags,
-    allow_paragraph_change: bool,
+    nesting: NestingFlags,
+    paragraph_types: Vec<MenuEntry>,
     can_paste: bool,
 ) -> Vec<MenuEntry> {
     let mut entries = Vec::new();
@@ -559,53 +568,55 @@ fn build_context_menu_entries(
         entries.push(MenuEntry::Separator);
     }
 
-    // Structure section: wrap / select-parent / indent / unnest.
-    let mut structure_items = Vec::new();
-    if structure.wrap_available {
-        structure_items.push(MenuEntry::Item(MenuItem::enabled_with_shortcut(
-            "Wrap inside…",
-            MenuAction::WrapInSubmenu,
-            MenuShortcut::new('.'),
+    entries.extend(paragraph_types);
+
+    // Nesting sits directly below the paragraph types: both reshape the block under the
+    // cursor — one by retyping it, the other by moving it a level in or out.
+    entries.push(MenuEntry::Separator);
+    entries.push(MenuEntry::Section("Nesting"));
+    entries.push(MenuEntry::Item(if nesting.can_nest {
+        MenuItem::enabled_with_shortcut("Nest…", MenuAction::NestSubmenu, MenuShortcut::new('>'))
+    } else {
+        MenuItem::disabled_with_shortcut("Nest…", MenuShortcut::new('>'))
+    }));
+    if nesting.can_unnest {
+        entries.push(MenuEntry::Item(MenuItem::enabled_with_shortcut(
+            "Unnest",
+            MenuAction::Unnest,
+            MenuShortcut::new('<'),
         )));
     }
-    if let Some(depth) = structure.select_parent_depth {
-        structure_items.push(MenuEntry::Item(MenuItem::enabled_with_shortcut(
-            "Select parent",
-            MenuAction::SelectParent(depth),
+    if nesting.can_unwrap {
+        entries.push(MenuEntry::Item(MenuItem::enabled_with_shortcut(
+            "Unwrap",
+            MenuAction::Unwrap,
+            MenuShortcut::new('w'),
+        )));
+    }
+    if nesting.can_select_outer {
+        entries.push(MenuEntry::Item(MenuItem::enabled_with_shortcut(
+            "Select Outer",
+            MenuAction::SelectOuter,
             MenuShortcut::new(','),
         )));
     }
-    if structure.can_indent {
-        structure_items.push(MenuEntry::Item(MenuItem::enabled_with_shortcut(
-            "Indent more",
-            MenuAction::IndentMore,
-            MenuShortcut::new(']'),
+    if nesting.can_select_inner {
+        entries.push(MenuEntry::Item(MenuItem::enabled_with_shortcut(
+            "Select Inner",
+            MenuAction::SelectInner,
+            MenuShortcut::new('.'),
         )));
-    }
-    if structure.can_unnest {
-        structure_items.push(MenuEntry::Item(MenuItem::enabled_with_shortcut(
-            "Unnest",
-            MenuAction::IndentLess,
-            MenuShortcut::new('['),
-        )));
-    }
-    if !structure_items.is_empty() {
-        entries.push(MenuEntry::Section("Structure"));
-        entries.extend(structure_items);
-        entries.push(MenuEntry::Separator);
     }
 
-    entries.extend(default_context_menu_entries(
-        has_selection,
-        can_style,
-        allow_paragraph_change,
-        can_paste,
-    ));
+    entries.push(MenuEntry::Separator);
+    entries.extend(inline_style_entries(can_style));
+    entries.push(MenuEntry::Separator);
+    entries.extend(clipboard_entries(has_selection, can_paste));
     entries
 }
 
-/// The four convertible container kinds, with their menu labels and number shortcuts
-/// (matching the paragraph-type numbers so muscle memory carries over).
+/// The four container kinds a paragraph can be nested in, with their menu labels and
+/// number shortcuts (matching the paragraph-type numbers so muscle memory carries over).
 const CONTAINER_KINDS: [(&str, ContainerKind, char); 4] = [
     ("Quote", ContainerKind::Quote, '5'),
     ("Numbered List", ContainerKind::Ordered, '7'),
@@ -613,69 +624,27 @@ const CONTAINER_KINDS: [(&str, ContainerKind, char); 4] = [
     ("Checklist", ContainerKind::Checklist, '9'),
 ];
 
-fn container_kind_of_block(block: &BlockType) -> Option<ContainerKind> {
-    match block {
-        BlockType::BlockQuote => Some(ContainerKind::Quote),
-        BlockType::ListItem {
-            checkbox: Some(_), ..
-        } => Some(ContainerKind::Checklist),
-        BlockType::ListItem { ordered: true, .. } => Some(ContainerKind::Ordered),
-        BlockType::ListItem { .. } => Some(ContainerKind::Unordered),
+fn container_kind(pt: ParagraphType) -> Option<ContainerKind> {
+    match pt {
+        ParagraphType::Quote => Some(ContainerKind::Quote),
+        ParagraphType::OrderedList => Some(ContainerKind::Ordered),
+        ParagraphType::UnorderedList => Some(ContainerKind::Unordered),
+        ParagraphType::Checklist => Some(ContainerKind::Checklist),
         _ => None,
     }
 }
 
-/// The "wrap inside…" submenu (opened via `.`): wrap the selection in a new container of
-/// the chosen kind, preserving inner types.
-fn build_wrap_menu_entries() -> Vec<MenuEntry> {
-    let mut entries = vec![MenuEntry::Section("Wrap inside…")];
+/// The "Nest…" submenu (opened via `>`): nest the block at the cursor, or what is selected,
+/// in a new container of the chosen kind, preserving the inner paragraph types.
+fn build_nest_menu_entries(can_nest: impl Fn(ContainerKind) -> bool) -> Vec<MenuEntry> {
+    let mut entries = vec![MenuEntry::Section("Nest inside…")];
     for (label, kind, key) in CONTAINER_KINDS {
-        entries.push(MenuEntry::Item(MenuItem::enabled_with_shortcut(
-            label,
-            MenuAction::WrapInContainer(kind),
-            MenuShortcut::new(key),
-        )));
-    }
-    entries
-}
-
-/// The "select parent" submenu (opened via `,`): convert the targeted ancestor container
-/// to another kind, unwrap it, or climb another level up.
-fn build_parent_menu_entries(
-    current: Option<ContainerKind>,
-    depth: usize,
-    dissolvable: bool,
-    can_go_up: bool,
-) -> Vec<MenuEntry> {
-    let mut entries = vec![MenuEntry::Section("Convert container")];
-    for (label, kind, key) in CONTAINER_KINDS {
-        let entry = if Some(kind) == current {
-            MenuItem::disabled_with_shortcut(label, MenuShortcut::new(key))
+        let key = MenuShortcut::new(key);
+        entries.push(MenuEntry::Item(if can_nest(kind) {
+            MenuItem::enabled_with_shortcut(label, MenuAction::NestInContainer(kind), key)
         } else {
-            MenuItem::enabled_with_shortcut(
-                label,
-                MenuAction::ConvertContainer(kind, depth),
-                MenuShortcut::new(key),
-            )
-        };
-        entries.push(MenuEntry::Item(entry));
-    }
-    if dissolvable || can_go_up {
-        entries.push(MenuEntry::Separator);
-    }
-    if dissolvable {
-        entries.push(MenuEntry::Item(MenuItem::enabled_with_shortcut(
-            "Unwrap",
-            MenuAction::DissolveContainer(depth),
-            MenuShortcut::new('['),
-        )));
-    }
-    if can_go_up {
-        entries.push(MenuEntry::Item(MenuItem::enabled_with_shortcut(
-            "Select parent",
-            MenuAction::SelectParent(depth - 1),
-            MenuShortcut::new(','),
-        )));
+            MenuItem::disabled_with_shortcut(label, key)
+        }));
     }
     entries
 }
@@ -729,12 +698,7 @@ fn inline_style_item(
     })
 }
 
-fn default_context_menu_entries(
-    has_selection: bool,
-    can_style: bool,
-    allow_paragraph_change: bool,
-    can_paste: bool,
-) -> Vec<MenuEntry> {
+fn paragraph_type_entries(allow_paragraph_change: bool) -> Vec<MenuEntry> {
     let a = allow_paragraph_change;
     vec![
         MenuEntry::Section("Paragraph type"),
@@ -756,7 +720,38 @@ fn default_context_menu_entries(
             MenuAction::OpenAlertMenu,
             MenuShortcut::new('a'),
         )),
-        MenuEntry::Separator,
+    ]
+}
+
+/// What a selected container can be turned into, with the keys of the paragraph types.
+fn container_type_entries(can_convert: impl Fn(ContainerKind) -> bool) -> Vec<MenuEntry> {
+    let mut entries = vec![
+        MenuEntry::Section("Container type"),
+        paragraph_type_item(
+            "Quote",
+            ParagraphType::Quote,
+            '5',
+            can_convert(ContainerKind::Quote),
+        ),
+    ];
+    for (label, pt, key) in [
+        ("Numbered List", ParagraphType::OrderedList, '7'),
+        ("Bullet List", ParagraphType::UnorderedList, '8'),
+        ("Checklist", ParagraphType::Checklist, '9'),
+    ] {
+        let is_possible = container_kind(pt).is_some_and(&can_convert);
+        entries.push(paragraph_type_item(label, pt, key, is_possible));
+    }
+    entries.push(MenuEntry::Item(MenuItem::enabled_with_shortcut(
+        "Alert...",
+        MenuAction::OpenAlertMenu,
+        MenuShortcut::new('a'),
+    )));
+    entries
+}
+
+fn inline_style_entries(can_style: bool) -> Vec<MenuEntry> {
+    vec![
         MenuEntry::Section("Inline style"),
         inline_style_item("Bold", InlineStyle::Bold, MenuShortcut::new('b'), can_style),
         inline_style_item(
@@ -800,7 +795,11 @@ fn default_context_menu_entries(
             MenuShortcut::new('\\'),
             can_style,
         ),
-        MenuEntry::Separator,
+    ]
+}
+
+fn clipboard_entries(has_selection: bool, can_paste: bool) -> Vec<MenuEntry> {
+    vec![
         MenuEntry::Section("Copy & paste"),
         MenuEntry::Item(if has_selection {
             MenuItem::enabled_with_shortcut("Cut", MenuAction::Cut, MenuShortcut::new('x'))
@@ -1720,6 +1719,14 @@ impl App {
     }
 
     fn set_paragraph_type(&mut self, pt: ParagraphType) {
+        if self.display.editor().selected_container().is_some() {
+            if let Some(kind) = container_kind(pt)
+                && self.display.editor_mut().convert_selected_container(kind)
+            {
+                self.after_edit(UndoKind::Other);
+            }
+            return;
+        }
         let block = match pt {
             ParagraphType::Text => BlockType::Paragraph,
             ParagraphType::Header1 => BlockType::Heading { level: 1 },
@@ -1956,6 +1963,38 @@ impl App {
             }
         });
         self.follow_cursor = true;
+    }
+
+    /// Move the cursor by paragraph, or select the previous or next block if one is selected.
+    fn move_paragraph(&mut self, down: bool, extend: bool) {
+        let mut cursor = self.display.cursor_mut();
+        match (down, extend) {
+            (_, false) if cursor.selected_blocks().is_some() => {
+                cursor.select_sibling_block(down);
+            }
+            (true, false) => cursor.move_paragraph_down(),
+            (true, true) => cursor.move_paragraph_down_extend(),
+            (false, false) => cursor.move_paragraph_up(),
+            (false, true) => cursor.move_paragraph_up_extend(),
+        }
+        self.follow_cursor = true;
+    }
+
+    /// Select the block at the cursor, or the one around what is selected.
+    fn select_outer(&mut self) {
+        if self.display.cursor_mut().select_parent_block() {
+            // The status bar shows which one it is.
+            self.status_message = None;
+        } else {
+            self.status("There is nothing around this block");
+        }
+    }
+
+    /// Go back to where [`Self::select_outer`] came from.
+    fn select_inner(&mut self) {
+        if self.display.cursor_mut().select_child_block() {
+            self.status_message = None;
+        }
     }
 
     fn move_line_start(&mut self, extend: bool) {
@@ -3123,29 +3162,28 @@ impl App {
         // re-type: offering the paragraph types on one would only ever drop it.
         let allow_paragraph_change =
             !matches!(block, BlockType::Table { .. } | BlockType::HorizontalRule);
-        // "Select parent" targets the parent of the *pseudo-leaf*: a collapsed single-text
-        // container is already acted on by ESC+number, so start one level above it.
-        let depth = editor.cursor_depth();
-        let step = if editor.cursor_in_collapsed_container() {
-            2
-        } else {
-            1
+        let nesting = NestingFlags {
+            can_nest: CONTAINER_KINDS
+                .iter()
+                .any(|(_, kind, _)| editor.can_nest(*kind)),
+            can_unnest: editor.can_outdent(),
+            can_unwrap: editor.selected_container().is_some(),
+            can_select_outer: editor
+                .selected_blocks()
+                .is_none_or(|range| range.parent().is_some()),
+            can_select_inner: editor.selected_blocks().is_some(),
         };
-        let parent_depth = depth.saturating_sub(step);
-        let select_parent_depth =
-            (parent_depth >= 1 && allow_paragraph_change).then_some(parent_depth);
-        let structure = StructureFlags {
-            wrap_available: allow_paragraph_change && depth == 1,
-            select_parent_depth,
-            can_indent: editor.cursor_can_indent(),
-            can_unnest: editor.cursor_can_unnest(),
+        let paragraph_types = if editor.selected_container().is_some() {
+            container_type_entries(|kind| editor.can_convert_selected_container(kind))
+        } else {
+            paragraph_type_entries(allow_paragraph_change)
         };
         let mut entries = build_context_menu_entries(
             checklist_state,
             self.has_selection(),
             self.has_selection() || self.can_style_typed_text(),
-            structure,
-            allow_paragraph_change,
+            nesting,
+            paragraph_types,
             self.clipboard.is_some(),
         );
         if self.at_table() {
@@ -3166,44 +3204,15 @@ impl App {
         self.context_menu = Some(ContextMenuState::new(entries));
     }
 
-    /// Open the "wrap inside…" submenu (reassigns the context menu; see `execute_menu_action`).
-    fn open_wrap_menu(&mut self) {
-        self.context_menu = Some(ContextMenuState::new(build_wrap_menu_entries()));
+    /// Open the "Nest inside…" submenu (reassigns the context menu; see `execute_menu_action`).
+    fn open_nest_menu(&mut self) {
+        self.context_menu = Some(ContextMenuState::new(build_nest_menu_entries(|kind| {
+            self.display.editor().can_nest(kind)
+        })));
     }
 
-    /// Open the "select parent" submenu targeting the ancestor container at `depth`.
-    fn open_parent_menu(&mut self, depth: usize) {
-        let editor = self.display.editor();
-        let Some(block) = editor.container_block_at_depth(depth) else {
-            return;
-        };
-        let current = container_kind_of_block(&block);
-        let dissolvable = editor.container_dissolvable_at_depth(depth);
-        let can_go_up = depth >= 2;
-        let entries = build_parent_menu_entries(current, depth, dissolvable, can_go_up);
-        self.context_menu = Some(ContextMenuState::new(entries));
-    }
-
-    fn wrap_in_container(&mut self, kind: ContainerKind) {
-        let before = self.display.edit_revision();
-        let _ = self.display.editor_mut().wrap_selection(kind);
-        if self.display.edit_revision() != before {
-            self.after_edit(UndoKind::Other);
-        }
-    }
-
-    fn convert_container(&mut self, kind: ContainerKind, depth: usize) {
-        if self
-            .display
-            .editor_mut()
-            .convert_container_at_depth(depth, kind)
-        {
-            self.after_edit(UndoKind::Other);
-        }
-    }
-
-    fn dissolve_container(&mut self, depth: usize) {
-        if self.display.editor_mut().dissolve_container_at_depth(depth) {
+    fn nest_in_container(&mut self, kind: ContainerKind) {
+        if self.display.editor_mut().nest(kind) {
             self.after_edit(UndoKind::Other);
         }
     }
@@ -3221,14 +3230,17 @@ impl App {
                 // keep dialog open
                 self.open_link_dialog();
             }
-            MenuAction::IndentMore => self.indent(),
-            MenuAction::IndentLess => self.unindent(),
-            // Submenu openers re-arm the context menu (the key handler clears it first).
-            MenuAction::WrapInSubmenu => self.open_wrap_menu(),
-            MenuAction::WrapInContainer(kind) => self.wrap_in_container(kind),
-            MenuAction::SelectParent(depth) => self.open_parent_menu(depth),
-            MenuAction::ConvertContainer(kind, depth) => self.convert_container(kind, depth),
-            MenuAction::DissolveContainer(depth) => self.dissolve_container(depth),
+            // The submenu opener re-arms the context menu (the key handler clears it first).
+            MenuAction::NestSubmenu => self.open_nest_menu(),
+            MenuAction::NestInContainer(kind) => self.nest_in_container(kind),
+            MenuAction::Unnest => self.unindent(),
+            MenuAction::SelectOuter => self.select_outer(),
+            MenuAction::SelectInner => self.select_inner(),
+            MenuAction::Unwrap => {
+                if self.display.editor_mut().dissolve_selected_container() {
+                    self.after_edit(UndoKind::Other);
+                }
+            }
             MenuAction::Cut => {
                 self.cut_selection();
             }
@@ -3259,6 +3271,8 @@ impl App {
             }
             AppAction::Paste => self.paste_from_clipboard(),
             AppAction::SelectAll => self.select_all(),
+            AppAction::SelectOuter => self.select_outer(),
+            AppAction::SelectInner => self.select_inner(),
             AppAction::MoveUp => self.move_paragraphs(true),
             AppAction::MoveDown => self.move_paragraphs(false),
             AppAction::Find => self.open_find_bar(),
@@ -3965,7 +3979,15 @@ impl App {
                 crumbs.push(label);
             }
         }
-        let inline = images::inline_labels(self.display.editor());
+        let selected = editor.selected_blocks();
+        if let Some(range) = &selected {
+            mark_selected_blocks(&mut crumbs, range);
+        }
+        let inline = if selected.is_some() {
+            Vec::new()
+        } else {
+            images::inline_labels(editor)
+        };
         match self.pending_style() {
             Some(style) => {
                 crumbs.extend(
@@ -5076,9 +5098,8 @@ impl App {
             }
             (KeyCode::Delete, true, _) | (KeyCode::Delete, _, true) => self.delete_word_forward(),
 
-            // Scrolling (no cursor move)
-            (KeyCode::Up, true, _) => self.scroll_by(-(self.last_viewport_height as i32).max(1)),
-            (KeyCode::Down, true, _) => self.scroll_by((self.last_viewport_height as i32).max(1)),
+            (KeyCode::Up, true, _) => self.move_paragraph(false, shift),
+            (KeyCode::Down, true, _) => self.move_paragraph(true, shift),
 
             (KeyCode::Up, false, true) => self.move_paragraphs(true),
             (KeyCode::Down, false, true) => self.move_paragraphs(false),
@@ -5132,8 +5153,10 @@ impl App {
         // the next term.
         let editor = self.display.editor();
         if back {
-            if editor.cursor_can_unnest() {
+            if editor.can_outdent() {
                 self.unindent();
+            } else if editor.selected_blocks().is_none() && editor.cursor_can_unnest() {
+                self.status("The selected paragraphs are not in the same container");
             }
         } else if editor.cursor_can_indent() {
             self.indent();
@@ -5766,6 +5789,28 @@ impl App {
         }
         Some(self.display.xy_to_position(x, y))
     }
+}
+
+/// Puts the label of the selected blocks in brackets. There is one for each container around
+/// the cursor, starting with the outermost one, and one for the paragraph it is in.
+fn mark_selected_blocks(crumbs: &mut Vec<String>, range: &BlockRange) {
+    let (index, is_item) = match range {
+        BlockRange::Paragraphs { first, .. } => (first.len() - 1, false),
+        BlockRange::Items { list, .. } => (list.len() - 1, true),
+    };
+    if index == crumbs.len() {
+        // The only paragraph of a quote usually goes without saying.
+        crumbs.push("Text".to_string());
+    }
+    let Some(crumb) = crumbs.get_mut(index) else {
+        return;
+    };
+    *crumb = match (range.count(), is_item) {
+        (1, false) => format!("[{crumb}]"),
+        (1, true) => format!("[{crumb} Item]"),
+        (count, false) => format!("[{count} Blocks]"),
+        (count, true) => format!("[{count} {crumb} Items]"),
+    };
 }
 
 /// Status-bar breadcrumb label for the block under the cursor, matching classic

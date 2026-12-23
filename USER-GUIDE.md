@@ -635,6 +635,16 @@ When the context menu is open, you can press a number key to quickly change the 
 - **Definition List** - term/definition pairs (no number; select it with the arrow keys)
 - **a** - Alert (opens a menu with the kinds of alerts)
 
+#### Nesting:
+
+Below the paragraph types the menu lists the two nesting actions:
+
+- **>** - **Nest…**: pick a container (Quote, Numbered List, Bullet List, Checklist) to nest the paragraph or selection in
+- **<** - **Unnest**: lift the paragraph or selection out of its container by one level — shown only when one container encloses the paragraph, or the whole selection
+- **w** - **Unwrap**: remove the selected container, but keep what is in it (see “Selecting Blocks”)
+- **,** - **Select Outer**: select the block at the cursor, or the one around the selected block
+- **.** - **Select Inner**: go back to the block inside the selected one
+
 #### Inline Styles (Current and Planned):
 
 The context menu provides access to inline text formatting:
@@ -718,8 +728,13 @@ With nothing selected, Ctrl+C is ignored and Ctrl+X only reports that there is n
 
 #### Page-by-Page Movement:
 
-**PageUp** or **Ctrl+Up** - Scroll up one page
-**PageDown** or **Ctrl+Down** - Scroll down one page
+**PageUp** - Scroll up one page
+**PageDown** - Scroll down one page
+
+#### Paragraph-by-Paragraph Movement:
+
+**Ctrl+Up** - Move to the start of the paragraph, or of the previous one
+**Ctrl+Down** - Move to the start of the next paragraph
 
 #### Additional Information
 
@@ -1273,52 +1288,78 @@ Pure always operates in Insert mode. There is no Typeover mode where new text re
 #### To indent a paragraph:
 
 1. Position the cursor in the paragraph you want to nest.
-2. Ensure the paragraph directly above is a container (quote, numbered list, bullet list, or checklist). When this is possible, the context menu shows **Indent more - ]**.
-3. Press **Esc** followed by **]**, or use the direct shortcut **Ctrl+]**.
+2. Ensure the paragraph directly above is a container (quote, numbered list, bullet list, or checklist).
+3. Press **Tab** or **Ctrl+]**.
 
 The paragraph is moved under the preceding container. Quotes receive the paragraph as an additional child, and lists receive it as a new list item appended to the existing list.
 
 #### To unindent a paragraph:
 
 1. Position the cursor anywhere inside the paragraph you want to lift out.
-2. Press **Esc**, then **[**, or use **Shift+Tab**.
+2. Press **Shift+Tab**, or **Esc** followed by **<**.
 
 The paragraph is taken out of its parent container and inserted as a sibling immediately after that container. This works for list items **and** for paragraphs inside a quote.
 
 #### Additional Information
 
-- The indent options only appear when the action is structurally valid.
+- Tab and Shift+Tab do nothing when the move would not be structurally valid, and the formatting menu leaves **Unnest** out altogether rather than greying it out.
 - Indent and unindent work at any nesting depth, making it easy to reorganize complex hierarchies of quotes and lists without cutting and pasting content.
 
 ---
 
 ### Wrapping and Nesting
 
-**Purpose:** Wrap paragraphs inside a container, or change/unwrap the container around them.
+**Purpose:** Nest paragraphs inside a new container, or lift them back out.
 
 Pure distinguishes **leaf** paragraphs (text, headings, code) from **container**
-paragraphs (quotes and lists). Two context-menu actions manage containers:
+paragraphs (quotes and lists). Two entries in the formatting menu, listed directly
+below the paragraph types, move a paragraph between the two:
 
-**Wrap inside… (Esc, then .)**
+**Nest… (Esc, then >)**
 
-Wraps the current paragraph — or the whole selection — inside a **new** container
-you pick from a short submenu (Quote, Numbered List, Bullet List, Checklist). The
-inner paragraphs keep their types, so wrapping a heading in a quote gives you a
-quoted heading, and wrapping several paragraphs gives you one quote (or one list
-item) that holds them all.
+Puts the current paragraph or list item inside a **new** container you pick from a
+short submenu (Quote, Numbered List, Bullet List, Checklist). If something is
+selected, this is about all the paragraphs or items it is in. The inner paragraphs
+keep their types, so nesting a heading in a quote gives you a quoted heading, and
+nesting several paragraphs gives you one quote (or one list item) that holds them
+all. A checklist gets an item for each. Checklist items can only hold text, so
+**Checklist** is not available for anything but plain paragraphs.
 
-**Select parent (Esc, then ,)**
+List items stay list items: nesting the second of three in a quote splits the list
+around a quote with that item in it.
 
-When the cursor is inside a container, this opens a short menu that acts on the
-**enclosing container** rather than the paragraph: convert it to another kind
-(for example, turn a quote into a bullet list), **Unwrap** it (dissolve the
-container, lifting its contents up one level), or press **,** again to target the
-next container further out.
+**Unnest (Esc, then <)**
+
+Takes the current paragraph, or everything that is selected, out of its container by
+one level. It is the same as **Shift+Tab**, and neither does anything if the
+selected paragraphs are in different containers.
+
+#### Selecting Blocks
+
+To do something with an entire quote, list, or list item, select it first:
+
+- **Select Outer (Esc, then ,)** selects the paragraph or list item at the cursor. Use
+  it again to select the item, list, or quote around it, and so on.
+- **Select Inner (Esc, then .)** goes back down, one level at a time, until nothing is selected.
+- **Ctrl+Up** and **Ctrl+Down** select the previous or next block in the same
+  container.
+
+The status bar shows the selected block in brackets, such as
+`Quote > [Unordered List] > Text`. Moving the cursor ends the selection. Until then,
+these are about the block as a whole:
+
+- **Alt+Up** and **Alt+Down** move it.
+- **Ctrl+X**, **Ctrl+C**, **Backspace**, and **Delete** cut, copy, or delete it.
+- **Tab**, **Shift+Tab**, **Nest…**, and **Unnest** change what it is in.
+- **Esc**, then **5**, **7**, **8**, or **9** turns a container into a quote, numbered
+  list, bullet list, or checklist. A checklist is not available if something in there
+  would be lost.
+- **Unwrap (Esc, then w)** removes a container, but keeps what is in it.
 
 #### Additional Information
 
 - A container that holds a single line of text behaves like a leaf when you press a paragraph-type number: the type shown at the right of the status-bar breadcrumb is the one those shortcuts change.
-- To take a single paragraph back out of its container one level at a time, use **[** (or **Shift+Tab**); to change or dissolve the whole container, use **Select parent**.
+- Repeat **Unnest** to climb out one level at a time.
 
 ---
 
@@ -1832,7 +1873,7 @@ Changing from a list type to a non-list type (like text or heading) may restruct
 The paragraph becomes a quote. Converting a heading this way turns it into a
 plain quote (the heading style is dropped), the same way converting to a list
 turns a heading into a plain list item. If you instead want to keep the heading
-and place it *inside* a quote, use **Wrap inside…** (see “Wrapping and Nesting”).
+and place it *inside* a quote, use **Nest…** (see “Wrapping and Nesting”).
 
 A quote that holds a single line of text behaves like an ordinary paragraph when
 you change its type: on such a quote, **Esc 0** turns it back into plain text,
@@ -2034,7 +2075,9 @@ Lists and quotes are not split: the table is placed above when the cursor is at 
 
 **PageUp** / **PageDown** - Scroll viewport up/down by one page
 
-**Ctrl+Up** / **Ctrl+Down** - Scroll viewport up/down by one page
+**Ctrl+Up** / **Ctrl+Down** - Move to the previous/next paragraph, or select the previous/next block if one is selected
+
+**Esc**, then **,** / **.** - Select the block around the cursor or the selection / go back
 
 ### Editing
 
@@ -2088,6 +2131,10 @@ definition
 **Up** / **Down** - Navigate menu items
 
 **Enter** - Execute selected menu action
+
+**>** - Nest the paragraph or selection in a new container (opens a submenu)
+
+**<** - Unnest the paragraph or selection by one level
 
 ### Paragraph Types (from Context Menu)
 

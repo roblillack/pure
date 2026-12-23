@@ -81,7 +81,7 @@
 <rect x="70" y="200" width="10" height="20" fill="#000000"/>
 <text x="70" y="215" fill="#e5e5e5" textLength="10" lengthAdjust="spacingAndGlyphs" xml:space="preserve">│</text>
 <rect x="80" y="200" width="310" height="20" fill="#000000"/>
-<text x="80" y="215" fill="#666666" textLength="310" lengthAdjust="spacingAndGlyphs" xml:space="preserve">───────────────────────────────</text>
+<text x="80" y="215" fill="#ffffff" textLength="310" lengthAdjust="spacingAndGlyphs" xml:space="preserve"> Select Outer            Esc , </text>
 <rect x="390" y="200" width="10" height="20" fill="#000000"/>
 <text x="390" y="215" fill="#e5e5e5" textLength="10" lengthAdjust="spacingAndGlyphs" xml:space="preserve">│</text>
 <text x="20" y="235" fill="#e5e5e5" textLength="20" lengthAdjust="spacingAndGlyphs" xml:space="preserve" opacity="0.6">• </text>
@@ -89,13 +89,13 @@
 <rect x="70" y="220" width="10" height="20" fill="#000000"/>
 <text x="70" y="235" fill="#e5e5e5" textLength="10" lengthAdjust="spacingAndGlyphs" xml:space="preserve">│</text>
 <rect x="80" y="220" width="310" height="20" fill="#000000"/>
-<text x="80" y="235" fill="#ffffff" textLength="310" lengthAdjust="spacingAndGlyphs" xml:space="preserve"> Move Up                Alt+Up </text>
+<text x="80" y="235" fill="#ffffff" textLength="310" lengthAdjust="spacingAndGlyphs" xml:space="preserve"> Select Inner            Esc . </text>
 <rect x="390" y="220" width="10" height="20" fill="#000000"/>
 <text x="390" y="235" fill="#e5e5e5" textLength="10" lengthAdjust="spacingAndGlyphs" xml:space="preserve">│</text>
 <rect x="70" y="240" width="10" height="20" fill="#000000"/>
 <text x="70" y="255" fill="#e5e5e5" textLength="10" lengthAdjust="spacingAndGlyphs" xml:space="preserve">│</text>
 <rect x="80" y="240" width="310" height="20" fill="#000000"/>
-<text x="80" y="255" fill="#ffffff" textLength="310" lengthAdjust="spacingAndGlyphs" xml:space="preserve"> Move Down            Alt+Down </text>
+<text x="80" y="255" fill="#666666" textLength="310" lengthAdjust="spacingAndGlyphs" xml:space="preserve">───────────────────────────────</text>
 <rect x="390" y="240" width="10" height="20" fill="#000000"/>
 <text x="390" y="255" fill="#e5e5e5" textLength="10" lengthAdjust="spacingAndGlyphs" xml:space="preserve">│</text>
 <text x="20" y="275" fill="#e5e5e5" textLength="10" lengthAdjust="spacingAndGlyphs" xml:space="preserve" opacity="0.6">▌</text>
@@ -103,25 +103,25 @@
 <rect x="70" y="260" width="10" height="20" fill="#000000"/>
 <text x="70" y="275" fill="#e5e5e5" textLength="10" lengthAdjust="spacingAndGlyphs" xml:space="preserve">│</text>
 <rect x="80" y="260" width="310" height="20" fill="#000000"/>
-<text x="80" y="275" fill="#666666" textLength="310" lengthAdjust="spacingAndGlyphs" xml:space="preserve">───────────────────────────────</text>
+<text x="80" y="275" fill="#ffffff" textLength="310" lengthAdjust="spacingAndGlyphs" xml:space="preserve"> Move Up                Alt+Up </text>
 <rect x="390" y="260" width="10" height="20" fill="#000000"/>
 <text x="390" y="275" fill="#e5e5e5" textLength="10" lengthAdjust="spacingAndGlyphs" xml:space="preserve">│</text>
 <rect x="70" y="280" width="10" height="20" fill="#000000"/>
 <text x="70" y="295" fill="#e5e5e5" textLength="10" lengthAdjust="spacingAndGlyphs" xml:space="preserve">│</text>
 <rect x="80" y="280" width="310" height="20" fill="#000000"/>
-<text x="80" y="295" fill="#ffffff" textLength="310" lengthAdjust="spacingAndGlyphs" xml:space="preserve"> Find and Replace...        ^F </text>
+<text x="80" y="295" fill="#ffffff" textLength="310" lengthAdjust="spacingAndGlyphs" xml:space="preserve"> Move Down            Alt+Down </text>
 <rect x="390" y="280" width="10" height="20" fill="#000000"/>
 <text x="390" y="295" fill="#e5e5e5" textLength="10" lengthAdjust="spacingAndGlyphs" xml:space="preserve">│</text>
 <rect x="70" y="300" width="10" height="20" fill="#000000"/>
 <text x="70" y="315" fill="#e5e5e5" textLength="10" lengthAdjust="spacingAndGlyphs" xml:space="preserve">│</text>
 <rect x="80" y="300" width="310" height="20" fill="#000000"/>
-<text x="80" y="315" fill="#ffffff" textLength="310" lengthAdjust="spacingAndGlyphs" xml:space="preserve"> Find Next                  F3 </text>
+<text x="80" y="315" fill="#666666" textLength="310" lengthAdjust="spacingAndGlyphs" xml:space="preserve">───────────────────────────────</text>
 <rect x="390" y="300" width="10" height="20" fill="#000000"/>
 <text x="390" y="315" fill="#e5e5e5" textLength="10" lengthAdjust="spacingAndGlyphs" xml:space="preserve">│</text>
 <rect x="70" y="320" width="10" height="20" fill="#000000"/>
 <text x="70" y="335" fill="#e5e5e5" textLength="10" lengthAdjust="spacingAndGlyphs" xml:space="preserve">│</text>
 <rect x="80" y="320" width="310" height="20" fill="#000000"/>
-<text x="80" y="335" fill="#ffffff" textLength="310" lengthAdjust="spacingAndGlyphs" xml:space="preserve"> Check Links...                </text>
+<text x="80" y="335" fill="#ffffff" textLength="310" lengthAdjust="spacingAndGlyphs" xml:space="preserve"> Find and Replace...        ^F </text>
 <rect x="390" y="320" width="10" height="20" fill="#000000"/>
 <text x="390" y="335" fill="#e5e5e5" textLength="10" lengthAdjust="spacingAndGlyphs" xml:space="preserve">│</text>
 <rect x="0" y="340" width="40" height="20" fill="#2472c8"/>
@@ -129,7 +129,7 @@
 <rect x="40" y="340" width="30" height="20" fill="#2472c8"/>
 <text x="40" y="355" fill="#f5f543" textLength="30" lengthAdjust="spacingAndGlyphs" xml:space="preserve">tes</text>
 <rect x="70" y="340" width="330" height="20" fill="#000000"/>
-<text x="70" y="355" fill="#e5e5e5" textLength="330" lengthAdjust="spacingAndGlyphs" xml:space="preserve">└───────────────────────────────┘</text>
+<text x="70" y="355" fill="#e5e5e5" textLength="330" lengthAdjust="spacingAndGlyphs" xml:space="preserve">└─────────────────────────▼ more┘</text>
 <rect x="400" y="340" width="320" height="20" fill="#2472c8"/>
 <text x="400" y="355" fill="#ffffff" textLength="320" lengthAdjust="spacingAndGlyphs" xml:space="preserve"> words  F10:Menu ^S:Save ^Q:Quit</text>
 <rect x="290" y="60" width="10" height="20" fill="#ffffff" fill-opacity="0.4"/>

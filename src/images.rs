@@ -967,6 +967,10 @@ pub fn expand_selection(editor: &mut Editor) -> bool {
         return false;
     };
     let document = editor.document();
+    // Selected blocks have only whole images in them.
+    if editor.selected_blocks().is_some() {
+        return false;
+    }
     if start == end || !(has_images(document, &start.path) || has_images(document, &end.path)) {
         return false;
     }
@@ -1048,7 +1052,7 @@ fn step_over_end(editor: &mut Editor, forward: bool) {
 /// Deletes the selection, or else the character in front of the cursor or behind
 /// it. Deleting the icon of an image deletes all of it.
 pub fn delete_character(editor: &mut Editor, forward: bool) {
-    if delete_selection(editor) {
+    if editor.delete_selected_blocks() || delete_selection(editor) {
         return;
     }
     let delete = if forward {
@@ -1093,7 +1097,7 @@ pub fn delete_character(editor: &mut Editor, forward: bool) {
 
 /// Deletes the selection, or else the word in front of the cursor or behind it.
 pub fn delete_word(editor: &mut Editor, forward: bool) {
-    if delete_selection(editor) {
+    if editor.delete_selected_blocks() || delete_selection(editor) {
         return;
     }
     if editor.selection().is_none() && has_images(editor.document(), &editor.cursor().path) {
