@@ -642,6 +642,8 @@ Below the paragraph types the menu lists the two nesting actions:
 - **>** - **Nest…**: pick a container (Quote, Numbered List, Bullet List, Checklist) to nest the paragraph or selection in
 - **<** - **Unnest**: lift the paragraph or selection out of its container by one level — shown only when one container encloses the paragraph, or the whole selection
 - **w** - **Unwrap**: remove the selected container, but keep what is in it (see “Selecting Blocks”)
+- **,** - **Select Outer**: select the block at the cursor, or the one around the selected block
+- **.** - **Select Inner**: go back to the block inside the selected one
 
 #### Inline Styles (Current and Planned):
 
@@ -1336,9 +1338,9 @@ selected paragraphs are in different containers.
 
 To do something with an entire quote, list, or list item, select it first:
 
-- **Alt+Left** selects the paragraph or list item at the cursor. Press it again to
-  select the item, list, or quote around it, and so on.
-- **Alt+Right** goes back down, one level at a time, until nothing is selected.
+- **Select Outer (Esc, then ,)** selects the paragraph or list item at the cursor. Use
+  it again to select the item, list, or quote around it, and so on.
+- **Select Inner (Esc, then .)** goes back down, one level at a time, until nothing is selected.
 - **Ctrl+Up** and **Ctrl+Down** select the previous or next block in the same
   container.
 
@@ -2075,7 +2077,7 @@ Lists and quotes are not split: the table is placed above when the cursor is at 
 
 **Ctrl+Up** / **Ctrl+Down** - Move to the previous/next paragraph, or select the previous/next block if one is selected
 
-**Alt+Left** / **Alt+Right** - Select the block around the cursor or the selection / go back
+**Esc**, then **,** / **.** - Select the block around the cursor or the selection / go back
 
 ### Editing
 

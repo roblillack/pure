@@ -51,8 +51,8 @@ While pre-1.0, the minor version is bumped for breaking changes.
 - Headings of level 4 to 6 are kept, shown, and available as paragraph types. (#118)
 - The columns of tables in Markdown files are shown with their alignment, and Ctrl+L in the
   table dialog switches it. (#121)
-- Alt+Left selects the paragraph or list item at the cursor, and then the list, quote, or item
-  around it. Alt+Right goes back, and Ctrl+Up and Ctrl+Down select the block before or after.
+- `Esc ,` selects the paragraph or list item at the cursor, and then the list, quote, or item
+  around it. `Esc .` goes back, and Ctrl+Up and Ctrl+Down select the block before or after.
   The selected block can be moved, copied, deleted, nested, unnested, converted, or unwrapped
   as a whole. The status bar shows which one it is. (#44)
 - Dropping a file onto the window opens it, in terminals that paste the path of a dropped
@@ -94,8 +94,8 @@ While pre-1.0, the minor version is bumped for breaking changes.
 
 - Moving the cursor is much faster in long documents, especially with Left and Right. (#124)
 - The Format menu lists **Nest…** (`Esc >`) and **Unnest** (`Esc <`) below the paragraph types.
-  They replace Wrap inside… (`Esc .`), Select parent (`Esc ,`), Indent more (`Esc ]`), and
-  Unnest (`Esc [`). Nesting works anywhere and only takes the paragraph or list item at the
+  They replace Wrap inside…, Indent more (`Esc ]`), and Unnest (`Esc [`). `Esc ,` and `Esc .`
+  select blocks now. Nesting works anywhere and only takes the paragraph or list item at the
   cursor, or the selected ones, instead of the entire list or quote. (#44)
 - Ctrl+Up and Ctrl+Down go to the previous and next paragraph instead of scrolling by a page,
   which PageUp and PageDown still do. (#44)

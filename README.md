@@ -225,7 +225,7 @@ pure webpage.html
 - F4 - Insert or edit a footnote
 - F3/Shift+F3 - Next/previous match
 - Alt+Up/Down - Move the paragraph or the selected ones
-- Alt+Left/Right - Select the list item, list, or quote around the cursor, or go back
+- Esc, then , or . - Select the list item, list, or quote around the cursor, or go back
 - Ctrl+Up/Down - Go to the previous or next paragraph
 
 **Formatting:**

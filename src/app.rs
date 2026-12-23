@@ -321,6 +321,10 @@ enum MenuAction {
     Unnest,
     /// Remove the selected container, but keep what is in it (`w`).
     Unwrap,
+    /// Select the block at the cursor, or the one around what is selected (`,`).
+    SelectOuter,
+    /// Go back to the block inside of the selected one (`.`).
+    SelectInner,
     Cut,
     Copy,
     Paste,
@@ -535,6 +539,10 @@ struct NestingFlags {
     can_unnest: bool,
     /// A container is selected.
     can_unwrap: bool,
+    /// There is a block at the cursor, or around the selected one.
+    can_select_outer: bool,
+    /// A block is selected.
+    can_select_inner: bool,
 }
 
 fn build_context_menu_entries(
@@ -583,6 +591,20 @@ fn build_context_menu_entries(
             "Unwrap",
             MenuAction::Unwrap,
             MenuShortcut::new('w'),
+        )));
+    }
+    if nesting.can_select_outer {
+        entries.push(MenuEntry::Item(MenuItem::enabled_with_shortcut(
+            "Select Outer",
+            MenuAction::SelectOuter,
+            MenuShortcut::new(','),
+        )));
+    }
+    if nesting.can_select_inner {
+        entries.push(MenuEntry::Item(MenuItem::enabled_with_shortcut(
+            "Select Inner",
+            MenuAction::SelectInner,
+            MenuShortcut::new('.'),
         )));
     }
 
@@ -1959,7 +1981,7 @@ impl App {
     }
 
     /// Select the block at the cursor, or the one around what is selected.
-    fn select_parent(&mut self) {
+    fn select_outer(&mut self) {
         if self.display.cursor_mut().select_parent_block() {
             // The status bar shows which one it is.
             self.status_message = None;
@@ -1968,8 +1990,8 @@ impl App {
         }
     }
 
-    /// Go back to where [`Self::select_parent`] came from.
-    fn select_child(&mut self) {
+    /// Go back to where [`Self::select_outer`] came from.
+    fn select_inner(&mut self) {
         if self.display.cursor_mut().select_child_block() {
             self.status_message = None;
         }
@@ -3146,6 +3168,10 @@ impl App {
                 .any(|(_, kind, _)| editor.can_nest(*kind)),
             can_unnest: editor.can_outdent(),
             can_unwrap: editor.selected_container().is_some(),
+            can_select_outer: editor
+                .selected_blocks()
+                .is_none_or(|range| range.parent().is_some()),
+            can_select_inner: editor.selected_blocks().is_some(),
         };
         let paragraph_types = if editor.selected_container().is_some() {
             container_type_entries(|kind| editor.can_convert_selected_container(kind))
@@ -3208,6 +3234,8 @@ impl App {
             MenuAction::NestSubmenu => self.open_nest_menu(),
             MenuAction::NestInContainer(kind) => self.nest_in_container(kind),
             MenuAction::Unnest => self.unindent(),
+            MenuAction::SelectOuter => self.select_outer(),
+            MenuAction::SelectInner => self.select_inner(),
             MenuAction::Unwrap => {
                 if self.display.editor_mut().dissolve_selected_container() {
                     self.after_edit(UndoKind::Other);
@@ -3243,8 +3271,8 @@ impl App {
             }
             AppAction::Paste => self.paste_from_clipboard(),
             AppAction::SelectAll => self.select_all(),
-            AppAction::SelectParent => self.select_parent(),
-            AppAction::SelectChild => self.select_child(),
+            AppAction::SelectOuter => self.select_outer(),
+            AppAction::SelectInner => self.select_inner(),
             AppAction::MoveUp => self.move_paragraphs(true),
             AppAction::MoveDown => self.move_paragraphs(false),
             AppAction::Find => self.open_find_bar(),
@@ -5075,8 +5103,6 @@ impl App {
 
             (KeyCode::Up, false, true) => self.move_paragraphs(true),
             (KeyCode::Down, false, true) => self.move_paragraphs(false),
-            (KeyCode::Left, false, true) => self.select_parent(),
-            (KeyCode::Right, false, true) => self.select_child(),
 
             // Word movement
             (KeyCode::Left, true, _) => self.move_horizontal(false, true, shift),

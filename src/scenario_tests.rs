@@ -3417,9 +3417,9 @@ fn app_at(source: &str, needle: &str) -> TestApp {
     panic!("no {needle}");
 }
 
-fn select_parent(app: &mut TestApp, times: usize) {
+fn select_outer(app: &mut TestApp, times: usize) {
     for _ in 0..times {
-        app.key_with(KeyCode::Left, KeyModifiers::ALT);
+        menu_keys(app, ",");
     }
 }
 
@@ -3454,19 +3454,21 @@ fn the_status_bar_shows_which_block_is_selected() {
         "Quote > [Unordered List]",
         "[Quote] > Unordered List",
     ] {
-        select_parent(&mut app, 1);
+        select_outer(&mut app, 1);
         assert!(status(&app).contains(expected), "{}", status(&app));
     }
-    select_parent(&mut app, 1);
-    assert!(status(&app).contains("There is nothing around this block"));
-    app.key_with(KeyCode::Right, KeyModifiers::ALT);
-    app.key_with(KeyCode::Right, KeyModifiers::ALT);
+    app.key(KeyCode::Esc);
+    assert!(!screen_contains(&app, "Select Outer"));
+    assert!(screen_contains(&app, "Select Inner"));
+    app.key(KeyCode::Esc);
+    menu_keys(&mut app, ".");
+    menu_keys(&mut app, ".");
     app.key_with(KeyCode::Down, KeyModifiers::CONTROL);
     assert!(
         status(&app).contains("[Unordered List Item]"),
         "the next item"
     );
-    app.key_with(KeyCode::Right, KeyModifiers::ALT);
+    menu_keys(&mut app, ".");
     app.type_text("X");
     assert_eq!(text(&app), "> a\n> \n> - b\n> - Xc\n");
 }
@@ -3474,9 +3476,9 @@ fn the_status_bar_shows_which_block_is_selected() {
 #[test]
 fn the_only_paragraph_of_a_quote_is_told_from_the_quote() {
     let mut app = app_at("> a\n", "a");
-    select_parent(&mut app, 1);
+    select_outer(&mut app, 1);
     assert!(status(&app).contains("Quote > [Text]"), "{}", status(&app));
-    select_parent(&mut app, 1);
+    select_outer(&mut app, 1);
     assert!(status(&app).contains("[Quote]"), "{}", status(&app));
 }
 
@@ -3494,7 +3496,7 @@ fn nest_takes_only_the_item_at_the_cursor() {
 #[test]
 fn a_container_is_converted_unwrapped_and_moved_as_a_whole() {
     let mut app = app_at("x\n\n> a\n>\n> b\n>\n> c\n", "b");
-    select_parent(&mut app, 2);
+    select_outer(&mut app, 2);
     menu_keys(&mut app, "8");
     assert_eq!(text(&app), "x\n\n- a\n- b\n- c\n");
     app.key_with(KeyCode::Up, KeyModifiers::ALT);
@@ -3523,7 +3525,7 @@ fn nothing_is_lost_when_nesting_in_a_checklist() {
 #[test]
 fn a_selected_container_is_cut_and_pasted_as_a_whole() {
     let mut app = app_at("x\n\n> a\n>\n> - b\n\ny\n", "a");
-    select_parent(&mut app, 2);
+    select_outer(&mut app, 2);
     app.ctrl('x');
     assert_eq!(text(&app), "x\n\ny\n");
     app.key(KeyCode::End);
@@ -3536,7 +3538,7 @@ fn a_selected_container_is_cut_and_pasted_as_a_whole() {
 fn a_selected_block_with_an_image_is_deleted_as_a_whole() {
     for key in [KeyCode::Backspace, KeyCode::Delete] {
         let mut app = app_at("x\n\n> a ![alt](i.png)\n\ny\n", "alt");
-        select_parent(&mut app, 2);
+        select_outer(&mut app, 2);
         app.key(key);
         assert_eq!(text(&app), "x\n\ny\n");
     }
@@ -3559,7 +3561,7 @@ fn unwrap_is_only_offered_for_a_selected_container() {
     assert!(screen_contains(&app, "Unnest"));
     assert!(!screen_contains(&app, "Unwrap"));
     app.key(KeyCode::Esc);
-    select_parent(&mut app, 2);
+    select_outer(&mut app, 2);
     app.key(KeyCode::Esc);
     assert!(screen_contains(&app, "Unwrap"));
     assert!(screen_contains(&app, "Container type"));
