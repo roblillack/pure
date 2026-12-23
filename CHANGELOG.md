@@ -81,6 +81,10 @@ While pre-1.0, the minor version is bumped for breaking changes.
   replace the whole page, including its head, scripts, styles and attributes. Images
   show up in the text now, and are kept when it is edited. (#85)
 
+- New documents without a name are Markdown documents instead of FTML ones, so footnotes,
+  alerts, images, and document properties can be added before saving them for the first
+  time. The name still picks the format. (#PR)
+
 - New and Open ask whether to save unsaved changes, like Quit does. They used to
   discard them when repeating the command or pressing Enter again. (#47)
 

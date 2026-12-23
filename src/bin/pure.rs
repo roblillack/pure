@@ -22,10 +22,9 @@ use crossterm::{
 };
 use ratatui::{Terminal, backend::CrosstermBackend};
 
-use pure_tui::app::{App, DocumentFormat, LoadedDocument, load_document};
+use pure_tui::app::{App, LoadedDocument, load_document};
 use pure_tui::config::Config;
 use pure_tui::recovery::Recovery;
-use tdoc::Document;
 use terminal_colorsaurus::{QueryOptions, background_color};
 
 const HELP: &str = "\
@@ -34,7 +33,8 @@ A modern terminal-based word processor
 Usage: pure [FILE]
 
 Opens FILE, or a new document if it does not exist. The extension picks the
-format: .ftml, .md, .adoc, .html, or .gmi. Without FILE, starts an untitled document.
+format: .ftml, .md, .adoc, .html, or .gmi. Without FILE, starts an untitled
+Markdown document.
 
 Options:
   -h, --help     Show this help
@@ -85,13 +85,7 @@ fn run(path: Option<PathBuf>) -> Result<()> {
     // through the Save As dialog.
     let loaded = match &path {
         Some(path) => load_document(path)?,
-        None => LoadedDocument {
-            document: Document::new(),
-            format: DocumentFormat::Ftml,
-            source: None,
-            content: None,
-            message: Some("New document".to_string()),
-        },
+        None => LoadedDocument::untitled(),
     };
     let mut app = App::new(loaded.document, path, loaded.format, loaded.message);
     app.set_source(loaded.source);
