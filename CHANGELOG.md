@@ -83,7 +83,7 @@ While pre-1.0, the minor version is bumped for breaking changes.
 
 - New documents without a name are Markdown documents instead of FTML ones, so footnotes,
   alerts, images, and document properties can be added before saving them for the first
-  time. The name still picks the format. (#PR)
+  time. The name still picks the format. (#126)
 
 - New and Open ask whether to save unsaved changes, like Quit does. They used to
   discard them when repeating the command or pressing Enter again. (#47)
