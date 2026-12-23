@@ -745,6 +745,25 @@ fn unnest_lifts_paragraph_out_of_quote() {
     assert_svg("unnest_out_of_quote", &mut app);
 }
 
+/// Alt+Left selects the paragraph, and then the quote around it. The status bar has it in
+/// brackets.
+#[test]
+fn selected_quote_is_highlighted() {
+    let doc = ftml! {
+        p { "before" }
+        quote {
+            p { "first" }
+            p { "second" }
+        }
+        p { "after" }
+    };
+    let mut app = TestApp::new(WIDTH, HEIGHT, doc);
+    app.key_with(KeyCode::Down, KeyModifiers::CONTROL);
+    app.key_with(KeyCode::Left, KeyModifiers::ALT);
+    app.key_with(KeyCode::Left, KeyModifiers::ALT);
+    assert_svg("selected_quote", &mut app);
+}
+
 /// Esc then `5` converts the H1 to a plain quote (pseudo-leaf convert). The status-bar
 /// breadcrumb's rightmost crumb becomes "Quote".
 #[test]

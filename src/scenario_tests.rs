@@ -3400,3 +3400,168 @@ fn only_inline_code_is_magenta() {
     app.key(KeyCode::Home);
     assert_eq!(style_of(&app, "inline").0, Color::Reset);
 }
+
+// ----- selecting and restructuring blocks ------------------------------------------
+
+/// An app with a tall terminal, so that menus are shown in full, and the cursor in the
+/// paragraph with this text.
+fn app_at(source: &str, needle: &str) -> TestApp {
+    let mut app = TestApp::new(100, 50, parse(source));
+    for _ in 0..50 {
+        let line = app.cursor_position().expect("cursor").y as usize;
+        if app.buffer_lines()[line].contains(needle) {
+            return app;
+        }
+        app.key_with(KeyCode::Down, KeyModifiers::CONTROL);
+    }
+    panic!("no {needle}");
+}
+
+fn select_parent(app: &mut TestApp, times: usize) {
+    for _ in 0..times {
+        app.key_with(KeyCode::Left, KeyModifiers::ALT);
+    }
+}
+
+fn menu_keys(app: &mut TestApp, keys: &str) {
+    app.key(KeyCode::Esc);
+    for key in keys.chars() {
+        app.key(KeyCode::Char(key));
+    }
+}
+
+#[test]
+fn ctrl_up_and_down_move_by_paragraph() {
+    let mut app = app("one\n\n- two\n- three\n");
+    app.key_with(KeyCode::Down, KeyModifiers::CONTROL);
+    app.type_text("A");
+    app.key_with(KeyCode::Up, KeyModifiers::CONTROL);
+    app.type_text("B");
+    app.key_with(KeyCode::Up, KeyModifiers::CONTROL);
+    app.key_with(KeyCode::Up, KeyModifiers::CONTROL);
+    app.type_text("C");
+    assert_eq!(text(&app), "Cone\n\n- BAtwo\n- three\n");
+    app.key_with(KeyCode::Down, CTRL_SHIFT);
+    app.key(KeyCode::Backspace);
+    assert_eq!(text(&app), "CBAtwo\n\n- three\n");
+}
+
+#[test]
+fn the_status_bar_shows_which_block_is_selected() {
+    let mut app = app_at("> a\n>\n> - b\n> - c\n", "b");
+    for expected in [
+        "Quote > [Unordered List Item]",
+        "Quote > [Unordered List]",
+        "[Quote] > Unordered List",
+    ] {
+        select_parent(&mut app, 1);
+        assert!(status(&app).contains(expected), "{}", status(&app));
+    }
+    select_parent(&mut app, 1);
+    assert!(status(&app).contains("There is nothing around this block"));
+    app.key_with(KeyCode::Right, KeyModifiers::ALT);
+    app.key_with(KeyCode::Right, KeyModifiers::ALT);
+    app.key_with(KeyCode::Down, KeyModifiers::CONTROL);
+    assert!(
+        status(&app).contains("[Unordered List Item]"),
+        "the next item"
+    );
+    app.key_with(KeyCode::Right, KeyModifiers::ALT);
+    app.type_text("X");
+    assert_eq!(text(&app), "> a\n> \n> - b\n> - Xc\n");
+}
+
+#[test]
+fn the_only_paragraph_of_a_quote_is_told_from_the_quote() {
+    let mut app = app_at("> a\n", "a");
+    select_parent(&mut app, 1);
+    assert!(status(&app).contains("Quote > [Text]"), "{}", status(&app));
+    select_parent(&mut app, 1);
+    assert!(status(&app).contains("[Quote]"), "{}", status(&app));
+}
+
+#[test]
+fn nest_takes_only_the_item_at_the_cursor() {
+    let mut app = app_at("- a\n- b\n- c\n", "b");
+    menu_keys(&mut app, ">5");
+    assert_eq!(text(&app), "- a\n\n> - b\n\n- c\n");
+    app.key(KeyCode::BackTab);
+    app.ctrl('z');
+    app.ctrl('z');
+    assert_eq!(text(&app), "- a\n- b\n- c\n");
+}
+
+#[test]
+fn a_container_is_converted_unwrapped_and_moved_as_a_whole() {
+    let mut app = app_at("x\n\n> a\n>\n> b\n>\n> c\n", "b");
+    select_parent(&mut app, 2);
+    menu_keys(&mut app, "8");
+    assert_eq!(text(&app), "x\n\n- a\n- b\n- c\n");
+    app.key_with(KeyCode::Up, KeyModifiers::ALT);
+    assert_eq!(text(&app), "- a\n- b\n- c\n\nx\n");
+    menu_keys(&mut app, "w");
+    assert_eq!(text(&app), "a\n\nb\n\nc\n\nx\n");
+}
+
+#[test]
+fn nothing_is_lost_when_nesting_in_a_checklist() {
+    for source in [
+        "| a | b |\n|---|---|\n| 1 | 2 |\n",
+        "- [x] a\n- [ ] b\n",
+        "# a\n",
+    ] {
+        let mut app = app(source);
+        let before = text(&app);
+        menu_keys(&mut app, ">9");
+        assert_eq!(text(&app), before);
+        menu_keys(&mut app, ">5");
+        let quote = text(&app);
+        assert!(quote.starts_with("> "), "{quote}");
+    }
+}
+
+#[test]
+fn a_selected_container_is_cut_and_pasted_as_a_whole() {
+    let mut app = app_at("x\n\n> a\n>\n> - b\n\ny\n", "a");
+    select_parent(&mut app, 2);
+    app.ctrl('x');
+    assert_eq!(text(&app), "x\n\ny\n");
+    app.key(KeyCode::End);
+    app.key(KeyCode::Enter);
+    app.ctrl('v');
+    assert!(text(&app).contains("> a\n> \n> - b\n"), "{}", text(&app));
+}
+
+#[test]
+fn a_selected_block_with_an_image_is_deleted_as_a_whole() {
+    for key in [KeyCode::Backspace, KeyCode::Delete] {
+        let mut app = app_at("x\n\n> a ![alt](i.png)\n\ny\n", "alt");
+        select_parent(&mut app, 2);
+        app.key(key);
+        assert_eq!(text(&app), "x\n\ny\n");
+    }
+}
+
+#[test]
+fn shift_tab_agrees_with_the_menu_about_selections() {
+    let mut app = app_at("> a\n\n> b\n", "a");
+    app.key_with(KeyCode::Down, CTRL_SHIFT);
+    let before = text(&app);
+    app.key(KeyCode::BackTab);
+    assert_eq!(text(&app), before);
+    assert!(status(&app).contains("not in the same container"));
+}
+
+#[test]
+fn unwrap_is_only_offered_for_a_selected_container() {
+    let mut app = app_at("> a\n>\n> b\n", "a");
+    app.key(KeyCode::Esc);
+    assert!(screen_contains(&app, "Unnest"));
+    assert!(!screen_contains(&app, "Unwrap"));
+    app.key(KeyCode::Esc);
+    select_parent(&mut app, 2);
+    app.key(KeyCode::Esc);
+    assert!(screen_contains(&app, "Unwrap"));
+    assert!(screen_contains(&app, "Container type"));
+    assert!(!screen_contains(&app, "Unnest"), "it is in nothing itself");
+}

@@ -63,7 +63,7 @@ terminal-colorsaurus = "1.0.3"
 
 # Until there is a release of rutle after 0.7.0-beta.5.
 [patch.crates-io]
-rutle = { git = "https://github.com/roblillack/rutle", rev = "867e11af97e2bdfc840068984648d4f22c85cc3d" }
+rutle = { git = "https://github.com/roblillack/rutle", rev = "431777d5dd301a28d176913016c3da9cfabe51c9" }
 
 [dev-dependencies]
 gif = "0.14"

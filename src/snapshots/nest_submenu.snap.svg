@@ -35,8 +35,9 @@
 <text x="450" y="195" fill="#e5e5e5" textLength="10" lengthAdjust="spacingAndGlyphs" xml:space="preserve">│</text>
 <rect x="260" y="200" width="10" height="20" fill="#000000"/>
 <text x="260" y="215" fill="#e5e5e5" textLength="10" lengthAdjust="spacingAndGlyphs" xml:space="preserve">│</text>
-<rect x="270" y="200" width="180" height="20" fill="#000000"/>
-<text x="270" y="215" fill="#ffffff" textLength="180" lengthAdjust="spacingAndGlyphs" xml:space="preserve">Checklist      9  </text>
+<rect x="270" y="200" width="160" height="20" fill="#000000"/>
+<text x="270" y="215" fill="#666666" textLength="160" lengthAdjust="spacingAndGlyphs" xml:space="preserve">Checklist      9</text>
+<rect x="430" y="200" width="20" height="20" fill="#000000"/>
 <rect x="450" y="200" width="10" height="20" fill="#000000"/>
 <text x="450" y="215" fill="#e5e5e5" textLength="10" lengthAdjust="spacingAndGlyphs" xml:space="preserve">│</text>
 <text x="20" y="235" fill="#e5e5e5" textLength="20" lengthAdjust="spacingAndGlyphs" xml:space="preserve" opacity="0.6">• </text>

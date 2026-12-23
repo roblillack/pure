@@ -51,6 +51,10 @@ While pre-1.0, the minor version is bumped for breaking changes.
 - Headings of level 4 to 6 are kept, shown, and available as paragraph types. (#118)
 - The columns of tables in Markdown files are shown with their alignment, and Ctrl+L in the
   table dialog switches it. (#121)
+- Alt+Left selects the paragraph or list item at the cursor, and then the list, quote, or item
+  around it. Alt+Right goes back, and Ctrl+Up and Ctrl+Down select the block before or after.
+  The selected block can be moved, copied, deleted, nested, unnested, converted, or unwrapped
+  as a whole. The status bar shows which one it is. (#44)
 - Dropping a file onto the window opens it, in terminals that paste the path of a dropped
   file. Pasting nothing but absolute paths or `file://` URIs of existing files does the
   same. If there are several, the first one is opened. (#47)
@@ -91,10 +95,17 @@ While pre-1.0, the minor version is bumped for breaking changes.
 - Moving the cursor is much faster in long documents, especially with Left and Right. (#124)
 - The Format menu lists **Nest…** (`Esc >`) and **Unnest** (`Esc <`) below the paragraph types.
   They replace Wrap inside… (`Esc .`), Select parent (`Esc ,`), Indent more (`Esc ]`), and
-  Unnest (`Esc [`). Tab and Shift+Tab work as before. (#44)
+  Unnest (`Esc [`). Nesting works anywhere and only takes the paragraph or list item at the
+  cursor, or the selected ones, instead of the entire list or quote. (#44)
+- Ctrl+Up and Ctrl+Down go to the previous and next paragraph instead of scrolling by a page,
+  which PageUp and PageDown still do. (#44)
 
 ### Fixed
 
+- Tables, headings, code blocks, and checked items are no longer flattened when putting them
+  into a checklist. (#44)
+- Shift+Tab in a nested list or checklist keeps the text in order, and never loses an item. (#44)
+- Shift+Tab does nothing if the selected paragraphs are in different containers. (#44)
 - Links and images are easier to read in terminals with a dark background, where they are
   light blue now. (#123)
 - The lines below headings, code block frames, quote bars, and the scrollbar are easy to

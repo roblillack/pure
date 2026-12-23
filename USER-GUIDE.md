@@ -639,8 +639,9 @@ When the context menu is open, you can press a number key to quickly change the 
 
 Below the paragraph types the menu lists the two nesting actions:
 
-- **>** - **Nest…**: pick a container (Quote, Numbered List, Bullet List, Checklist) to nest the paragraph or selection in — always available
+- **>** - **Nest…**: pick a container (Quote, Numbered List, Bullet List, Checklist) to nest the paragraph or selection in
 - **<** - **Unnest**: lift the paragraph or selection out of its container by one level — shown only when one container encloses the paragraph, or the whole selection
+- **w** - **Unwrap**: remove the selected container, but keep what is in it (see “Selecting Blocks”)
 
 #### Inline Styles (Current and Planned):
 
@@ -725,8 +726,13 @@ With nothing selected, Ctrl+C is ignored and Ctrl+X only reports that there is n
 
 #### Page-by-Page Movement:
 
-**PageUp** or **Ctrl+Up** - Scroll up one page
-**PageDown** or **Ctrl+Down** - Scroll down one page
+**PageUp** - Scroll up one page
+**PageDown** - Scroll down one page
+
+#### Paragraph-by-Paragraph Movement:
+
+**Ctrl+Up** - Move to the start of the paragraph, or of the previous one
+**Ctrl+Down** - Move to the start of the next paragraph
 
 #### Additional Information
 
@@ -1309,24 +1315,44 @@ below the paragraph types, move a paragraph between the two:
 
 **Nest… (Esc, then >)**
 
-Nests the current paragraph — or the whole selection — inside a **new** container
-you pick from a short submenu (Quote, Numbered List, Bullet List, Checklist). The
-inner paragraphs keep their types, so nesting a heading in a quote gives you a
-quoted heading, and nesting several paragraphs gives you one quote (or one list
-item) that holds them all. Anything can go inside a container, so this entry is
-always available. Nesting takes whole top-level blocks: from inside a quote or a
-list it wraps that whole block, not just the paragraph the cursor is on.
+Puts the current paragraph or list item inside a **new** container you pick from a
+short submenu (Quote, Numbered List, Bullet List, Checklist). If something is
+selected, this is about all the paragraphs or items it is in. The inner paragraphs
+keep their types, so nesting a heading in a quote gives you a quoted heading, and
+nesting several paragraphs gives you one quote (or one list item) that holds them
+all. A checklist gets an item for each. Checklist items can only hold text, so
+**Checklist** is not available for anything but plain paragraphs.
+
+List items stay list items: nesting the second of three in a quote splits the list
+around a quote with that item in it.
 
 **Unnest (Esc, then <)**
 
-Lifts the current paragraph — or the whole selection — out of its container by one
-level, leaving it as a sibling right after that container. It is the same move as
-**Shift+Tab**. This entry appears only when there is a single level to leave: the
-paragraph under the cursor sits inside a container, and — if several paragraphs are
-selected — one container encloses all of them. That container may be several levels
-up, so selecting everything inside a quote unnests it all together and dissolves the
-quote, even though the paragraphs sit at different depths. A selection straddling two
-containers, or a container and the top level, leaves the entry out.
+Takes the current paragraph, or everything that is selected, out of its container by
+one level. It is the same as **Shift+Tab**, and neither does anything if the
+selected paragraphs are in different containers.
+
+#### Selecting Blocks
+
+To do something with an entire quote, list, or list item, select it first:
+
+- **Alt+Left** selects the paragraph or list item at the cursor. Press it again to
+  select the item, list, or quote around it, and so on.
+- **Alt+Right** goes back down, one level at a time, until nothing is selected.
+- **Ctrl+Up** and **Ctrl+Down** select the previous or next block in the same
+  container.
+
+The status bar shows the selected block in brackets, such as
+`Quote > [Unordered List] > Text`. Moving the cursor ends the selection. Until then,
+these are about the block as a whole:
+
+- **Alt+Up** and **Alt+Down** move it.
+- **Ctrl+X**, **Ctrl+C**, **Backspace**, and **Delete** cut, copy, or delete it.
+- **Tab**, **Shift+Tab**, **Nest…**, and **Unnest** change what it is in.
+- **Esc**, then **5**, **7**, **8**, or **9** turns a container into a quote, numbered
+  list, bullet list, or checklist. A checklist is not available if something in there
+  would be lost.
+- **Unwrap (Esc, then w)** removes a container, but keeps what is in it.
 
 #### Additional Information
 
@@ -2047,7 +2073,9 @@ Lists and quotes are not split: the table is placed above when the cursor is at 
 
 **PageUp** / **PageDown** - Scroll viewport up/down by one page
 
-**Ctrl+Up** / **Ctrl+Down** - Scroll viewport up/down by one page
+**Ctrl+Up** / **Ctrl+Down** - Move to the previous/next paragraph, or select the previous/next block if one is selected
+
+**Alt+Left** / **Alt+Right** - Select the block around the cursor or the selection / go back
 
 ### Editing
 
