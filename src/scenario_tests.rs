@@ -262,18 +262,74 @@ fn failed_save_as_keeps_the_previous_file() {
     assert!(saved, "Ctrl+S no longer reaches the original file");
 }
 
+/// The path of a fixture as terminals paste it when dropping the file.
+fn dropped(fixture: &str) -> String {
+    let path = std::fs::canonicalize(fixture).expect("fixture exists");
+    path.display().to_string()
+}
+
 #[test]
-fn new_document_confirmation_expires_with_its_warning() {
+fn dropping_a_file_opens_it() {
     let mut app = app("text\n");
+    paste(&mut app, &dropped("tests/fixtures/beta.md"));
+    assert!(screen_contains(&app, "Hello from the beta fixture"));
+}
+
+#[test]
+fn pasting_a_relative_path_inserts_it() {
+    let mut app = app("text\n");
+    paste(&mut app, "tests/fixtures/beta.md");
+    assert_eq!(text(&app), "tests/fixtures/beta.mdtext\n");
+}
+
+#[test]
+fn dropping_a_file_can_save_first() {
+    let path = temp_file("md");
+    let mut app = TestApp::with_path(72, 24, parse("text\n"), path.clone());
+    app.type_text("x");
+    paste(&mut app, &dropped("tests/fixtures/beta.md"));
+    assert!(screen_contains(&app, "beta.md?"));
+    app.key(KeyCode::Char('s'));
+    let saved = std::fs::read_to_string(&path).expect("read back");
+    let _ = std::fs::remove_file(&path);
+    assert_eq!(saved, "<p>xtext</p>\n");
+    assert!(screen_contains(&app, "Hello from the beta fixture"));
+}
+
+#[test]
+fn a_failed_save_keeps_the_document_when_dropping_a_file() {
+    let path = PathBuf::from("/nonexistent-pure-dir/x.md");
+    let mut app = TestApp::with_path(72, 24, parse("text\n"), path);
+    app.type_text("x");
+    paste(&mut app, &dropped("tests/fixtures/beta.md"));
+    app.key(KeyCode::Char('s'));
+    assert!(status(&app).contains("Save failed"));
+    assert_eq!(text(&app), "xtext\n");
+}
+
+#[test]
+fn starting_a_new_document_can_save_an_untitled_one_first() {
+    let mut app = TestApp::untitled(72, 24, parse("text\n"));
     app.type_text("x");
     app.ctrl('n');
-    assert!(status(&app).contains("Unsaved changes"));
-    // Longer than the status message stays on screen.
-    std::thread::sleep(std::time::Duration::from_millis(4100));
-    app.draw();
-    assert!(!status(&app).contains("Unsaved changes"));
+    app.key(KeyCode::Char('s'));
+    assert!(screen_contains(&app, "Save As"));
+    app.key(KeyCode::Esc);
+
+    // Giving up on the name also gives up on the new document.
+    let path = temp_file("md");
+    app.ctrl('s');
+    app.type_text(&path.display().to_string());
+    app.key(KeyCode::Enter);
+    assert_eq!(text(&app), "xtext\n");
+
+    app.type_text("y");
     app.ctrl('n');
-    assert!(text(&app).contains("xtext"), "discarded without a warning");
+    app.key(KeyCode::Char('s'));
+    let saved = std::fs::read_to_string(&path).expect("read back");
+    let _ = std::fs::remove_file(&path);
+    assert_eq!(saved, "xytext\n");
+    assert!(app.app.file_path().is_none());
 }
 
 #[test]

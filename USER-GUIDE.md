@@ -155,7 +155,7 @@ Erases characters to the immediate left of the cursor as you type.
 Deletes the character at the cursor position.
 
 **Ctrl+N**
-Starts a new, untitled document. If the current document has unsaved changes, Pure warns first; select New again to discard them.
+Starts a new, untitled document. If the current document has unsaved changes, Pure asks whether to save them first.
 
 **Ctrl+O**
 Opens another document. A file dialog lets you type a path — with Tab completion, like in a shell — or pick a file from the listing with the arrow keys.
@@ -1634,7 +1634,7 @@ Press **Alt+Up** or **Alt+Down** to move the paragraph at the cursor. If several
 
 1. Press **Ctrl+N**, or choose **New** from the File menu.
 
-2. If the current document has unsaved changes, Pure warns you in the status line. Select New again to discard them, or save first.
+2. If the current document has unsaved changes, Pure asks whether to save them. Press **s** to save them first, **d** to discard them, or **Esc** to keep editing.
 
 The new document is untitled — the status line shows "Untitled" — and is not connected to any file yet. Pressing **Ctrl+S** opens the Save As dialog to ask for a name.
 
@@ -1720,7 +1720,11 @@ Pure starts and loads the specified document.
 
 3. Press **Enter** to open the document, or **Esc** to cancel.
 
-If the current document has unsaved changes, Pure asks you to press Enter a second time before discarding them.
+#### To open a document by dropping it:
+
+Drag a file onto the terminal window and drop it. If you drop several files, Pure opens the first one. This needs a terminal that pastes the path of the file; see "Terminal Compatibility" in the README.
+
+If the current document has unsaved changes, Pure asks whether to save them first. Press **s** to save them, **d** to discard them, or **Esc** to keep editing.
 
 #### Supported File Types:
 

@@ -1285,7 +1285,7 @@ fn open_dialog_asks_before_discarding_unsaved_changes() {
     app.type_text("tests/fixtures/beta.md");
     app.key(KeyCode::Enter);
     assert_svg("file_dialog_unsaved_changes_warning", &mut app);
-    app.key(KeyCode::Enter);
+    app.key(KeyCode::Char('d'));
     assert_svg("file_dialog_discarded_and_opened", &mut app);
 }
 
@@ -1341,27 +1341,27 @@ fn ctrl_n_asks_before_discarding_unsaved_changes() {
     let mut app = sample_app();
     app.type_text("Summer ");
     app.ctrl('n');
-    assert!(
-        app.svg().contains("Summer"),
-        "the first Ctrl+N must only warn, not discard the document"
-    );
     assert_svg("new_document_unsaved_warning", &mut app);
-    app.ctrl('n');
+    app.key(KeyCode::Char('d'));
     assert_svg("new_document_after_confirm", &mut app);
 }
 
 #[test]
-fn typing_after_new_document_warning_requires_another_warning() {
+fn cancelling_the_save_prompt_keeps_the_document() {
     let mut app = sample_app();
     app.type_text("Summer ");
     app.ctrl('n');
-    // Editing after the warning invalidates it: the next Ctrl+N warns again.
-    app.type_text("and Winter ");
-    app.ctrl('n');
-    assert!(
-        app.svg().contains("Winter"),
-        "Ctrl+N after further edits must warn again instead of discarding"
-    );
+    app.key(KeyCode::Esc);
+    assert_svg("save_prompt_cancelled", &mut app);
+}
+
+#[test]
+fn dropping_a_file_onto_modified_document_prompts() {
+    let mut app = sample_app();
+    app.type_text("Summer ");
+    let path = std::fs::canonicalize("tests/fixtures/beta.md").expect("fixture exists");
+    app.event(Event::Paste(path.display().to_string()));
+    assert_svg("drop_unsaved_warning", &mut app);
 }
 
 #[test]

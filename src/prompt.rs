@@ -6,8 +6,10 @@
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum PromptAction {
-    SaveAndQuit,
-    DiscardAndQuit,
+    /// Save, then go on with the command that asked.
+    Save,
+    /// Go on without saving.
+    Discard,
     Overwrite,
     Recover,
     DiscardRecovery,
@@ -23,9 +25,9 @@ const fn button(label: &'static str, action: PromptAction) -> PromptButton {
     PromptButton { label, action }
 }
 
-const QUIT_BUTTONS: &[PromptButton] = &[
-    button("Save", PromptAction::SaveAndQuit),
-    button("Discard", PromptAction::DiscardAndQuit),
+const UNSAVED_BUTTONS: &[PromptButton] = &[
+    button("Save", PromptAction::Save),
+    button("Discard", PromptAction::Discard),
     button("Cancel", PromptAction::Cancel),
 ];
 
@@ -48,12 +50,13 @@ pub struct PromptState {
 }
 
 impl PromptState {
-    /// Ask what to do with unsaved changes when quitting.
-    pub fn quit(document: &str) -> Self {
+    /// Ask what to do with unsaved changes before a command, such as "quitting",
+    /// that would lose them.
+    pub fn unsaved(document: &str, command: &str) -> Self {
         Self {
             title: "Unsaved Changes",
-            message: format!("Save changes to {document} before quitting?"),
-            buttons: QUIT_BUTTONS,
+            message: format!("Save changes to {document} before {command}?"),
+            buttons: UNSAVED_BUTTONS,
             focus: 0,
         }
     }
