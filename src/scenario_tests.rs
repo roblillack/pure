@@ -3567,3 +3567,48 @@ fn unwrap_is_only_offered_for_a_selected_container() {
     assert!(screen_contains(&app, "Container type"));
     assert!(!screen_contains(&app, "Unnest"), "it is in nothing itself");
 }
+
+// ----- empty documents ------------------------------------------------------
+
+#[test]
+fn the_paragraph_type_can_be_set_before_typing() {
+    for (key, expected) in [
+        ('0', "Title\n"),
+        ('1', "# Title\n"),
+        ('5', "> Title\n"),
+        ('6', "```\nTitle\n```\n"),
+        ('7', "1. Title\n"),
+        ('8', "- Title\n"),
+        ('9', "- [ ] Title\n"),
+    ] {
+        let mut app = TestApp::untitled(72, 24, Document::new());
+        app.key(KeyCode::Esc);
+        app.key(KeyCode::Char(key));
+        app.type_text("Title");
+        assert_eq!(text(&app), expected, "after Esc {key}");
+    }
+}
+
+#[test]
+fn the_paragraph_type_can_be_set_after_deleting_everything() {
+    for source in ["Some text\n\nMore\n", "---\n", "| A |\n|---|\n| 1 |\n"] {
+        let mut app = app(source);
+        // Rules and tables are deleted as a whole.
+        if source.starts_with("Some") {
+            app.key_with(KeyCode::Char('A'), CTRL_SHIFT);
+        }
+        app.key(KeyCode::Delete);
+        app.key(KeyCode::Esc);
+        app.key(KeyCode::Char('1'));
+        app.type_text("Title");
+        assert_eq!(text(&app), "# Title\n", "after deleting {source:?}");
+    }
+}
+
+#[test]
+fn an_empty_document_is_not_modified_until_something_is_typed() {
+    let mut app = TestApp::untitled(72, 24, Document::new());
+    assert!(!app.app.is_dirty());
+    app.ctrl('q');
+    assert!(app.app.should_quit());
+}

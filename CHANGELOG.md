@@ -112,6 +112,7 @@ While pre-1.0, the minor version is bumped for breaking changes.
   see in terminals with a light background, where they are dark gray now. (#123)
 - List items that start with a quote are shown with their bullet or number. (#115)
 - Editing a table in a Markdown file keeps the alignment of its columns. (#121)
+- The paragraph type can be set in an empty document before typing anything. (#125)
 - Quitting with unsaved changes asks whether to save them. (#52)
 - Saving asks before it overwrites changes another program made to the file. (#53)
 - A failed Save As no longer changes which file the document belongs to. (#54)

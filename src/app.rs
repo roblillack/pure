@@ -134,6 +134,16 @@ pub struct LoadedDocument {
     pub message: Option<String>,
 }
 
+/// The editor can only change the type of a paragraph that exists, so an empty document
+/// gets one. Returns whether it was empty.
+fn ensure_paragraph(document: &mut Document) -> bool {
+    let is_empty = document.paragraphs.is_empty();
+    if is_empty {
+        document.add_paragraph(tdoc::Paragraph::new_text());
+    }
+    is_empty
+}
+
 pub fn load_document(path: &PathBuf) -> Result<LoadedDocument> {
     let format = DocumentFormat::from_path(path)?;
     if !path.exists() {
@@ -1311,6 +1321,7 @@ impl App {
         // The terminal draws its own hardware caret; don't double-render.
         display.set_cursor_visible(false);
         // Before the editor remembers the document for undo.
+        ensure_paragraph(&mut document);
         let footnote_labels = footnotes::labels_of(&mut document);
         display.editor_mut().set_document(document);
         let saved_document = display.editor().document().clone();
@@ -1538,6 +1549,9 @@ impl App {
         images::tidy(self.display.editor_mut());
         let document = self.display.editor_mut().document_mut();
         footnotes::remove_unused(document, &self.unused_footnotes);
+        if ensure_paragraph(document) {
+            self.display.editor_mut().after_external_change();
+        }
         self.display
             .editor_mut()
             .commit_undo_step(kind, Instant::now());
@@ -3484,6 +3498,7 @@ impl App {
         source: Option<SourceDocument>,
         content: Option<String>,
     ) {
+        ensure_paragraph(&mut document);
         self.footnote_labels = footnotes::labels_of(&mut document);
         self.display.editor_mut().set_document(document);
         self.find_unused_footnotes();
