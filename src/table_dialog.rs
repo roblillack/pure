@@ -4,11 +4,12 @@
 
 use std::io::Cursor;
 
-use rutle::tree_path::{PathSegment, TreePath};
+use rutle::tree_path::TreePath;
 use tdoc::paragraph::{TableCell, TableRow};
 use tdoc::{Document, Paragraph, Span, markdown};
 
 use crate::find::TextField;
+use crate::markup::paragraph_mut;
 
 /// The Markdown source of a cell.
 fn cell_source(content: &[Span]) -> String {
@@ -51,27 +52,7 @@ pub fn table_rows<'a>(
     document: &'a mut Document,
     path: &TreePath,
 ) -> Option<&'a mut Vec<TableRow>> {
-    let mut segments = path.segments().iter();
-    let Some(PathSegment::Paragraph(index)) = segments.next() else {
-        return None;
-    };
-    let mut paragraph = document.paragraphs.get_mut(*index)?;
-    for segment in segments {
-        paragraph = match (paragraph, segment) {
-            (Paragraph::Quote { children }, PathSegment::QuoteChild(child)) => {
-                children.get_mut(*child)?
-            }
-            (
-                Paragraph::OrderedList { entries } | Paragraph::UnorderedList { entries },
-                PathSegment::ListEntry { entry, para },
-            ) => entries.get_mut(*entry)?.get_mut(*para)?,
-            (Paragraph::DefinitionList { items }, PathSegment::DefinitionPara { item, para }) => {
-                items.get_mut(*item)?.definition.get_mut(*para)?
-            }
-            _ => return None,
-        };
-    }
-    match paragraph {
+    match paragraph_mut(document, path)? {
         Paragraph::Table { rows } => Some(rows),
         _ => None,
     }

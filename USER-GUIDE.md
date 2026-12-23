@@ -621,6 +621,7 @@ When the context menu is open, you can press a number key to quickly change the 
 - **8** - Bullet list
 - **9** - Checklist
 - **Definition List** - term/definition pairs (no number; select it with the arrow keys)
+- **a** - Alert (opens a menu with the kinds of alerts)
 
 #### Inline Styles (Current and Planned):
 
@@ -1421,6 +1422,22 @@ When saving as `.md`, Pure converts the document structure to Markdown syntax.
 **Links**
 `[text](url)` → Hyperlink
 
+#### To add a footnote:
+
+Press **F4** where the reference belongs, type the text of the footnote, and press **Enter**. **Esc** discards it. All footnotes are listed in gray below the end of the document, where the cursor can't get. They are numbered in the order the text refers to them, and the text shows these numbers, such as ¹. When you save a changed Markdown or HTML file, the footnotes in it get the same numbers and order, even if they had names before. With the cursor next to a number, **F4** shows the text of the footnote and lets you change it. Without any text, the reference is removed. This works in Markdown, AsciiDoc, and HTML files, and the text can contain markup such as `*italic*` in Markdown or `*bold*` in AsciiDoc. In HTML files, it is Markdown, too, unless the footnote contains something that only HTML has.
+
+A footnote with several paragraphs is applied with **Ctrl+S**, as **Enter** starts a new line there.
+
+In Markdown and HTML files, the text of new footnotes is saved in front of the next heading, or at the end of the document if there is none. If the file has all its footnotes at the end, new ones go there, too. In a file that already has footnotes, the same places are used, in the new order. A footnote is removed along with the last reference to it. One that nothing refers to in the file is kept, and is at the end of the list.
+
+#### To make an alert:
+
+Press **Esc**, then **a**, or choose **Alert...** from the Format menu, to turn the current paragraph or quote into a note, tip, important note, warning, or caution. The same menu changes the kind of an alert. To turn it into an ordinary quote, press **Esc**, then **5**, with the cursor in a paragraph that is not in a list. Its kind is shown as a title above the text, which is not part of the text itself, and as the color of the bar on the left. The status line shows it, too. This works in Markdown, AsciiDoc, and HTML files.
+
+#### To edit other markup:
+
+HTML is shown in gray and can only be selected as a whole. To change one, move the cursor next to it and choose **Edit Markup...** from the Format menu. **Ctrl+S** applies the changes, **Esc** discards them.
+
 #### Limitations:
 
 Some Pure features may not have exact Markdown equivalents:
@@ -2017,6 +2034,8 @@ definition
 **Ctrl+B** / **Ctrl+I** / **Ctrl+U** - Bold/italic/underline (where the terminal reports Ctrl+I as Tab, use **Esc**, then **i**)
 
 **F2** - Edit the table, or insert one
+
+**F4** - Insert or edit a footnote
 
 **Ctrl+Z** - Undo last change
 

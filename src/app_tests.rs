@@ -478,13 +478,10 @@ Hidden
     app.insert_char('s');
     move_to(&mut app, "Ctrl");
     app.insert_char('^');
-    move_to(&mut app, "note");
-    app.insert_char('k');
     app.save().expect("save edited paragraphs");
     let edited = source
         .replace("\") and", "\")s and")
-        .replace("Ctrl", "^Ctrl")
-        .replace("*note*", "k*note*");
+        .replace("Ctrl", "^Ctrl");
     assert_eq!(fs::read_to_string(&path).expect("read back"), edited);
 
     // What is typed next to an HTML block does not become a part of it.

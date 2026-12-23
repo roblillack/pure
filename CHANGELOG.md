@@ -35,6 +35,13 @@ While pre-1.0, the minor version is bumped for breaking changes.
   a table. (#113)
 - Unsaved changes are kept in a recovery file and offered when opening the document after a
   crash. Saving never leaves an incomplete file behind. (#114)
+- F4 inserts and edits footnotes in Markdown, AsciiDoc, and HTML files. They are shown as
+  superscript numbers with their text in gray at the end of the document. In Markdown and
+  HTML, they are saved with these numbers and in this order, and new ones go before the
+  next heading, or to the others at the end of the file. Copied text takes its footnotes
+  along. The Format menu turns paragraphs in Markdown, AsciiDoc, and HTML files into
+  alerts, and edits the source of other markup. (#115)
+- Alerts are shown with a title and a bar whose color depends on their kind. (#115)
 
 ### Changed
 
@@ -56,6 +63,7 @@ While pre-1.0, the minor version is bumped for breaking changes.
 
 ### Fixed
 
+- List items that start with a quote are shown with their bullet or number. (#115)
 - Quitting with unsaved changes asks whether to save them. (#52)
 - Saving asks before it overwrites changes another program made to the file. (#53)
 - A failed Save As no longer changes which file the document belongs to. (#54)

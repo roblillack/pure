@@ -169,6 +169,7 @@ pure webpage.html
 - Ctrl+B/I/U - Bold/italic/underline (where the terminal reports Ctrl+I as Tab, use Esc, then I)
 - Ctrl+F - Find and replace
 - F2 - Edit the table, or insert one
+- F4 - Insert or edit a footnote
 - F3/Shift+F3 - Next/previous match
 - Alt+Up/Down - Move the paragraph or the selected ones
 

@@ -30,6 +30,9 @@ pub enum AppAction {
     InsertSiblingParagraph,
     InsertHorizontalRule,
     Table,
+    Footnote,
+    Alert,
+    EditMarkup,
     FormattingMenu,
     Bold,
     Italic,
@@ -130,6 +133,7 @@ pub const MENU_BAR: &[MenuDef] = &[
             MenuBarEntry::Separator,
             item("Horizontal Rule", None, AppAction::InsertHorizontalRule),
             item("Table...", Some("F2"), AppAction::Table),
+            item("Footnote", Some("F4"), AppAction::Footnote),
         ],
     },
     MenuDef {
@@ -145,6 +149,9 @@ pub const MENU_BAR: &[MenuDef] = &[
             item("Bold", Some("^B"), AppAction::Bold),
             item("Italic", Some("^I"), AppAction::Italic),
             item("Underline", Some("^U"), AppAction::Underline),
+            MenuBarEntry::Separator,
+            item("Alert...", Some("Esc A"), AppAction::Alert),
+            item("Edit Markup...", None, AppAction::EditMarkup),
         ],
     },
     MenuDef {
