@@ -1779,20 +1779,24 @@ fn new_footnotes_go_before_the_next_heading() {
     });
     assert_eq!(
         saved,
-        "**[^4]One**\n\ntwo[^1] x[^2]\n\n[^1]: A _b_.\n[^2]: Second\n[^4]: Fourth\n\n\
-         # Title\n\nlast[^3]\n\n[^3]: Third\n"
+        "**[^1]One**\n\ntwo[^2] x[^3]\n\n[^1]: Fourth\n[^2]: A _b_.\n[^3]: Second\n\n\
+         # Title\n\nlast[^4]\n\n[^4]: Third\n"
     );
 }
 
 #[test]
-fn footnotes_stay_where_they_are_in_the_file() {
+fn footnotes_are_numbered_in_the_places_they_have_in_the_file() {
     let source = "a[^x] b[^2]\n\n[^2]:  __Two__\n\n# Title\n\nc[^x]\n\n* d\n\n[^x]: X\n\n\
                   [^2]: again\n\n[^unused]: U\n";
     let saved = edit_file("md", source, |app| {
         assert!(shows(app, "a¹ b²") && shows(app, "4. U"));
         app.type_text("z");
     });
-    assert_eq!(saved, format!("z{source}"));
+    assert_eq!(
+        saved,
+        "za[^1] b[^2]\n\n[^1]: X\n\n# Title\n\nc[^1]\n\n* d\n\n[^2]:  __Two__\n\n\
+         [^3]: again\n\n[^4]: U\n"
+    );
 
     // Also if everything around them changes.
     let saved = edit_file("md", "a[^1]\n\n[^1]:  __One__\n\nb\n", |app| {
@@ -2180,7 +2184,7 @@ fn footnotes_are_removed_with_the_last_reference() {
         app.key(KeyCode::Delete);
         app.key(KeyCode::Delete);
     });
-    assert_eq!(saved, "b[^2]\n\n[^2]: d\n\n[^x]: unused\n");
+    assert_eq!(saved, "b[^1]\n\n[^1]: d\n\n[^2]: unused\n");
 
     // Cut and paste brings it back, and so does undo.
     let saved = edit_file("md", source, |app| {
@@ -2190,7 +2194,7 @@ fn footnotes_are_removed_with_the_last_reference() {
         app.key(KeyCode::End);
         app.ctrl('v');
     });
-    assert_eq!(saved, source.replace("a[^1]b[^2]", "b[^2]a[^1]"));
+    assert_eq!(saved, "b[^1]a[^2]\n\n[^1]: d\n\n[^2]: c\n\n[^3]: unused\n");
     let mut app = markdown_app(source);
     app.key(KeyCode::Delete);
     app.key(KeyCode::Delete);
@@ -2259,4 +2263,124 @@ fn the_footnote_at_the_cursor_is_edited() {
         app.key(KeyCode::Esc);
         app.key(KeyCode::Right);
     }
+}
+
+#[test]
+fn footnotes_are_numbered_by_their_first_reference() {
+    let source = "a[^note] b[^7]\n\n# T\n\nc[^note]\n\n[^7]: Seven\n[^note]: See[^z]\n[^z]: Z\n";
+    // Only when something else changes.
+    let path = temp_file("md");
+    std::fs::write(&path, source).unwrap();
+    let mut app = TestApp::with_app(80, 24, open(&path));
+    app.ctrl('s');
+    assert_eq!(std::fs::read_to_string(&path).unwrap(), source);
+
+    app.type_text("x");
+    app.ctrl('s');
+    let read = || std::fs::read_to_string(&path).unwrap();
+    let numbered = "xa[^1] b[^2]\n\n# T\n\nc[^1]\n\n[^1]: See[^3]\n[^2]: Seven\n[^3]: Z\n";
+    assert_eq!(read(), numbered);
+
+    // New ones go to the others, which are at the end here. Undo still works.
+    add_footnote(&mut app, "New[^2]");
+    app.ctrl('s');
+    let with_new = "x[^1]a[^2] b[^3]\n\n# T\n\nc[^2]\n\n\
+                    [^1]: New[^3]\n[^2]: See[^4]\n[^3]: Seven\n[^4]: Z\n";
+    assert_eq!(read(), with_new);
+    app.ctrl('z');
+    app.ctrl('s');
+    assert_eq!(read(), numbered);
+    app.ctrl('z');
+    app.ctrl('s');
+    assert_eq!(read(), numbered.replacen('x', "", 1));
+    app.ctrl('y');
+    app.ctrl('y');
+    app.ctrl('s');
+    assert_eq!(read(), with_new);
+    assert!(!app.app.is_dirty());
+    let _ = std::fs::remove_file(&path);
+}
+
+#[test]
+fn references_in_footnotes_are_edited_as_the_numbers_that_are_shown() {
+    let source = "a[^b] c[^d]\n\n[^b]: B[^d]\n[^d]: D\n";
+    let saved = edit_file("md", source, |app| {
+        app.key(KeyCode::Right);
+        app.key(KeyCode::F(4));
+        assert!(shows(app, "│B[^2]"), "{:#?}", app.buffer_lines());
+        app.type_text(" and [^2]");
+        app.key(KeyCode::Enter);
+    });
+    assert_eq!(saved, "a[^1] c[^2]\n\n[^1]: B[^2] and [^2]\n[^2]: D\n");
+}
+
+#[test]
+fn footnotes_in_html_files_are_numbered() {
+    let source = "<p>One</p>\n<p>Two</p>\n";
+    let saved = edit_file("html", source, |app| {
+        app.key(KeyCode::Down);
+        app.key(KeyCode::End);
+        add_footnote(app, "Second");
+        app.key_with(KeyCode::Home, KeyModifiers::CONTROL);
+        app.key(KeyCode::End);
+        add_footnote(app, "First");
+    });
+    let at = |text: &str| {
+        saved
+            .find(text)
+            .unwrap_or_else(|| panic!("{text}: {saved}"))
+    };
+    assert!(at("First") < at("Second"), "{saved}");
+    let document = tdoc::html::parse(std::io::Cursor::new(&saved)).unwrap();
+    let mut paragraphs = document.paragraphs;
+    rutle::footnotes::gather(&mut paragraphs);
+    assert_eq!(rutle::footnotes::references(&paragraphs), ["1", "2"]);
+}
+
+#[test]
+fn recovered_footnotes_have_the_same_places() {
+    let path = temp_file("md");
+    let source = "a[^y] b[^x]\n\n[^x]: X\n\n# T\n\n[^y]: Y\n";
+    std::fs::write(&path, source).unwrap();
+    let mut app = open_with_recovery(&path);
+    press(&mut app, 'z');
+    let direct = {
+        let mut app = open(&path);
+        press(&mut app, 'z');
+        app.serialized_for_tests()
+    };
+    app.finish();
+    drop(app);
+    let mut app = open_with_recovery(&path);
+    press(&mut app, 'r');
+    assert!(app.is_dirty());
+    assert_eq!(app.serialized_for_tests(), direct);
+    assert_eq!(direct, "za[^1] b[^2]\n\n[^1]: Y\n\n# T\n\n[^2]: X\n");
+    let _ = std::fs::remove_dir_all(path.with_extension("recovery"));
+    let _ = std::fs::remove_file(&path);
+}
+
+#[test]
+fn text_that_looks_like_a_reference_stays_text() {
+    let source = "a[^x] b[^y]\n\nliteral [^2]\n\n[^x]: X\n[^y]: Y\n";
+    let saved = edit_file("md", source, |app| app.type_text("z"));
+    assert_eq!(
+        saved,
+        "za[^1] b[^2]\n\nliteral \\[^2\\]\n\n[^1]: X\n[^2]: Y\n"
+    );
+}
+
+#[test]
+fn footnotes_with_the_same_label_are_told_apart() {
+    let source = "a[^x]\n\n[^x]: One\n[^x]: Two\n";
+    let saved = edit_file("md", source, |app| {
+        app.type_text("z");
+        app.ctrl('z');
+        assert!(!app.app.is_dirty());
+        app.ctrl('s');
+        let path = app.app.file_path_for_tests();
+        assert_eq!(std::fs::read_to_string(path).unwrap(), source);
+        app.type_text("y");
+    });
+    assert_eq!(saved, "ya[^1]\n\n[^1]: One\n[^2]: Two\n");
 }

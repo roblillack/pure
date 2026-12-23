@@ -3,14 +3,151 @@
 //! In the editor, all footnotes are at the end of the document and not shown. See
 //! [`rutle::footnotes`]. A dialog has their text, which is the source of a footnote in
 //! the format of the file. [`put_back`] moves them to where they belong in the file.
+//!
+//! In files, footnotes are numbered in the order the text refers to them, which is what
+//! the editor shows as well. While a document is open, they keep the labels they were
+//! loaded with, so that undoing and pasting work. [`Labels`] has those in the file.
 
 use std::collections::{HashMap, HashSet};
 use std::io::Cursor;
 
+use rutle::Editor;
 use rutle::footnotes::{self, key};
 use tdoc::{Document, Paragraph, Span, asciidoc, html, markdown};
 
 use crate::app::DocumentFormat;
+
+/// The labels of footnotes in the file by the [`key`]s of those in the open document.
+pub type Labels = HashMap<String, String>;
+
+/// Call for the document from the file. This moves the footnotes to the end, and changes
+/// labels that are used more than once.
+pub fn labels_of(document: &mut Document) -> Labels {
+    footnotes::gather(&mut document.paragraphs);
+    separate_duplicates(&mut document.paragraphs);
+    let labels = footnotes::all(document).iter();
+    labels
+        .filter_map(|footnote| footnote.footnote_label())
+        .map(|label| (key(label), label.to_string()))
+        .collect()
+}
+
+/// References are to the first footnote with their label, so the others get another one.
+fn separate_duplicates(paragraphs: &mut [Paragraph]) {
+    let mut taken = HashSet::new();
+    visit_labels(paragraphs, &mut |label| {
+        taken.insert(key(label));
+    });
+    let mut seen = HashSet::new();
+    visit_labels(paragraphs, &mut |label| {
+        if !seen.insert(key(label)) {
+            let name = std::mem::take(label);
+            let new = (2..).map(|number| format!("{name}-{number}"));
+            *label = new
+                .into_iter()
+                .find(|new| taken.insert(key(new)))
+                .unwrap_or_default();
+        }
+    });
+}
+
+/// The labels of all footnotes, in the order of the document.
+fn visit_labels(paragraphs: &mut [Paragraph], visit: &mut dyn FnMut(&mut String)) {
+    for paragraph in paragraphs {
+        match paragraph {
+            Paragraph::Footnote { label, children } => {
+                visit(label);
+                visit_labels(children, visit);
+            }
+            Paragraph::Quote { children } | Paragraph::Alert { children, .. } => {
+                visit_labels(children, visit);
+            }
+            Paragraph::OrderedList { entries } | Paragraph::UnorderedList { entries } => {
+                for entry in entries {
+                    visit_labels(entry, visit);
+                }
+            }
+            Paragraph::DefinitionList { items } => {
+                for item in items {
+                    visit_labels(&mut item.definition, visit);
+                }
+            }
+            _ => {}
+        }
+    }
+}
+
+/// Gives the footnotes the labels they have in the file. New ones get one that is not
+/// used there.
+pub fn with_file_labels(document: &Document, labels: &Labels) -> Document {
+    let mut document = document.clone();
+    let mut taken: HashSet<String> = labels.values().map(|label| key(label)).collect();
+    let mut new_labels = labels.clone();
+    for label in footnotes::all(&document)
+        .iter()
+        .filter_map(Paragraph::footnote_label)
+    {
+        new_labels.entry(key(label)).or_insert_with(|| {
+            let mut new = (1..).map(|number| format!("new-{number}"));
+            new.find(|new| taken.insert(key(new))).unwrap_or_default()
+        });
+    }
+    footnotes::relabel(&mut document.paragraphs, &new_labels);
+    document
+}
+
+/// The numbers of the footnotes, in the order the text refers to them, by the [`key`]s of
+/// their labels.
+pub fn numbers(document: &Document) -> Labels {
+    let labels = footnotes::in_order(document)
+        .into_iter()
+        .filter_map(Paragraph::footnote_label);
+    let mut numbers = Labels::new();
+    for (label, number) in labels.zip(1..) {
+        numbers.entry(key(label)).or_insert(format!("{number}"));
+    }
+    numbers
+}
+
+/// Whether nothing but the metadata differs from what was read from the file.
+pub fn is_unchanged(document: &Document, original: &Document) -> bool {
+    let mut original = Editor::with_tdoc(original.clone()).document().clone();
+    separate_duplicates(&mut original.paragraphs);
+    document.paragraphs == original.paragraphs
+}
+
+pub fn count_references(document: &Document) -> usize {
+    footnotes::references(&document.paragraphs).len()
+}
+
+/// Numbers the footnotes, and puts them in this order. Those in quotes, lists, or other
+/// footnotes stay there.
+pub fn number(document: &mut Document, numbers: &Labels) {
+    visit_labels(&mut document.paragraphs, &mut |label| {
+        if let Some(number) = numbers.get(&key(label)) {
+            label.clone_from(number);
+        }
+    });
+    // The labels of footnotes at the top level are changed already.
+    let (places, mut footnotes): (Vec<usize>, Vec<Paragraph>) = document
+        .paragraphs
+        .iter_mut()
+        .enumerate()
+        .filter(|(_, paragraph)| paragraph.footnote_label().is_some())
+        .map(|(place, paragraph)| (place, std::mem::replace(paragraph, Paragraph::new_text())))
+        .unzip();
+    for footnote in &mut footnotes {
+        footnotes::relabel(footnote.children_mut(), numbers);
+    }
+    footnotes::relabel(&mut document.paragraphs, numbers);
+    footnotes.sort_by_key(|footnote| {
+        let number = footnote.footnote_label().map(str::parse::<usize>);
+        number.and_then(Result::ok).unwrap_or(usize::MAX)
+    });
+    for (place, footnote) in places.into_iter().zip(footnotes) {
+        document.paragraphs[place] = footnote;
+    }
+}
 
 /// A footnote in the dialog.
 #[derive(Clone, Debug, PartialEq)]
@@ -39,12 +176,15 @@ impl Footnote {
             footnote.text = asciidoc_source(document, content);
             return footnote;
         }
-        let content = Document::new().with_paragraphs(content.to_vec());
-        footnote.text = write(|out| markdown::write(out, &content));
+        // References in the text are the numbers that are shown.
+        let mut numbered = content.to_vec();
+        footnotes::relabel(&mut numbered, &numbers(document));
+        let numbered = Document::new().with_paragraphs(numbered);
+        footnote.text = write(|out| markdown::write(out, &numbered));
         let is_html = format == DocumentFormat::Html;
-        if is_html && footnote.parse(document).as_ref() != Some(&content.paragraphs) {
+        if is_html && footnote.parse(document).as_deref() != Some(content) {
             footnote.syntax = format;
-            footnote.text = write(|out| html::write(out, &content));
+            footnote.text = write(|out| html::write(out, &numbered));
         }
         footnote
     }
@@ -52,7 +192,8 @@ impl Footnote {
     /// The content for this text, unless it is not possible in a footnote.
     pub fn parse(&self, document: &Document) -> Option<Vec<Paragraph>> {
         let text = &self.text;
-        let paragraphs = match self.syntax {
+        let numbers = numbers(document);
+        let mut paragraphs = match self.syntax {
             DocumentFormat::AsciiDoc => {
                 // Nothing at the start of the text makes it anything but a paragraph.
                 let source = format!("x {}\n", text.replace('\n', " "));
@@ -68,16 +209,8 @@ impl Footnote {
             DocumentFormat::Html => html::parse(Cursor::new(text)).ok()?.paragraphs,
             _ => {
                 // References need something to refer to.
-                let mut labels = HashSet::from([key(&self.label)]);
-                let mut all = vec![Paragraph::new_footnote(&self.label)];
-                for label in footnotes::all(document)
-                    .iter()
-                    .filter_map(Paragraph::footnote_label)
-                {
-                    if labels.insert(key(label)) {
-                        all.push(Paragraph::new_footnote(label));
-                    }
-                }
+                let mut all: Vec<Paragraph> =
+                    numbers.values().map(Paragraph::new_footnote).collect();
                 let count = all.len();
                 let word = Paragraph::new_text().with_content(vec![Span::new_text("x")]);
                 all.iter_mut()
@@ -92,6 +225,15 @@ impl Footnote {
                 paragraphs.split_off(count)
             }
         };
+        if self.syntax != DocumentFormat::AsciiDoc {
+            let labels = footnotes::all(document)
+                .iter()
+                .filter_map(Paragraph::footnote_label);
+            let by_number = labels
+                .filter_map(|label| Some((numbers.get(&key(label))?.clone(), label.to_string())))
+                .collect();
+            footnotes::relabel(&mut paragraphs, &by_number);
+        }
         let mut gathered = Document::new().with_paragraphs(paragraphs);
         footnotes::gather(&mut gathered.paragraphs);
         let is_possible = footnotes::all(&gathered).is_empty() && !gathered.paragraphs.is_empty();
@@ -156,7 +298,8 @@ pub fn remove_unused(document: &mut Document, unused: &HashSet<String>) -> bool 
 
 /// Moves the footnotes from the end of the document to where they were in the
 /// `original`, which was read from the file. New ones go in front of the heading after
-/// the first reference, or to the end.
+/// the first reference, or to the end. That is also where they go if others are there
+/// despite a heading in between.
 pub fn put_back(document: &Document, original: Option<&Document>) -> Document {
     let mut document = document.clone();
     let count = footnotes::all(&document).len();
@@ -167,17 +310,32 @@ pub fn put_back(document: &Document, original: Option<&Document>) -> Document {
     let mut footnotes = document.paragraphs.split_off(start);
     let paragraphs = &mut document.paragraphs;
     if let Some(original) = original {
-        put_back_into(paragraphs, &original.paragraphs, &mut footnotes);
+        let mut original = original.paragraphs.clone();
+        separate_duplicates(&mut original);
+        put_back_into(paragraphs, &original, &mut footnotes);
     }
 
-    let mut inserted = Vec::new();
-    for footnote in footnotes {
+    let first_reference = |footnote: &Paragraph| {
         let key = footnote.footnote_label().map(key).unwrap_or_default();
-        let reference = paragraphs.iter().position(|paragraph| {
+        paragraphs.iter().position(|paragraph| {
             let labels = footnotes::references(std::slice::from_ref(paragraph));
             labels.iter().any(|label| self::key(label) == key)
-        });
-        let place = reference.map_or(paragraphs.len(), |at| end_of_section(paragraphs, at));
+        })
+    };
+    let is_footnote = |paragraph: &Paragraph| paragraph.footnote_label().is_some();
+    let are_collected = paragraphs.iter().enumerate().any(|(place, paragraph)| {
+        is_footnote(paragraph)
+            && first_reference(paragraph).is_some_and(|at| end_of_section(paragraphs, at) < place)
+    });
+    let behind_last = paragraphs.iter().rposition(is_footnote).map(|at| at + 1);
+    let mut inserted = Vec::new();
+    for footnote in footnotes {
+        let reference = first_reference(&footnote);
+        let place = match (behind_last, reference) {
+            (Some(place), _) if are_collected => place,
+            (_, Some(at)) => end_of_section(paragraphs, at),
+            _ => paragraphs.len(),
+        };
         inserted.push((place, reference, footnote));
     }
     inserted.sort_by_key(|(place, reference, _)| (*place, *reference));
@@ -398,7 +556,6 @@ pub fn join_definitions(output: Vec<u8>, original: Option<&str>) -> Vec<u8> {
         Some(name.to_string())
     };
     let old: Vec<&str> = original.unwrap_or_default().lines().collect();
-    let old_names: HashSet<String> = old.iter().filter_map(|line| name(line)).collect();
     let adjacent: HashSet<(String, String)> = old
         .windows(2)
         .filter_map(|lines| Some((name(lines[0])?, name(lines[1])?)))
@@ -412,9 +569,7 @@ pub fn join_definitions(output: Vec<u8>, original: Option<&str>) -> Vec<u8> {
         let around = (index > 0 && line.trim().is_empty())
             .then(|| Some((name(lines[index - 1])?, name(lines.get(index + 1)?)?)))
             .flatten();
-        let is_joined = around.is_some_and(|pair| {
-            adjacent.contains(&pair) || (!is_spaced && !old_names.contains(&pair.1))
-        });
+        let is_joined = around.is_some_and(|pair| !is_spaced || adjacent.contains(&pair));
         if !is_joined {
             joined.push_str(line);
         }

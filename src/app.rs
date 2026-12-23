@@ -54,7 +54,7 @@ use unicode_width::UnicodeWidthStr;
 use crate::config::Config;
 use crate::file_dialog::{FileDialogKind, FileDialogResult, FileDialogState};
 use crate::find::{self, FindBar, TextField};
-use crate::footnotes::{self, Footnote};
+use crate::footnotes::{self, Footnote, Labels};
 use crate::link_dialog::{LinkDialogState, LinkField};
 use crate::links::{Anchors, LinkResolver, find_links};
 use crate::markup::{self, Unit};
@@ -185,22 +185,68 @@ fn parse_document(
 }
 
 /// Turns `document` into the content of a file. With the `source` it was loaded
-/// from, everything that wasn't edited is copied from there.
+/// from, everything that wasn't edited is copied from there. The footnotes have the labels
+/// from there, and are numbered if anything was edited.
 fn serialize_document(
     format: DocumentFormat,
     document: &Document,
     source: Option<&SourceDocument>,
 ) -> tdoc::Result<Vec<u8>> {
-    let mut out = Vec::new();
+    if format == DocumentFormat::AsciiDoc || rutle::footnotes::all(document).is_empty() {
+        return serialize_with_footnotes(format, document, source, false);
+    }
+    if let Some(original) = source.map(SourceDocument::document)
+        && footnotes::is_unchanged(document, original)
+    {
+        // Only the metadata can differ.
+        let mut unchanged = original.clone();
+        unchanged.metadata.clone_from(&document.metadata);
+        return write_document(format, &unchanged, source);
+    }
+    let content = serialize_with_footnotes(format, document, source, true)?;
+    // Text like `[^2]` that was copied from the source refers to a footnote if there is one
+    // with this number now. It is escaped when it isn't copied.
+    if let Ok(text) = std::str::from_utf8(&content)
+        && let Ok((read, Some(source))) = parse_document(format, text.to_string())
+        && footnotes::count_references(&read) != footnotes::count_references(document)
+    {
+        let labels = footnotes::numbers(document);
+        let document = footnotes::with_file_labels(document, &labels);
+        return serialize_with_footnotes(format, &document, Some(&source), true);
+    }
+    Ok(content)
+}
+
+fn serialize_with_footnotes(
+    format: DocumentFormat,
+    document: &Document,
+    source: Option<&SourceDocument>,
+    is_numbered: bool,
+) -> tdoc::Result<Vec<u8>> {
     let original = source.map(SourceDocument::document);
-    let document = &match (format, original) {
+    let document = match (format, original) {
         // Footnotes are in the text there, so their place in the document doesn't matter.
         (DocumentFormat::AsciiDoc, Some(original)) => {
             footnotes::with_original_labels(document, original)
         }
         (DocumentFormat::AsciiDoc, None) => document.clone(),
-        _ => footnotes::put_back(document, original),
+        _ => {
+            let mut placed = footnotes::put_back(document, original);
+            if is_numbered {
+                footnotes::number(&mut placed, &footnotes::numbers(document));
+            }
+            placed
+        }
     };
+    write_document(format, &document, source)
+}
+
+fn write_document(
+    format: DocumentFormat,
+    document: &Document,
+    source: Option<&SourceDocument>,
+) -> tdoc::Result<Vec<u8>> {
+    let mut out = Vec::new();
     match (format, source) {
         (DocumentFormat::Ftml, _) => out = Writer::new().write_to_string(document)?.into_bytes(),
         (DocumentFormat::Markdown, source) => {
@@ -1091,6 +1137,7 @@ pub struct App {
     /// The footnotes that nothing referred to when the document was opened. They are
     /// kept, while others are removed along with the last reference.
     unused_footnotes: HashSet<String>,
+    footnote_labels: Labels,
     markup_dialog: Option<MarkupDialog>,
     /// Keeps unsaved changes, if set.
     recovery: Option<Recovery>,
@@ -1143,7 +1190,7 @@ pub struct App {
 
 impl App {
     pub fn new(
-        document: Document,
+        mut document: Document,
         path: Option<PathBuf>,
         format: DocumentFormat,
         initial_status: Option<String>,
@@ -1152,6 +1199,8 @@ impl App {
         display.set_theme(terminal_theme());
         // The terminal draws its own hardware caret; don't double-render.
         display.set_cursor_visible(false);
+        // Before the editor remembers the document for undo.
+        let footnote_labels = footnotes::labels_of(&mut document);
         display.editor_mut().set_document(document);
         let saved_document = display.editor().document().clone();
         let unused_footnotes = rutle::footnotes::unused(&saved_document);
@@ -1181,6 +1230,7 @@ impl App {
             markup_edit: None,
             footnote_edit: None,
             unused_footnotes,
+            footnote_labels,
             markup_dialog: None,
             recovery: None,
             leftover: None,
@@ -1907,7 +1957,7 @@ impl App {
     fn link_resolver(&self) -> LinkResolver {
         let document = self.display.editor().document();
         let format = self.document_format;
-        let text = serialize_document(format, document, self.current_source()).unwrap_or_default();
+        let text = self.serialize(document).unwrap_or_default();
         let anchors = Anchors::new(format, document, &String::from_utf8_lossy(&text));
         LinkResolver::new(self.file_path.as_deref(), anchors)
     }
@@ -2313,8 +2363,7 @@ impl App {
         let result = dialog.metadata().and_then(|metadata| {
             document.metadata = metadata;
             // Complain now rather than when the document is saved.
-            serialize_document(self.document_format, &document, self.current_source())
-                .map_err(|error| error.to_string())
+            self.serialize(&document).map_err(|error| error.to_string())
         });
         if let Err(error) = result {
             if let Some(dialog) = &mut self.properties_dialog {
@@ -2915,7 +2964,8 @@ impl App {
             self.file_content = None;
         }
         match parse_document(self.recovery_format(), changes.content) {
-            Ok((document, _)) => {
+            Ok((mut document, _)) => {
+                self.footnote_labels = footnotes::labels_of(&mut document);
                 let editor = self.display.editor_mut();
                 *editor.document_mut() = document;
                 editor.after_external_change();
@@ -2949,7 +2999,13 @@ impl App {
             .current_source()
             .filter(|_| format == self.document_format);
         let document = self.display.editor().document();
-        let content = serialize_document(format, document, source)
+        // Numbers could not be told from the labels in the file when it is recovered.
+        let document = if format == DocumentFormat::AsciiDoc {
+            document.clone()
+        } else {
+            footnotes::with_file_labels(document, &self.footnote_labels)
+        };
+        let content = serialize_with_footnotes(format, &document, source, false)
             .ok()
             .and_then(|content| String::from_utf8(content).ok());
         let revision = self.display.edit_revision();
@@ -3044,12 +3100,13 @@ impl App {
 
     fn replace_document(
         &mut self,
-        document: Document,
+        mut document: Document,
         path: Option<PathBuf>,
         format: DocumentFormat,
         source: Option<SourceDocument>,
         content: Option<String>,
     ) {
+        self.footnote_labels = footnotes::labels_of(&mut document);
         self.display.editor_mut().set_document(document);
         self.find_unused_footnotes();
         self.display.set_scroll(0);
@@ -3102,6 +3159,17 @@ impl App {
         self.document_format = format;
     }
 
+    #[cfg(test)]
+    pub(crate) fn file_path_for_tests(&self) -> &Path {
+        self.file_path.as_deref().expect("a file")
+    }
+
+    /// What saving writes to the file.
+    #[cfg(test)]
+    pub(crate) fn serialized_for_tests(&self) -> String {
+        String::from_utf8(self.serialize(self.document()).unwrap()).unwrap()
+    }
+
     /// What Save As writes to a file in another format.
     #[cfg(test)]
     pub(crate) fn serialized(&self, format: DocumentFormat) -> String {
@@ -3117,6 +3185,30 @@ impl App {
             .map(|(_, source)| source)
     }
 
+    /// What to save for this version of the document.
+    fn serialize(&self, document: &Document) -> tdoc::Result<Vec<u8>> {
+        let format = self.document_format;
+        let source = self.current_source();
+        // AsciiDoc numbers footnotes on its own. Only those with several references have a
+        // name, which they keep.
+        if format == DocumentFormat::AsciiDoc {
+            return serialize_document(format, document, source);
+        }
+        let document = footnotes::with_file_labels(document, &self.footnote_labels);
+        serialize_document(format, &document, source)
+    }
+
+    /// The labels the footnotes have in the file after saving.
+    fn labels_when_saved(&self) -> Labels {
+        let document = self.display.editor().document();
+        let in_file = footnotes::with_file_labels(document, &self.footnote_labels);
+        let original = self.current_source().map(SourceDocument::document);
+        if original.is_some_and(|original| footnotes::is_unchanged(&in_file, original)) {
+            return self.footnote_labels.clone();
+        }
+        footnotes::numbers(document)
+    }
+
     /// Write the document to its file, replacing whatever is there. Returns
     /// whether that worked.
     fn write_file(&mut self) -> bool {
@@ -3125,7 +3217,8 @@ impl App {
         };
         let document = self.display.editor().document();
         let format = self.document_format;
-        let result = serialize_document(format, document, self.current_source())
+        let result = self
+            .serialize(document)
             .map_err(|err| anyhow::anyhow!("{err}"))
             .and_then(|content| {
                 recovery::write_file(&path, &content)?;
@@ -3134,6 +3227,7 @@ impl App {
 
         match result {
             Ok(content) => {
+                self.footnote_labels = self.labels_when_saved();
                 self.file_content = Some(content.clone());
                 // The next save builds on what is in the file now.
                 let source = String::from_utf8(content)
