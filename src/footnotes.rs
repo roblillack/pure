@@ -1,381 +1,287 @@
-//! Footnotes in Markdown and AsciiDoc files.
+//! What footnotes look like while they are edited, and where they are in a file.
 //!
-//! While a document is edited, a footnote is only a reference in the text, shown as
-//! [`SHOWN`], which carries the text of the footnote. The source of such a span is what
-//! the file has there, [`SEPARATOR`], and that text:
-//!
-//! - Markdown: `[^1]`, with the text elsewhere in the file as `[^1]: Text`. [`expand`]
-//!   puts these definitions back where they were. New ones go in front of the heading
-//!   after the first reference, or to the end.
-//! - AsciiDoc: `footnote:[Text]`, or `footnote:name[Text]` and `footnote:name[]` to refer
-//!   to the same one again.
-//!
-//! All references to a footnote carry its text, so any of them can be removed.
-//! Definitions that nothing outside of tables refers to stay ordinary paragraphs.
+//! In the editor, all footnotes are at the end of the document and not shown. See
+//! [`rutle::footnotes`]. A dialog has their text, which is the source of a footnote in
+//! the format of the file. [`put_back`] moves them to where they belong in the file.
 
-use std::collections::{HashMap, HashSet, VecDeque};
+use std::collections::{HashMap, HashSet};
 use std::io::Cursor;
 
-use tdoc::inline::SourceFormat;
-use tdoc::{ChecklistItem, Document, Paragraph, Span, asciidoc, markdown};
+use rutle::footnotes::{self, key};
+use tdoc::{Document, Paragraph, Span, asciidoc, html, markdown};
 
-pub const SHOWN: &str = "[^]";
-const SEPARATOR: char = '\0';
+use crate::app::DocumentFormat;
 
-/// A footnote as it is in the text while editing.
+/// A footnote in the dialog.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Footnote {
-    pub format: SourceFormat,
-    /// Empty for most footnotes in AsciiDoc.
-    pub name: String,
+    pub label: String,
     pub text: String,
+    /// The syntax of the text. The one of HTML is Markdown, if that is possible.
+    syntax: DocumentFormat,
 }
 
 impl Footnote {
-    pub fn new(format: SourceFormat, name: &str, text: &str) -> Self {
-        Self {
-            format,
-            name: name.to_string(),
-            text: text.to_string(),
-        }
-    }
-
-    /// Reads the source of a span in a document that is being edited.
-    pub fn from_source(source: &str) -> Option<Self> {
-        let (reference, text) = source.split_once(SEPARATOR)?;
-        if let Some(name) = markdown_reference(reference) {
-            return Some(Self::new(SourceFormat::Markdown, name, text));
-        }
-        let (name, _) = split_asciidoc(reference)?;
-        Some(Self::new(SourceFormat::AsciiDoc, name, text))
-    }
-
-    fn of(span: &Span) -> Option<Self> {
-        Self::from_source(&span.raw.as_ref()?.text)
-    }
-
-    pub fn to_span(&self) -> Span {
-        let reference = match self.format {
-            SourceFormat::AsciiDoc => format!("footnote:{}[]", self.name),
-            _ => format!("[^{}]", self.name),
+    /// The footnote with this label. The text is empty if there is none yet.
+    pub fn of(document: &Document, label: &str, format: DocumentFormat) -> Self {
+        let mut footnote = Self {
+            label: label.to_string(),
+            text: String::new(),
+            syntax: match format {
+                DocumentFormat::Html => DocumentFormat::Markdown,
+                format => format,
+            },
         };
-        let source = format!("{reference}{SEPARATOR}{}", self.text);
-        Span::new_text(SHOWN).with_raw(self.format, source)
-    }
-
-    /// Whether a file can have this text in a footnote.
-    pub fn is_valid(&self) -> bool {
-        match self.format {
-            SourceFormat::AsciiDoc => parse_asciidoc(&self.asciidoc_source()).is_some(),
-            _ => self.parse_definition().is_some(),
+        let Some(content) = footnotes::content(document, label) else {
+            return footnote;
+        };
+        if footnote.syntax == DocumentFormat::AsciiDoc {
+            footnote.text = asciidoc_source(document, content);
+            return footnote;
         }
+        let content = Document::new().with_paragraphs(content.to_vec());
+        footnote.text = write(|out| markdown::write(out, &content));
+        let is_html = format == DocumentFormat::Html;
+        if is_html && footnote.parse(document).as_ref() != Some(&content.paragraphs) {
+            footnote.syntax = format;
+            footnote.text = write(|out| html::write(out, &content));
+        }
+        footnote
     }
 
-    fn asciidoc_source(&self) -> String {
-        format!("footnote:{}[{}]", self.name, self.text.replace(']', "\\]"))
-    }
-
-    fn markdown_definition(&self) -> String {
-        let mut source = format!("[^{}]: ", self.name);
-        for (index, line) in self.text.split('\n').enumerate() {
-            if index > 0 {
-                source.push('\n');
-                if !line.trim().is_empty() {
-                    source.push_str("    ");
+    /// The content for this text, unless it is not possible in a footnote.
+    pub fn parse(&self, document: &Document) -> Option<Vec<Paragraph>> {
+        let text = &self.text;
+        let paragraphs = match self.syntax {
+            DocumentFormat::AsciiDoc => {
+                // Nothing at the start of the text makes it anything but a paragraph.
+                let source = format!("x {}\n", text.replace('\n', " "));
+                let mut paragraphs = asciidoc::parse(Cursor::new(source)).ok()?.paragraphs;
+                let [Paragraph::Text { content }] = &mut paragraphs[..] else {
+                    return None;
+                };
+                let first = content.first_mut()?;
+                first.text = first.text.strip_prefix("x ")?.to_string();
+                content.retain(|span| *span != Span::new_text(""));
+                paragraphs
+            }
+            DocumentFormat::Html => html::parse(Cursor::new(text)).ok()?.paragraphs,
+            _ => {
+                // References need something to refer to.
+                let mut labels = HashSet::from([key(&self.label)]);
+                let mut all = vec![Paragraph::new_footnote(&self.label)];
+                for label in footnotes::all(document)
+                    .iter()
+                    .filter_map(Paragraph::footnote_label)
+                {
+                    if labels.insert(key(label)) {
+                        all.push(Paragraph::new_footnote(label));
+                    }
                 }
+                let count = all.len();
+                let word = Paragraph::new_text().with_content(vec![Span::new_text("x")]);
+                all.iter_mut()
+                    .for_each(|footnote| footnote.add_child(word.clone()));
+                let all = Document::new().with_paragraphs(all);
+                let source = write(|out| markdown::write(out, &all));
+                let source = format!("{source}\n\n{text}\n");
+                let mut paragraphs = markdown::parse(Cursor::new(source)).ok()?.paragraphs;
+                if paragraphs.len() <= count {
+                    return None;
+                }
+                paragraphs.split_off(count)
             }
-            source.push_str(line);
-        }
-        source
-    }
-
-    /// The definition as a paragraph.
-    fn parse_definition(&self) -> Option<Paragraph> {
-        let source = format!("{}\n", self.markdown_definition());
-        let mut paragraphs = markdown::parse(Cursor::new(source)).ok()?.paragraphs;
-        let paragraph = paragraphs.pop().filter(|_| paragraphs.is_empty())?;
-        definition(&paragraph)
-            .is_some_and(|(name, text)| name == self.name && !text.is_empty())
-            .then_some(paragraph)
+        };
+        let mut gathered = Document::new().with_paragraphs(paragraphs);
+        footnotes::gather(&mut gathered.paragraphs);
+        let is_possible = footnotes::all(&gathered).is_empty() && !gathered.paragraphs.is_empty();
+        is_possible.then_some(gathered.paragraphs)
     }
 }
 
-fn markdown_reference(source: &str) -> Option<&str> {
-    source.strip_prefix("[^")?.strip_suffix(']')
+fn write<E>(write: impl FnOnce(&mut Vec<u8>) -> Result<(), E>) -> String {
+    let mut out = Vec::new();
+    // Writing to memory does not fail.
+    let _ = write(&mut out);
+    String::from_utf8_lossy(&out).trim_end().to_string()
 }
 
-/// The name and text of a footnote in an AsciiDoc file.
-fn split_asciidoc(source: &str) -> Option<(&str, &str)> {
-    let source = source.strip_prefix("footnote:")?.strip_suffix(']')?;
-    source.split_once('[')
-}
+/// The text between the brackets of a footnote.
+fn asciidoc_source(document: &Document, content: &[Paragraph]) -> String {
+    let label = footnotes::next_label(document);
+    let reference = Paragraph::new_text().with_content(vec![Span::new_footnote(&label)]);
+    let mut paragraphs = vec![
+        reference,
+        Paragraph::new_footnote(&label).with_children(content.to_vec()),
+    ];
+    paragraphs.extend(footnotes::all(document).iter().cloned());
+    let single = Document::new().with_paragraphs(paragraphs);
+    let source = write(|out| asciidoc::write(out, &single));
+    let text = source
+        .split_once('[')
+        .and_then(|(_, text)| text.strip_suffix(']'))
+        .unwrap_or_default();
 
-fn parse_asciidoc(source: &str) -> Option<Span> {
-    let document = asciidoc::parse(Cursor::new(format!("{source}\n"))).ok()?;
-    let [Paragraph::Text { content }] = &document.paragraphs[..] else {
-        return None;
+    // Most characters are only a problem in the file.
+    let parse = |text: &str| {
+        let footnote = Footnote {
+            label: label.clone(),
+            text: text.to_string(),
+            syntax: DocumentFormat::AsciiDoc,
+        };
+        footnote.parse(document)
     };
-    let [span] = &content[..] else {
-        return None;
-    };
-    (span.raw_source(SourceFormat::AsciiDoc) == Some(source)).then(|| span.clone())
-}
-
-/// The name and text of a footnote that is defined by this paragraph of a Markdown file.
-fn definition(paragraph: &Paragraph) -> Option<(String, String)> {
-    let Paragraph::Text { content } = paragraph else {
-        return None;
-    };
-    let start = content.first()?.raw_source(SourceFormat::Markdown)?;
-    if !start.starts_with("[^") || !start.contains("]:") {
-        return None;
-    }
-    let source = if content.len() == 1 && !content[0].children.is_empty() {
-        start.to_string()
-    } else {
-        let mut out = Vec::new();
-        let document = Document::new().with_paragraphs(vec![paragraph.clone()]);
-        markdown::write(&mut out, &document).ok()?;
-        String::from_utf8(out).ok()?
-    };
-    let source = source.replace("\r\n", "\n");
-    let (name, text) = source.strip_prefix("[^")?.split_once("]:")?;
-    let lines = text.trim().split('\n').map(|line| {
-        let spaces = line.len() - line.trim_start_matches(' ').len();
-        line.strip_prefix('\t').unwrap_or(&line[spaces.min(4)..])
-    });
-    Some((name.to_string(), lines.collect::<Vec<_>>().join("\n")))
-}
-
-/// The definitions in a Markdown file that are not shown, by their index.
-fn hidden_definitions(paragraphs: &[Paragraph]) -> Vec<(usize, Footnote)> {
-    let mut definitions = Vec::new();
-    let mut names = HashSet::new();
-    for (index, paragraph) in paragraphs.iter().enumerate() {
-        if let Some((name, text)) = definition(paragraph)
-            && names.insert(name.clone())
-        {
-            let footnote = Footnote::new(SourceFormat::Markdown, &name, &text);
-            definitions.push((index, footnote));
-        }
-    }
-    if definitions.is_empty() {
-        return definitions;
-    }
-    let mut used = HashSet::new();
-    let mut others = paragraphs.to_vec();
-    others.retain(|paragraph| definition(paragraph).is_none());
-    for_each_raw(&mut others, false, &mut |span| {
-        let source = span.raw_source(SourceFormat::Markdown);
-        used.extend(source.and_then(markdown_reference).map(str::to_string));
-    });
-    definitions.retain(|(_, footnote)| used.contains(&footnote.name));
-    definitions
-}
-
-/// Prepares a document that was just read for editing.
-pub fn collapse(document: &mut Document) {
-    let hidden = hidden_definitions(&document.paragraphs);
-    let indices: HashSet<usize> = hidden.iter().map(|(index, _)| *index).collect();
-    let texts: HashMap<String, Footnote> = hidden
+    let content = parse(text);
+    let decoded = html_escape::decode_html_entities(text).into_owned();
+    [decoded, text.replace("&#93;", "]")]
         .into_iter()
-        .map(|(_, footnote)| (footnote.name.clone(), footnote))
-        .collect();
-    let mut index = 0;
-    document.paragraphs.retain(|_| {
-        index += 1;
-        !indices.contains(&(index - 1))
-    });
-    if !texts.is_empty() {
-        for_each_raw(&mut document.paragraphs, true, &mut |span| {
-            let source = span.raw_source(SourceFormat::Markdown);
-            if let Some(footnote) = source
-                .and_then(markdown_reference)
-                .and_then(|n| texts.get(n))
-            {
-                *span = footnote.to_span();
-            }
-        });
-    }
-
-    let mut named: HashMap<String, String> = HashMap::new();
-    let mut read = |span: &Span| {
-        let (name, text) = split_asciidoc(span.raw_source(SourceFormat::AsciiDoc)?)?;
-        let text = text
-            .replace("\\]", "]")
-            .replace("\r\n", "\n")
-            .replace('\n', " ");
-        if text.is_empty() {
-            let text = named.get(name)?;
-            return Some(Footnote::new(SourceFormat::AsciiDoc, name, text));
-        }
-        if !name.is_empty() {
-            named.entry(name.to_string()).or_insert(text.clone());
-        }
-        Some(Footnote::new(SourceFormat::AsciiDoc, name, &text))
-    };
-    // The ones in tables can't be edited, and their text would not be visible.
-    for_each_raw(&mut document.paragraphs, false, &mut |span| {
-        if let Some(footnote) = read(span) {
-            *span = footnote.to_span();
-        }
-    });
+        .find(|readable| parse(readable) == content)
+        .unwrap_or_else(|| text.to_string())
 }
 
-/// Turns a document that is being edited into what is written to a file. `original` is
-/// what was read from it, if it has the same format.
-pub fn expand(document: &Document, format: SourceFormat, original: Option<&Document>) -> Document {
+/// Removes the footnotes that nothing refers to anymore. `unused` are those that nothing
+/// ever referred to.
+pub fn remove_unused(document: &mut Document, unused: &HashSet<String>) -> bool {
+    let mut removed = footnotes::unused(document);
+    removed.retain(|key| !unused.contains(key));
+    if removed.is_empty() {
+        return false;
+    }
+    document.paragraphs.retain(|paragraph| {
+        let label = paragraph.footnote_label();
+        label.is_none_or(|label| !removed.contains(&key(label)))
+    });
+    true
+}
+
+/// Moves the footnotes from the end of the document to where they were in the
+/// `original`, which was read from the file. New ones go in front of the heading after
+/// the first reference, or to the end.
+pub fn put_back(document: &Document, original: Option<&Document>) -> Document {
     let mut document = document.clone();
-    expand_asciidoc(&mut document, format, original);
-    expand_markdown(&mut document, format, original);
+    let count = footnotes::all(&document).len();
+    if count == 0 {
+        return document;
+    }
+    let start = document.paragraphs.len() - count;
+    let mut footnotes = document.paragraphs.split_off(start);
+    let paragraphs = &mut document.paragraphs;
+    if let Some(original) = original {
+        put_back_into(paragraphs, &original.paragraphs, &mut footnotes);
+    }
+
+    let mut inserted = Vec::new();
+    for footnote in footnotes {
+        let key = footnote.footnote_label().map(key).unwrap_or_default();
+        let reference = paragraphs.iter().position(|paragraph| {
+            let labels = footnotes::references(std::slice::from_ref(paragraph));
+            labels.iter().any(|label| self::key(label) == key)
+        });
+        let place = reference.map_or(paragraphs.len(), |at| end_of_section(paragraphs, at));
+        inserted.push((place, reference, footnote));
+    }
+    inserted.sort_by_key(|(place, reference, _)| (*place, *reference));
+    for (place, _, footnote) in inserted.into_iter().rev() {
+        paragraphs.insert(place, footnote);
+    }
     document
 }
 
-fn expand_asciidoc(document: &mut Document, format: SourceFormat, original: Option<&Document>) {
-    // Spans that are the same as before keep everything, such as their numbers, or their
-    // paragraphs would count as edited.
-    let mut known: HashMap<String, VecDeque<Span>> = HashMap::new();
-    if let Some(original) = original {
-        for_each_raw(&mut original.paragraphs.clone(), true, &mut |span| {
-            let source = span.raw_source(SourceFormat::AsciiDoc);
-            if let Some(source) = source.filter(|source| split_asciidoc(source).is_some()) {
-                let spans = known.entry(source.to_string()).or_default();
-                spans.push_back(span.clone());
-            }
-        });
-    }
-    let mut count = 0;
-    let mut numbers: HashMap<String, usize> = HashMap::new();
-    for_each_raw(&mut document.paragraphs, true, &mut |span| {
-        let Some(footnote) = Footnote::of(span) else {
-            return;
-        };
-        if footnote.format != SourceFormat::AsciiDoc {
-            return;
-        }
-        // The first one has the text.
-        let known_number = numbers.get(&footnote.name).copied();
-        let number = known_number.unwrap_or_else(|| {
-            count += 1;
-            count
-        });
-        let source = if known_number.is_some() {
-            format!("footnote:{}[]", footnote.name)
-        } else {
-            footnote.asciidoc_source()
-        };
-        if !footnote.name.is_empty() {
-            numbers.insert(footnote.name.clone(), number);
-        }
-        // Line breaks in the text are not kept when it is edited.
-        let same = known.get_mut(&source).and_then(VecDeque::pop_front);
-        if let Some(original) = same.filter(|_| format == SourceFormat::AsciiDoc) {
-            *span = original;
-            return;
-        }
-        let shown = if known_number.is_some() {
-            vec![Span::new_text(format!("[{number}")), Span::new_text("]")]
-        } else {
-            let mut children = parse_asciidoc(&source).map_or_else(
-                || {
-                    let text = format!(": {}", footnote.text);
-                    vec![
-                        Span::new_text(""),
-                        Span::new_text(text),
-                        Span::new_text("]"),
-                    ]
-                },
-                |span| span.children,
-            );
-            if let Some(first) = children.first_mut() {
-                first.text = format!("[{number}");
-            }
-            children
-        };
-        *span = Span::new_text("")
-            .with_children(shown)
-            .with_raw(SourceFormat::AsciiDoc, source);
-    });
-}
-
-fn expand_markdown(document: &mut Document, format: SourceFormat, original: Option<&Document>) {
-    // The footnotes and the first paragraphs they are in.
-    let mut footnotes: Vec<(usize, Footnote)> = Vec::new();
-    let mut names = HashSet::new();
-    for (index, paragraph) in document.paragraphs.iter_mut().enumerate() {
-        for_each_raw(std::slice::from_mut(paragraph), true, &mut |span| {
-            let Some(footnote) = Footnote::of(span) else {
-                return;
-            };
-            if footnote.format == SourceFormat::Markdown {
-                let reference = format!("[^{}]", footnote.name);
-                *span = Span::new_text(&reference).with_raw(SourceFormat::Markdown, &reference);
-                if names.insert(footnote.name.clone()) {
-                    footnotes.push((index, footnote));
-                }
-            }
-        });
-    }
-    if footnotes.is_empty() {
-        return;
-    }
-
-    let is_markdown = format == SourceFormat::Markdown;
-    let to_paragraph = |footnote: &Footnote| {
-        let source = footnote.markdown_definition();
-        if !is_markdown && let Some(paragraph) = footnote.parse_definition() {
-            return paragraph;
-        }
-        let span = Span::new_text(&source).with_raw(SourceFormat::Markdown, &source);
-        Paragraph::new_text().with_content(vec![span])
-    };
-    let original = original.filter(|_| is_markdown);
-    let original = original.map_or(&[][..], |original| &original.paragraphs[..]);
-    let paragraphs = &document.paragraphs;
-    let mut inserted: Vec<(usize, Paragraph)> = Vec::new();
-
-    let hidden = hidden_definitions(original);
-    let indices: HashSet<usize> = hidden.iter().map(|(index, _)| *index).collect();
-    let shown: Vec<&Paragraph> = (0..original.len())
-        .filter(|index| !indices.contains(index))
-        .map(|index| &original[index])
+/// Moves footnotes to where they were in these paragraphs, or in something they contain.
+fn put_back_into(new: &mut Vec<Paragraph>, old: &[Paragraph], footnotes: &mut Vec<Paragraph>) {
+    let is_footnote = |paragraph: &&Paragraph| paragraph.footnote_label().is_some();
+    let shown: Vec<&Paragraph> = old.iter().filter(|old| !is_footnote(old)).collect();
+    let without_footnotes: Vec<Paragraph> = shown
+        .iter()
+        .map(|paragraph| {
+            let mut paragraphs = vec![(*paragraph).clone()];
+            footnotes::gather(&mut paragraphs);
+            paragraphs.swap_remove(0)
+        })
         .collect();
-    let places = if hidden.is_empty() {
-        Vec::new()
-    } else {
-        find_again(&shown, paragraphs)
-    };
-    for (nth, (index, old)) in hidden.iter().enumerate() {
-        let position = footnotes.iter().position(|(_, new)| new.name == old.name);
-        let Some((reference, new)) = position.map(|position| footnotes.remove(position)) else {
+    // The editor needs a paragraph where there is none.
+    if shown.is_empty() && !old.is_empty() && *new == [Paragraph::new_text()] {
+        new.clear();
+    }
+    let places = find_again(&without_footnotes, new);
+    for (old, place) in shown.iter().zip(&places) {
+        if let Some(place) = place {
+            put_back_inside(&mut new[*place], old, footnotes);
+        }
+    }
+
+    let mut inserted: Vec<(usize, Paragraph)> = Vec::new();
+    let mut next = 0;
+    for paragraph in old {
+        let Some(label) = paragraph.footnote_label() else {
+            next += 1;
             continue;
         };
-        let paragraph = if new.text == old.text {
-            original[*index].clone()
-        } else {
-            // Like this, it replaces the old one without any changes around it.
-            let is_line = !new.text.contains('\n') && !old.text.contains('\n');
-            let edited = new.parse_definition().filter(|_| is_line);
-            edited.unwrap_or_else(|| to_paragraph(&new))
+        let is_same = |footnote: &Paragraph| footnote.footnote_label().map(key) == Some(key(label));
+        let Some(index) = footnotes.iter().position(is_same) else {
+            continue;
         };
-        let next = index - nth;
         let place = if next == shown.len() {
-            paragraphs.len()
+            Some(new.len())
         } else if let Some(previous) = next.checked_sub(1).and_then(|at| places[at]) {
-            previous + 1
+            Some(previous + 1)
         } else {
-            places[next].unwrap_or_else(|| end_of_section(paragraphs, reference))
+            places[next]
         };
-        inserted.push((place, paragraph));
+        let Some(place) = place else { continue };
+        let mut footnote = footnotes.remove(index);
+        put_back_inside(&mut footnote, paragraph, footnotes);
+        inserted.push((place, footnote));
     }
-    for (reference, footnote) in &footnotes {
-        let place = end_of_section(paragraphs, *reference);
-        inserted.push((place, to_paragraph(footnote)));
-    }
-
     inserted.sort_by_key(|(place, _)| *place);
-    for (place, paragraph) in inserted.into_iter().rev() {
-        document.paragraphs.insert(place, paragraph);
+    for (place, footnote) in inserted.into_iter().rev() {
+        new.insert(place, footnote);
+    }
+}
+
+fn put_back_inside(new: &mut Paragraph, old: &Paragraph, footnotes: &mut Vec<Paragraph>) {
+    match (new, old) {
+        (Paragraph::Quote { children: new }, Paragraph::Quote { children: old })
+        | (Paragraph::Alert { children: new, .. }, Paragraph::Alert { children: old, .. })
+        | (Paragraph::Footnote { children: new, .. }, Paragraph::Footnote { children: old, .. }) => {
+            put_back_into(new, old, footnotes);
+        }
+        (Paragraph::OrderedList { entries: new }, Paragraph::OrderedList { entries: old })
+        | (Paragraph::UnorderedList { entries: new }, Paragraph::UnorderedList { entries: old }) => {
+            put_back_into_all(new.iter_mut().collect(), old.iter().collect(), footnotes);
+        }
+        (Paragraph::DefinitionList { items: new }, Paragraph::DefinitionList { items: old }) => {
+            let new = new.iter_mut().map(|item| &mut item.definition).collect();
+            let old = old.iter().map(|item| &item.definition).collect();
+            put_back_into_all(new, old, footnotes);
+        }
+        _ => {}
+    }
+}
+
+/// Does the same for the items of a list.
+fn put_back_into_all(
+    mut new: Vec<&mut Vec<Paragraph>>,
+    old: Vec<&Vec<Paragraph>>,
+    footnotes: &mut Vec<Paragraph>,
+) {
+    let without_footnotes: Vec<Vec<Paragraph>> = old
+        .iter()
+        .map(|paragraphs| {
+            let mut document = Document::new().with_paragraphs(paragraphs.to_vec());
+            footnotes::gather(&mut document.paragraphs);
+            let count = footnotes::all(&document).len();
+            let mut paragraphs = document.paragraphs;
+            paragraphs.truncate(paragraphs.len() - count);
+            paragraphs
+        })
+        .collect();
+    let current: Vec<Vec<Paragraph>> = new.iter().map(|item| item.to_vec()).collect();
+    let places = find_again(&without_footnotes, &current);
+    for (old, place) in old.into_iter().zip(places) {
+        if let Some(place) = place {
+            put_back_into(new[place], old, footnotes);
+        }
     }
 }
 
@@ -396,15 +302,16 @@ fn end_of_section(paragraphs: &[Paragraph], index: usize) -> usize {
         .map_or(paragraphs.len(), |offset| index + 1 + offset)
 }
 
-/// Where each of the old paragraphs is now, unless it was edited.
-fn find_again(old: &[&Paragraph], new: &[Paragraph]) -> Vec<Option<usize>> {
+/// Where each of the old paragraphs or items is now. Edited ones are only found if there
+/// are as many between those that weren't as before.
+fn find_again<T: PartialEq>(old: &[T], new: &[T]) -> Vec<Option<usize>> {
     let mut places = vec![None; old.len()];
     let shorter = old.len().min(new.len());
     let start = (0..shorter)
-        .take_while(|&index| *old[index] == new[index])
+        .take_while(|&index| old[index] == new[index])
         .count();
     let end = (0..shorter - start)
-        .take_while(|&index| *old[old.len() - 1 - index] == new[new.len() - 1 - index])
+        .take_while(|&index| old[old.len() - 1 - index] == new[new.len() - 1 - index])
         .count();
     for (index, place) in places.iter_mut().enumerate().take(start) {
         *place = Some(index);
@@ -415,12 +322,68 @@ fn find_again(old: &[&Paragraph], new: &[Paragraph]) -> Vec<Option<usize>> {
     let mut from = start;
     for index in start..old.len() - end {
         let mut rest = new[from..new.len() - end].iter();
-        if let Some(offset) = rest.position(|paragraph| paragraph == old[index]) {
+        if let Some(offset) = rest.position(|paragraph| *paragraph == old[index]) {
             places[index] = Some(from + offset);
             from += offset + 1;
         }
     }
+
+    let mut index = 0;
+    while index < old.len() {
+        let count = places[index..]
+            .iter()
+            .take_while(|place| place.is_none())
+            .count();
+        if count > 0 {
+            let first = match index.checked_sub(1) {
+                Some(previous) => places[previous].map_or(0, |place| place + 1),
+                None => 0,
+            };
+            let next = places.get(index + count).copied().flatten();
+            if next.unwrap_or(new.len()) - first == count {
+                for offset in 0..count {
+                    places[index + offset] = Some(first + offset);
+                }
+            }
+        }
+        index += count + 1;
+    }
     places
+}
+
+/// Gives the footnotes of an AsciiDoc file the labels they have in `original`, which was
+/// read from it. Most have none in the file, so they are numbered whenever it is read, and
+/// with other labels, the paragraphs that refer to them would count as edited.
+pub fn with_original_labels(document: &Document, original: &Document) -> Document {
+    let mut document = document.clone();
+    let is_number = |label: &str| label.chars().all(|ch| ch.is_ascii_digit());
+    let mut free: Vec<(&str, &[Paragraph])> = footnotes::all(original)
+        .iter()
+        .filter_map(|footnote| Some((footnote.footnote_label()?, footnote.children())))
+        .filter(|(label, _)| is_number(label))
+        .collect();
+    let mut both = document.clone();
+    both.paragraphs
+        .extend(footnotes::all(original).iter().cloned());
+    let mut next = footnotes::next_label(&both).parse::<u64>().unwrap_or(1);
+    let mut labels = HashMap::new();
+    for label in footnotes::references(&document.paragraphs) {
+        if !is_number(&label) || labels.contains_key(&key(&label)) {
+            continue;
+        }
+        let content = footnotes::content(&document, &label);
+        let same = free.iter().position(|(_, old)| Some(*old) == content);
+        let new = same.map_or_else(
+            || {
+                next += 1;
+                (next - 1).to_string()
+            },
+            |index| free.remove(index).0.to_string(),
+        );
+        labels.insert(key(&label), new);
+    }
+    footnotes::relabel(&mut document.paragraphs, &labels);
+    document
 }
 
 /// Puts new definitions right below the one above them, without a blank line, unless
@@ -457,65 +420,4 @@ pub fn join_definitions(output: Vec<u8>, original: Option<&str>) -> Vec<u8> {
         }
     }
     joined.into_bytes()
-}
-
-/// Changes the text of all references to a footnote with a name.
-pub fn set_text(document: &mut Document, changed: &Footnote) {
-    for_each_raw(&mut document.paragraphs, true, &mut |span| {
-        if Footnote::of(span)
-            .is_some_and(|old| old.format == changed.format && old.name == changed.name)
-        {
-            *span = changed.to_span();
-        }
-    });
-}
-
-type Visitor<'a> = dyn FnMut(&mut Span) + 'a;
-
-/// Visits all spans that have a source.
-fn for_each_raw(paragraphs: &mut [Paragraph], in_tables: bool, visit: &mut Visitor) {
-    for paragraph in paragraphs {
-        match paragraph {
-            Paragraph::Quote { children } | Paragraph::Alert { children, .. } => {
-                for_each_raw(children, in_tables, visit);
-            }
-            Paragraph::OrderedList { entries } | Paragraph::UnorderedList { entries } => {
-                for entry in entries {
-                    for_each_raw(entry, in_tables, visit);
-                }
-            }
-            Paragraph::Checklist { items } => in_checklist(items, visit),
-            Paragraph::DefinitionList { items } => {
-                for item in items {
-                    item.terms.iter_mut().for_each(|term| in_spans(term, visit));
-                    for_each_raw(&mut item.definition, in_tables, visit);
-                }
-            }
-            Paragraph::Table { rows } => {
-                let cells = rows.iter_mut().flat_map(|row| &mut row.cells);
-                for cell in cells.filter(|_| in_tables) {
-                    in_spans(&mut cell.content, visit);
-                }
-            }
-            Paragraph::HorizontalRule => {}
-            _ => in_spans(paragraph.content_mut(), visit),
-        }
-    }
-}
-
-fn in_checklist(items: &mut [ChecklistItem], visit: &mut Visitor) {
-    for item in items {
-        in_spans(&mut item.content, visit);
-        in_checklist(&mut item.children, visit);
-    }
-}
-
-fn in_spans(spans: &mut [Span], visit: &mut Visitor) {
-    for span in spans {
-        if span.raw.is_some() {
-            visit(span);
-        } else {
-            in_spans(&mut span.children, visit);
-        }
-    }
 }

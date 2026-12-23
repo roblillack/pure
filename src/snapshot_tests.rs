@@ -2192,8 +2192,7 @@ Press <kbd>Ctrl</kbd> to **see <br> it**.<!-- TODO --> Or[^1] not.
 #[test]
 fn footnotes_are_edited_in_a_dialog() {
     let source = "One[^1] and two[^2].\n\n[^1]: First\n[^2]: See *there*, https://example.org\n";
-    let mut document = tdoc::markdown::parse(std::io::Cursor::new(source)).unwrap();
-    crate::footnotes::collapse(&mut document);
+    let document = tdoc::markdown::parse(std::io::Cursor::new(source)).unwrap();
     let mut app = TestApp::new(WIDTH, HEIGHT, document);
     app.app
         .set_format_for_tests(crate::app::DocumentFormat::Markdown);
@@ -2201,6 +2200,16 @@ fn footnotes_are_edited_in_a_dialog() {
     app.key(KeyCode::Left);
     app.key(KeyCode::F(4));
     assert_svg("footnote_dialog", &mut app);
+}
+
+#[test]
+fn footnotes_are_shown_below_the_text() {
+    let source = "# Title\n\nOne[^b] and **two**[^a][^b].\n\n| Cell[^a] | b |\n|---|---|\n\n[^a]: First, with a [link](u)\n\n    \
+                  > quote\n[^b]: This one is long enough that it does not fit on a single line \
+                  of the screen.\n[^c]: Unused, `code`\n\n## End\n\nLast\n";
+    let document = tdoc::markdown::parse(std::io::Cursor::new(source)).unwrap();
+    let mut app = TestApp::new(WIDTH, 36, document);
+    assert_svg("footnotes", &mut app);
 }
 
 #[test]

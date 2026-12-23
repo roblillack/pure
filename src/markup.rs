@@ -1,10 +1,6 @@
-//! Markdown without an equivalent in the document model: footnotes, alerts, and
-//! everything else that is kept as its source.
-//!
-//! Each piece of such markup is a *unit*, a span with the source attached. The
-//! engine treats it like a single character. See [`footnotes`] for the ones that are
-//! footnotes. If nothing in the text refers to a footnote, it is a paragraph starting
-//! with the unit `[^1]: `.
+//! Alerts, and what is a *unit*: the engine treats it like a single character. These are
+//! references to footnotes, and Markdown without an equivalent in the document model,
+//! which is a span with the source attached.
 
 use std::io::Cursor;
 use std::ops::Range;
@@ -12,9 +8,7 @@ use std::ops::Range;
 use rutle::tree_path::{PathSegment, TreePath};
 use rutle::{BlockType, DocumentPosition, Editor, InlineContent, TextRun, TextStyle, tree_walk};
 use tdoc::inline::SourceFormat;
-use tdoc::{AlertKind, Document, Paragraph, Span, markdown};
-
-use crate::footnotes::{self, Footnote};
+use tdoc::{AlertKind, Document, InlineStyle, Paragraph, Span, markdown};
 
 /// The kinds of alerts, as GitHub knows them.
 pub const ALERTS: [&str; 5] = ["Note", "Tip", "Important", "Warning", "Caution"];
@@ -28,35 +22,11 @@ pub fn new_unit(source: &str) -> Span {
 /// A unit in the text of a paragraph.
 #[derive(Debug, PartialEq)]
 pub struct Unit {
+    /// Empty for references to footnotes.
     pub source: String,
+    /// The label of the footnote this refers to.
+    pub footnote: Option<String>,
     pub range: Range<usize>,
-}
-
-impl Unit {
-    /// The name of the footnote this refers to.
-    pub fn reference(&self) -> Option<&str> {
-        self.source.strip_prefix("[^")?.strip_suffix(']')
-    }
-
-    /// The name of the footnote that starts here.
-    pub fn definition(&self) -> Option<&str> {
-        let (name, _) = self.source.strip_prefix("[^")?.split_once("]:")?;
-        Some(name)
-    }
-
-    /// The footnote this is, unless it is defined by a paragraph of the document.
-    pub fn footnote(&self) -> Option<Footnote> {
-        Footnote::from_source(&self.source)
-    }
-
-    /// What to call it in the status bar.
-    pub fn label(&self) -> &'static str {
-        if self.source.starts_with("[^") || self.footnote().is_some() {
-            "Footnote"
-        } else {
-            "Markup"
-        }
-    }
 }
 
 fn collect_units(content: &[InlineContent], mut offset: usize, units: &mut Vec<Unit>) {
@@ -66,13 +36,12 @@ fn collect_units(content: &[InlineContent], mut offset: usize, units: &mut Vec<U
             InlineContent::Text(TextRun {
                 raw: Some(span), ..
             }) => {
-                // Of the markup in AsciiDoc files, only footnotes can be edited.
-                let footnote = span
-                    .raw_source(SourceFormat::AsciiDoc)
-                    .filter(|source| Footnote::from_source(source).is_some());
-                if let Some(source) = span.raw_source(SourceFormat::Markdown).or(footnote) {
+                let footnote = (span.style == InlineStyle::Footnote).then(|| span.text.clone());
+                let source = span.raw_source(SourceFormat::Markdown);
+                if source.is_some() || footnote.is_some() {
                     units.push(Unit {
-                        source: source.to_string(),
+                        source: source.unwrap_or_default().to_string(),
+                        footnote,
                         range: offset..offset + len,
                     });
                 }
@@ -91,33 +60,15 @@ fn units_in(document: &Document, path: &TreePath) -> Vec<Unit> {
     units
 }
 
-/// All units of the document. The ones in tables are at the start of the table.
-fn all_units(document: &Document) -> Vec<(TreePath, Unit)> {
-    let mut all = Vec::new();
-    for info in tree_walk::enumerate_leaves(document) {
-        let mut units = units_in(document, &info.path);
-        if let BlockType::Table { rows } = tree_walk::leaf_block_type(document, &info) {
-            for cell in rows.iter().flat_map(|row| &row.cells) {
-                collect_units(&cell.content, 0, &mut units);
-            }
-            units.iter_mut().for_each(|unit| unit.range = 0..0);
-        }
-        all.extend(units.into_iter().map(|unit| (info.path.clone(), unit)));
-    }
-    all
-}
-
-/// The unit next to the cursor. The one in front of it takes precedence.
+/// The unit the cursor is on, or else the one right in front of it.
 pub fn unit_at_cursor(editor: &Editor) -> Option<Unit> {
     let cursor = editor.cursor();
     let units = units_in(editor.document(), &cursor.path);
     let touching =
         |unit: &Unit| unit.range.start <= cursor.offset && cursor.offset <= unit.range.end;
     let mut units: Vec<Unit> = units.into_iter().filter(touching).collect();
-    let before = units
-        .iter()
-        .position(|unit| unit.range.end == cursor.offset);
-    (!units.is_empty()).then(|| units.swap_remove(before.unwrap_or(0)))
+    // The one the cursor is on comes after the one in front of it.
+    units.pop()
 }
 
 /// Replaces the text in this range, which must be inside of a single run.
@@ -258,53 +209,6 @@ pub fn paragraph_mut<'a>(document: &'a mut Document, path: &TreePath) -> Option<
     Some(paragraph)
 }
 
-// ----- footnotes -----------------------------------------------------------------
-
-/// Goes from a reference to the paragraph with its footnote, or back. Returns whether the
-/// cursor is at one of them. Other footnotes have no such paragraph.
-pub fn go_to_footnote(editor: &mut Editor) -> bool {
-    let cursor = editor.cursor();
-    let mut all = all_units(editor.document()).into_iter();
-    let unit = unit_at_cursor(editor);
-    if let Some(name) = unit.as_ref().and_then(Unit::reference) {
-        if let Some((path, _)) = all.find(|(_, unit)| unit.definition() == Some(name)) {
-            let end = tree_walk::leaf_text_len(editor.document(), &path);
-            editor.set_cursor(DocumentPosition::at(path, end));
-        }
-        return true;
-    }
-    let units = units_in(editor.document(), &cursor.path);
-    let Some(name) = units.first().and_then(Unit::definition) else {
-        return false;
-    };
-    if let Some((path, unit)) = all.find(|(_, unit)| unit.reference() == Some(name)) {
-        editor.set_cursor(DocumentPosition::at(path, unit.range.end));
-    }
-    true
-}
-
-/// The name for a new footnote in a Markdown file.
-pub fn next_footnote_name(document: &Document) -> String {
-    let used = all_units(document).into_iter().filter_map(|(_, unit)| {
-        let footnote = unit.footnote().map(|footnote| footnote.name);
-        let name = unit.reference().or(unit.definition()).map(str::to_string);
-        footnote.or(name)?.parse::<u32>().ok()
-    });
-    (used.max().unwrap_or(0) + 1).to_string()
-}
-
-/// Changes the text of the footnote at this place, or removes it from there.
-pub fn set_footnote(editor: &mut Editor, path: &TreePath, unit: &Unit, footnote: &Footnote) {
-    if footnote.text.is_empty() {
-        replace_unit(editor, path, &unit.range, None);
-    } else if footnote.name.is_empty() {
-        replace_unit(editor, path, &unit.range, Some(&footnote.to_span()));
-    } else {
-        footnotes::set_text(editor.document_mut(), footnote);
-        editor.after_external_change();
-    }
-}
-
 // ----- alerts --------------------------------------------------------------------
 
 /// Turns what is at the cursor into an alert of this kind.
@@ -340,14 +244,6 @@ mod tests {
             assert_eq!(text(&editor), expected);
             assert_eq!(editor.cursor().offset, offset + 3);
         }
-    }
-
-    #[test]
-    fn footnotes_get_the_next_number() {
-        let name = |source| next_footnote_name(editor(source).document());
-        assert_eq!(name("a\n"), "1");
-        let source = "a[^2] [^x]\n\n| b[^7] |\n| --- |\n\n[^2]: Two\n\n[^7]: Seven\n\n[^x]: X\n";
-        assert_eq!(name(source), "8");
     }
 
     #[test]

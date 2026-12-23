@@ -1424,11 +1424,11 @@ When saving as `.md`, Pure converts the document structure to Markdown syntax.
 
 #### To add a footnote:
 
-Press **F4** where the reference belongs, type the text of the footnote, and press **Enter**. **Esc** discards it. In the text, a footnote is shown as `[^]`. With the cursor next to it, **F4** shows its text and lets you change it. Without any text, the reference is removed. This works in Markdown and AsciiDoc files, and the text can contain markup such as `*italic*` in Markdown or `*bold*` in AsciiDoc.
+Press **F4** where the reference belongs, type the text of the footnote, and press **Enter**. **Esc** discards it. All footnotes are listed in gray below the end of the document, where the cursor can't get. They are numbered in the order the text refers to them, whatever they are called in the file, and the text shows these numbers, such as ¹. With the cursor next to a number, **F4** shows the text of the footnote and lets you change it. Without any text, the reference is removed. This works in Markdown, AsciiDoc, and HTML files, and the text can contain markup such as `*italic*` in Markdown or `*bold*` in AsciiDoc. In HTML files, it is Markdown, too, unless the footnote contains something that only HTML has.
 
 A footnote with several paragraphs is applied with **Ctrl+S**, as **Enter** starts a new line there.
 
-In Markdown files, the text of new footnotes is saved in front of the next heading, or at the end of the document if there is none. Footnotes that are already in the file stay where they are. If nothing but a table refers to a footnote, it is shown as a paragraph.
+In Markdown and HTML files, the text of new footnotes is saved in front of the next heading, or at the end of the document if there is none. Footnotes that are already in the file stay where they are. A footnote is removed along with the last reference to it. One that nothing refers to in the file is kept, and is at the end of the list.
 
 #### To make an alert:
 

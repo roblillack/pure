@@ -50,6 +50,7 @@ pub fn terminal_theme() -> Theme {
         // Quote bars share the gray of the other structural marks.
         quote_bar_color: TERMINAL_GRAY,
         alert_colors: Some(TERMINAL_ALERTS),
+        footnote_color: Some(TERMINAL_GRAY),
         // No page gutter: classic Pure had none, and a heading's top margin
         // (below) supplies the gap when the document opens with one.
         // `padding_horizontal` is a baseline; the app overrides it per-frame with

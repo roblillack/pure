@@ -1758,8 +1758,8 @@ fn new_footnotes_go_before_the_next_heading() {
         add_footnote(app, "A *b*.");
         app.type_text(" x");
         add_footnote(app, "Second");
-        assert!(shows(app, "two[^] x[^]"), "{:#?}", app.buffer_lines());
-        assert!(!shows(app, "Second"));
+        assert!(shows(app, "two¹ x²"), "{:#?}", app.buffer_lines());
+        assert!(shows(app, "1. A b.") && shows(app, "2. Second"));
         app.ctrl('z');
         app.ctrl('y');
         app.key_with(KeyCode::End, KeyModifiers::CONTROL);
@@ -1767,18 +1767,19 @@ fn new_footnotes_go_before_the_next_heading() {
     });
     assert_eq!(
         saved,
-        "__One__\n\ntwo[^1] x[^2]\n\n[^1]: A *b*.\n[^2]: Second\n\n# Title\n\n\
+        "__One__\n\ntwo[^1] x[^2]\n\n[^1]: A _b_.\n[^2]: Second\n\n# Title\n\n\
          last[^3]\n\n[^3]: Third\n"
     );
 
     // More of them go to the ones that are there.
     let saved = edit_file("md", &saved, |app| {
-        assert!(!shows(app, "Second"));
+        assert!(shows(app, "2. Second"));
         add_footnote(app, "Fourth");
+        assert!(shows(app, "1. Fourth") && shows(app, "two² x³"));
     });
     assert_eq!(
         saved,
-        "**[^4]One**\n\ntwo[^1] x[^2]\n\n[^1]: A *b*.\n[^2]: Second\n[^4]: Fourth\n\n\
+        "**[^4]One**\n\ntwo[^1] x[^2]\n\n[^1]: A _b_.\n[^2]: Second\n[^4]: Fourth\n\n\
          # Title\n\nlast[^3]\n\n[^3]: Third\n"
     );
 }
@@ -1788,7 +1789,7 @@ fn footnotes_stay_where_they_are_in_the_file() {
     let source = "a[^x] b[^2]\n\n[^2]:  __Two__\n\n# Title\n\nc[^x]\n\n* d\n\n[^x]: X\n\n\
                   [^2]: again\n\n[^unused]: U\n";
     let saved = edit_file("md", source, |app| {
-        assert!(shows(app, "a[^] b[^]") && shows(app, "[^unused]: U"));
+        assert!(shows(app, "a¹ b²") && shows(app, "4. U"));
         app.type_text("z");
     });
     assert_eq!(saved, format!("z{source}"));
@@ -1819,9 +1820,12 @@ fn footnotes_can_be_changed_and_removed() {
     };
     let saved = edit_file("md", source, |app| {
         to_first(app);
-        assert!(status(app).contains("Footnote"), "{}", status(app));
+        assert!(!status(app).contains("Footnote"), "{}", status(app));
+        app.key(KeyCode::Left);
+        assert!(status(app).contains("Text > Footnote"), "{}", status(app));
+        app.key(KeyCode::Right);
         app.key(KeyCode::F(4));
-        assert!(shows(app, "One"));
+        assert!(shows(app, "│One"));
         app.type_text("!");
         app.key(KeyCode::Enter);
     });
@@ -1843,13 +1847,13 @@ fn footnotes_can_be_changed_and_removed() {
     let saved = edit_file("md", source, |app| {
         app.key(KeyCode::End);
         app.key(KeyCode::F(4));
-        assert!(shows(app, "Two") && shows(app, "More") && shows(app, "Ctrl+S"));
+        assert!(shows(app, "│Two") && shows(app, "│More") && shows(app, "Ctrl+S"));
         app.type_text("!");
         app.key(KeyCode::Enter);
         app.type_text("next");
         app.ctrl('s');
     });
-    assert_eq!(saved, source.replace("Two\n", "Two!\n    next\n"));
+    assert_eq!(saved, source.replace("Two\n", "Two! next\n"));
 
     // Nothing changes without an edit.
     let saved = edit_file("md", source, |app| {
@@ -1875,7 +1879,7 @@ fn footnotes_are_kept_in_other_formats() {
         html(&mut app)
     );
     let mut app = file_app("adoc", "a footnote:[The *text*]\n");
-    assert!(shows(&app, "a [^]"));
+    assert!(shows(&app, "a ¹"));
     assert!(
         html(&mut app).contains("The <b>text</b>"),
         "{}",
@@ -1999,22 +2003,23 @@ fn the_type_of_an_alert_is_not_text() {
 
 #[test]
 fn the_source_of_markup_can_be_edited() {
-    let mut app = markdown_app("a\n\n[^1]: One\n\n    Two\n");
-    app.key(KeyCode::Down);
+    let mut app = markdown_app("a\n\n<b>One\n\n<div>\nTwo\n</div>\n");
+    app.key_with(KeyCode::End, KeyModifiers::CONTROL);
     choose(&mut app, 'o', "Edit Markup...");
+    app.key(KeyCode::Down);
     app.key(KeyCode::End);
     app.type_text("!");
     app.ctrl('s');
-    assert_eq!(text(&app), "a\n\n[^1]: One!\n\n    Two\n");
+    assert_eq!(text(&app), "a\n\n<b>One\n\n<div>\nTwo!\n</div>\n");
     app.ctrl('z');
     assert!(!app.app.is_dirty());
 }
 
 #[test]
-fn footnotes_need_a_markdown_or_asciidoc_file() {
+fn files_that_cannot_keep_footnotes_get_none() {
     let mut app = app("text\n");
     app.key(KeyCode::F(4));
-    assert!(status(&app).contains("only possible in Markdown and AsciiDoc files"));
+    assert!(status(&app).contains("only possible in Markdown, AsciiDoc, and HTML files"));
     assert_eq!(text(&app), "text\n");
 }
 
@@ -2026,7 +2031,7 @@ fn asciidoc_footnotes_are_edited_in_a_dialog() {
 
     // Escape and no text leave everything as it is.
     let saved = edit_file("adoc", source, |app| {
-        assert!(shows(app, "x [^]") && shows(app, "[^] z [^]"));
+        assert!(shows(app, "x ¹") && shows(app, "² z ²"));
         app.key(KeyCode::End);
         app.key(KeyCode::F(4));
         app.type_text("x");
@@ -2035,15 +2040,15 @@ fn asciidoc_footnotes_are_edited_in_a_dialog() {
         assert!(!app.app.is_dirty());
         add_footnote(app, "See [a].");
         app.type_text("!");
-        assert!(shows(app, "One two.[^]!"));
+        assert!(shows(app, "One two.¹!"));
     });
-    assert_eq!(saved, format!("One two.footnote:[See [a\\].]!{rest}"));
+    assert_eq!(saved, format!("One two.footnote:[See [a&#93;.]!{rest}"));
     let changed = edit_file("adoc", &saved, |app| {
         app.key(KeyCode::End);
         app.key(KeyCode::Left);
         add_footnote(app, " B");
     });
-    assert_eq!(changed, format!("One two.footnote:[See [a\\]. B]!{rest}"));
+    assert_eq!(changed, format!("One two.footnote:[See [a&#93;. B]!{rest}"));
 
     // All references open the text, and the first one has it in the file.
     let saved = edit_file("adoc", source, |app| {
@@ -2064,13 +2069,194 @@ fn asciidoc_footnotes_are_edited_in_a_dialog() {
         )
     );
 
-    // Text that would break the file is not accepted.
+    // Text that would break the file is escaped.
     let saved = edit_file("adoc", "a\n", |app| {
         app.key(KeyCode::End);
-        add_footnote(app, "b\\");
+        add_footnote(app, "* b] https://example.com[c] d\\");
+        app.key(KeyCode::F(4));
+        assert!(
+            shows(app, "* b] https://example.com[c] d\\"),
+            "{:#?}",
+            app.buffer_lines()
+        );
+        app.key(KeyCode::Esc);
+    });
+    assert_eq!(
+        saved,
+        "afootnote:[* b&#93; https://example.com[c] d&#92;]\n"
+    );
+}
+
+#[test]
+fn asciidoc_paragraphs_with_footnotes_only_change_when_edited() {
+    // The footnotes have other numbers after each save.
+    let source = "One.\n\n__a__ footnote:[Same]  __b__\n\n__c__ footnote:[Same]  __d__\n";
+    let path = temp_file("adoc");
+    std::fs::write(&path, source).expect("write fixture");
+    let mut app = TestApp::with_app(80, 24, open(&path));
+    let save = |app: &mut TestApp| {
+        app.ctrl('s');
+        std::fs::read_to_string(&path).unwrap()
+    };
+    add_footnote(&mut app, "First");
+    let saved = save(&mut app);
+    assert_eq!(saved, format!("footnote:[First]{source}"));
+    app.type_text("x");
+    assert_eq!(save(&mut app), saved.replace("]One", "]xOne"));
+    app.ctrl('z');
+    app.ctrl('z');
+    assert_eq!(save(&mut app), source);
+    let _ = std::fs::remove_file(&path);
+}
+
+#[test]
+fn footnotes_can_contain_anything() {
+    for source in [
+        "a[^1]\n\n[^1]: b\n\n    - c\n    - d\n",
+        "a[^1]\n\n[^1]:\n    > b\n",
+        "a[^1]\n\n[^1]: b\n\n    | c |\n    |---|\n    | d |\n\ne\n",
+        "a[^1]\n\n[^1]: - b\n",
+    ] {
+        let saved = edit_file("md", source, |app| {
+            assert!(shows(app, "a¹"));
+            app.type_text("x");
+        });
+        assert_eq!(saved, format!("x{source}"));
+    }
+    let source = "a[^1]\n\n[^1]: b[^2]\n\n    - c\n\n[^2]: d\n";
+    let saved = edit_file("md", source, |app| {
+        app.key(KeyCode::End);
+        app.key(KeyCode::F(4));
+        assert!(shows(app, "│b[^2]") && shows(app, "│- c"));
+        app.key_with(KeyCode::End, KeyModifiers::CONTROL);
+        app.key(KeyCode::Down);
+        app.key(KeyCode::Down);
+        app.key(KeyCode::End);
+        app.type_text("!");
+        app.ctrl('s');
+    });
+    assert_eq!(saved, source.replace("- c", "- c!"));
+
+    // No footnotes in footnotes, and no half of a code block.
+    let saved = edit_file("md", "a\n", |app| {
+        app.key(KeyCode::F(4));
+        app.type_text("[^9]: b");
+        app.key(KeyCode::Enter);
         assert!(status(app).contains("not possible"), "{}", status(app));
-        app.key(KeyCode::Backspace);
+        app.key(KeyCode::Home);
+        app.type_text("x ");
         app.key(KeyCode::Enter);
     });
-    assert_eq!(saved, "afootnote:[b]\n");
+    assert_eq!(saved, "[^1]a\n\n[^1]: x \\[^9\\]: b\n");
+}
+
+#[test]
+fn footnotes_in_lists_and_quotes_stay_there() {
+    let source = "> a __b__[^1]\n>\n> [^1]: b\n\n* c[^2]\n\n  [^2]:  __d__\n* [^3]: e\n* f[^3]\n\n\
+                  Term\n: g[^4]\n\n  [^4]: h\n";
+    let saved = edit_file("md", source, |app| {
+        app.key_with(KeyCode::End, KeyModifiers::CONTROL);
+        app.key(KeyCode::Enter);
+        app.key(KeyCode::Enter);
+        app.type_text("end");
+    });
+    assert!(saved.starts_with(source), "{saved}");
+    let saved = edit_file("md", source, |app| {
+        app.type_text("x");
+        app.key(KeyCode::Down);
+        app.key(KeyCode::Home);
+        app.type_text("y");
+    });
+    assert_eq!(
+        saved,
+        source.replace("a __b__", "xa **b**").replace("c[", "yc[")
+    );
+}
+
+#[test]
+fn footnotes_are_removed_with_the_last_reference() {
+    let source = "a[^1]b[^2]\n\n[^1]: c\n\n[^2]: d\n\n[^x]: unused\n";
+    let saved = edit_file("md", source, |app| {
+        app.key(KeyCode::Delete);
+        app.key(KeyCode::Delete);
+    });
+    assert_eq!(saved, "b[^2]\n\n[^2]: d\n\n[^x]: unused\n");
+
+    // Cut and paste brings it back, and so does undo.
+    let saved = edit_file("md", source, |app| {
+        app.key_with(KeyCode::Right, KeyModifiers::SHIFT);
+        app.key_with(KeyCode::Right, KeyModifiers::SHIFT);
+        app.ctrl('x');
+        app.key(KeyCode::End);
+        app.ctrl('v');
+    });
+    assert_eq!(saved, source.replace("a[^1]b[^2]", "b[^2]a[^1]"));
+    let mut app = markdown_app(source);
+    app.key(KeyCode::Delete);
+    app.key(KeyCode::Delete);
+    app.ctrl('z');
+    app.ctrl('z');
+    assert!(!app.app.is_dirty());
+}
+
+#[test]
+fn html_files_have_footnotes() {
+    let source = "<p>One</p>\n<P>Two\n</P>\n<h2>Title</h2>\n";
+    let saved = edit_file("html", source, |app| {
+        app.key(KeyCode::End);
+        add_footnote(app, "A *b*.");
+    });
+    assert!(saved.contains("<P>Two\n</P>"), "{saved}");
+    let place = saved.find("<aside class=\"footnote\"").expect("a footnote");
+    assert!(place > saved.find("Two").unwrap() && place < saved.find("Title").unwrap());
+    assert!(saved.contains("<p>A <i>b</i>.</p>"), "{saved}");
+
+    let changed = edit_file("html", &saved, |app| {
+        assert!(shows(app, "One¹") && shows(app, "1. A b."));
+        app.key(KeyCode::End);
+        app.key(KeyCode::F(4));
+        assert!(shows(app, "A _b_."), "{:#?}", app.buffer_lines());
+        app.type_text("!");
+        app.key(KeyCode::Enter);
+    });
+    assert_eq!(changed, saved.replace("</i>.", "</i>.!"));
+}
+
+#[test]
+fn footnotes_are_shown_below_the_text() {
+    let source = format!(
+        "{}last[^1]\n\n[^1]: Some *text*\n\n    - item\n",
+        "word\n\n".repeat(30)
+    );
+    let mut app = markdown_app(&source);
+    assert!(!shows(&app, "Some text"));
+    app.key_with(KeyCode::End, KeyModifiers::CONTROL);
+    let lines = app.buffer_lines();
+    let row = |text: &str| lines.iter().position(|line| line.contains(text));
+    let last = row("last¹").expect("the last line of the text");
+    assert!(row("1. Some text").expect("the footnote") > last);
+    assert!(row("• item").is_some(), "{lines:#?}");
+
+    // The cursor can't get there.
+    let cursor = app.app.cursor();
+    app.key(KeyCode::Down);
+    app.key(KeyCode::Right);
+    assert_eq!(app.app.cursor(), cursor);
+    app.click(6, row("Some text").unwrap() as u16);
+    app.type_text("!");
+    let saved = text(&app);
+    assert!(saved.contains("[^1]: Some _text_\n"), "{saved}");
+    assert!(!app.buffer_lines().iter().any(|line| line.contains("te!xt")));
+}
+
+#[test]
+fn the_footnote_at_the_cursor_is_edited() {
+    let mut app = markdown_app("a[^1][^2]\n\n[^1]: One\n[^2]: Two\n");
+    app.key(KeyCode::Right);
+    for text in ["│One", "│Two", "│Two"] {
+        app.key(KeyCode::F(4));
+        assert!(shows(&app, text), "{:#?}", app.buffer_lines());
+        app.key(KeyCode::Esc);
+        app.key(KeyCode::Right);
+    }
 }

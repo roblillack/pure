@@ -10,6 +10,7 @@
 //! window chrome (status bar, scrollbar, menus, dialogs), and file I/O.
 
 use std::{
+    collections::HashSet,
     fs, io,
     path::{Path, PathBuf},
     time::{Duration, Instant},
@@ -42,7 +43,7 @@ use rutle::{
     Renderer as StructuredRichDisplay, TextStyle, UndoKind, tree_walk,
 };
 use tdoc::ftml::{Writer, parse};
-use tdoc::inline::SourceFormat;
+
 use tdoc::metadata::Metadata;
 use tdoc::{
     AlertKind, Document, InlineStyle, ParagraphType, SourceDocument, asciidoc, gemini, html,
@@ -166,15 +167,11 @@ fn parse_document(
         DocumentFormat::Ftml => parse(content)?,
         DocumentFormat::Markdown => {
             let source = markdown::parse_with_source(content)?;
-            let mut document = source.document().clone();
-            footnotes::collapse(&mut document);
-            return Ok((document, Some(source)));
+            return Ok((source.document().clone(), Some(source)));
         }
         DocumentFormat::AsciiDoc => {
             let source = asciidoc::parse_with_source(content)?;
-            let mut document = source.document().clone();
-            footnotes::collapse(&mut document);
-            return Ok((document, Some(source)));
+            return Ok((source.document().clone(), Some(source)));
         }
         DocumentFormat::Html => {
             let source = html::parse_with_source(content)?;
@@ -195,13 +192,15 @@ fn serialize_document(
     source: Option<&SourceDocument>,
 ) -> tdoc::Result<Vec<u8>> {
     let mut out = Vec::new();
-    let source_format = match format {
-        DocumentFormat::Markdown => SourceFormat::Markdown,
-        DocumentFormat::AsciiDoc => SourceFormat::AsciiDoc,
-        _ => SourceFormat::Html,
-    };
     let original = source.map(SourceDocument::document);
-    let document = &footnotes::expand(document, source_format, original);
+    let document = &match (format, original) {
+        // Footnotes are in the text there, so their place in the document doesn't matter.
+        (DocumentFormat::AsciiDoc, Some(original)) => {
+            footnotes::with_original_labels(document, original)
+        }
+        (DocumentFormat::AsciiDoc, None) => document.clone(),
+        _ => footnotes::put_back(document, original),
+    };
     match (format, source) {
         (DocumentFormat::Ftml, _) => out = Writer::new().write_to_string(document)?.into_bytes(),
         (DocumentFormat::Markdown, source) => {
@@ -883,6 +882,7 @@ fn style_labels(style: TextStyle) -> impl Iterator<Item = &'static str> {
 /// Inserts a fragment into the heading at the cursor. `insert_document` always
 /// splits headings, so let the first paragraph flow into the text here.
 fn paste_into_heading(editor: &mut Editor, mut fragment: Document) -> EditResult {
+    editor.adopt_footnotes(&mut fragment);
     let flows = match &fragment.paragraphs[..] {
         [] => return Ok(()),
         [only] => !matches!(
@@ -1088,6 +1088,9 @@ pub struct App {
     /// The footnote whose text is in the markup dialog. It is a new one without
     /// `markup_edit`.
     footnote_edit: Option<Footnote>,
+    /// The footnotes that nothing referred to when the document was opened. They are
+    /// kept, while others are removed along with the last reference.
+    unused_footnotes: HashSet<String>,
     markup_dialog: Option<MarkupDialog>,
     /// Keeps unsaved changes, if set.
     recovery: Option<Recovery>,
@@ -1151,6 +1154,7 @@ impl App {
         display.set_cursor_visible(false);
         display.editor_mut().set_document(document);
         let saved_document = display.editor().document().clone();
+        let unused_footnotes = rutle::footnotes::unused(&saved_document);
 
         Self {
             display,
@@ -1176,6 +1180,7 @@ impl App {
             table_dialog: None,
             markup_edit: None,
             footnote_edit: None,
+            unused_footnotes,
             markup_dialog: None,
             recovery: None,
             leftover: None,
@@ -1358,6 +1363,8 @@ impl App {
     }
 
     fn after_edit(&mut self, kind: UndoKind) {
+        let document = self.display.editor_mut().document_mut();
+        footnotes::remove_unused(document, &self.unused_footnotes);
         self.display
             .editor_mut()
             .commit_undo_step(kind, Instant::now());
@@ -1499,7 +1506,7 @@ impl App {
                 self.typing_style = Some((cursor, TextStyle::plain()));
                 return;
             }
-            InlineStyle::Link => return,
+            InlineStyle::Link | InlineStyle::Footnote => return,
         };
         *flag = !*flag;
         self.typing_style = Some((cursor, typing));
@@ -1519,7 +1526,7 @@ impl App {
             InlineStyle::Highlight => editor.toggle_highlight(),
             InlineStyle::Strike => editor.toggle_strikethrough(),
             InlineStyle::None => editor.clear_formatting(),
-            InlineStyle::Link => Ok(()),
+            InlineStyle::Link | InlineStyle::Footnote => Ok(()),
         };
         if result.is_ok() {
             self.after_edit(UndoKind::Other);
@@ -1561,10 +1568,13 @@ impl App {
             // The cursor's paragraph becomes the first item's *term*; the engine
             // wraps the whole selected range into one `<dl>`.
             ParagraphType::DefinitionList => BlockType::DefinitionTerm { depth: 0 },
-            // Neither is reachable as a paragraph *type*: a table has no inline
-            // form to convert text into, and a rule holds no text at all (it is
-            // inserted as its own block from the Insert menu instead).
-            ParagraphType::Table | ParagraphType::HorizontalRule => return,
+            // None of these is reachable as a paragraph *type*: a table has no inline
+            // form to convert text into, a rule holds no text at all (it is inserted
+            // as its own block from the Insert menu instead), and a footnote has a
+            // dialog.
+            ParagraphType::Table | ParagraphType::HorizontalRule | ParagraphType::Footnote => {
+                return;
+            }
         };
         if self.display.editor_mut().set_block_type(block).is_ok() {
             self.after_edit(UndoKind::Other);
@@ -2332,35 +2342,35 @@ impl App {
         }
     }
 
-    fn go_to_or_insert_footnote(&mut self) {
-        let is_asciidoc = self.document_format == DocumentFormat::AsciiDoc;
-        if !is_asciidoc && self.document_format != DocumentFormat::Markdown {
-            self.status("Footnotes are only possible in Markdown and AsciiDoc files");
+    /// Call after another document was opened.
+    fn find_unused_footnotes(&mut self) {
+        self.unused_footnotes = rutle::footnotes::unused(self.display.editor().document());
+    }
+
+    /// Edit the footnote at the cursor, or a new one.
+    fn open_footnote_dialog(&mut self) {
+        let format = self.document_format;
+        // The other formats save footnotes as paragraphs.
+        if !matches!(
+            format,
+            DocumentFormat::Markdown | DocumentFormat::AsciiDoc | DocumentFormat::Html
+        ) {
+            self.status("Footnotes are only possible in Markdown, AsciiDoc, and HTML files");
             return;
         }
-        if !markup::accepts_units(self.display.editor()) {
+        let editor = self.display.editor();
+        if !markup::accepts_units(editor) {
             self.status("There can be no footnote here");
             return;
         }
-        let editor = self.display.editor_mut();
-        let has_selection = editor.selection().is_some();
-        let unit = markup::unit_at_cursor(editor)
-            .filter(|_| !has_selection)
-            .and_then(|unit| Some((unit.footnote()?, unit)));
-        if let Some((footnote, unit)) = unit {
-            self.markup_edit = Some((editor.cursor().path, unit));
-            self.open_footnote_dialog(footnote);
-        } else if !has_selection && markup::go_to_footnote(editor) {
-            self.follow_cursor = true;
-        } else if is_asciidoc {
-            self.open_footnote_dialog(Footnote::new(SourceFormat::AsciiDoc, "", ""));
-        } else {
-            let name = markup::next_footnote_name(editor.document());
-            self.open_footnote_dialog(Footnote::new(SourceFormat::Markdown, &name, ""));
-        }
-    }
-
-    fn open_footnote_dialog(&mut self, footnote: Footnote) {
+        let unit = markup::unit_at_cursor(editor).filter(|_| editor.selection().is_none());
+        let document = editor.document();
+        let label = unit.as_ref().and_then(|unit| unit.footnote.clone());
+        self.markup_edit = unit
+            .filter(|_| label.is_some())
+            .map(|unit| (editor.cursor().path, unit));
+        let label = label.unwrap_or_else(|| rutle::footnotes::next_label(document));
+        let footnote = Footnote::of(document, &label, format);
         let mut dialog = MarkupDialog::new(&footnote.text);
         dialog.move_line_end();
         self.markup_dialog = Some(dialog);
@@ -2377,22 +2387,36 @@ impl App {
         let (Some(dialog), Some(old)) = (&self.markup_dialog, &self.footnote_edit) else {
             return;
         };
-        let footnote = Footnote::new(old.format, &old.name, dialog.text().trim());
-        let is_unchanged = footnote == *old;
-        if !is_unchanged && !footnote.text.is_empty() && !footnote.is_valid() {
-            self.status("This text is not possible in a footnote");
-            return;
-        }
-        let edit = self.markup_edit.take();
-        self.close_markup_dialog();
-        if is_unchanged {
+        let mut footnote = old.clone();
+        footnote.text = dialog.text().trim().to_string();
+        if footnote == *old {
+            self.close_markup_dialog();
             return;
         }
         let editor = self.display.editor_mut();
-        match edit {
-            Some((path, unit)) => markup::set_footnote(editor, &path, &unit, &footnote),
-            None => markup::insert_unit(editor, &footnote.to_span()),
+        let content = if footnote.text.is_empty() {
+            None
+        } else if let Some(content) = footnote.parse(editor.document()) {
+            Some(content)
+        } else {
+            self.status("This text is not possible in a footnote");
+            return;
+        };
+        match (content, self.markup_edit.take()) {
+            (Some(content), edit) => {
+                if edit.is_none() {
+                    markup::insert_unit(editor, &tdoc::Span::new_footnote(&footnote.label));
+                }
+                let document = editor.document_mut();
+                rutle::footnotes::set_content(document, &footnote.label, content);
+                editor.after_external_change();
+            }
+            (None, Some((path, unit))) => {
+                markup::replace_unit(editor, &path, &unit.range, None);
+            }
+            (None, None) => {}
         }
+        self.close_markup_dialog();
         self.after_edit(UndoKind::Other);
     }
 
@@ -2446,8 +2470,8 @@ impl App {
             self.status("There is no markup at the cursor");
             return;
         };
-        if unit.footnote().is_some() {
-            self.go_to_or_insert_footnote();
+        if unit.footnote.is_some() {
+            self.open_footnote_dialog();
             return;
         }
         self.markup_dialog = Some(MarkupDialog::new(&unit.source));
@@ -2841,7 +2865,7 @@ impl App {
             AppAction::InsertLineBreak => self.insert_line_break(),
             AppAction::InsertSiblingParagraph => self.insert_continuation(),
             AppAction::InsertHorizontalRule => self.insert_horizontal_rule(),
-            AppAction::Footnote => self.go_to_or_insert_footnote(),
+            AppAction::Footnote => self.open_footnote_dialog(),
             AppAction::Alert => self.open_alert_menu(),
             AppAction::EditMarkup => self.edit_markup(),
             AppAction::Table => self.open_table_dialog(),
@@ -2896,6 +2920,7 @@ impl App {
                 *editor.document_mut() = document;
                 editor.after_external_change();
                 editor.set_cursor(DocumentPosition::at(TreePath::root(0), 0));
+                self.find_unused_footnotes();
                 self.after_edit(UndoKind::Other);
                 self.status("Recovered the unsaved changes");
             }
@@ -3026,6 +3051,7 @@ impl App {
         content: Option<String>,
     ) {
         self.display.editor_mut().set_document(document);
+        self.find_unused_footnotes();
         self.display.set_scroll(0);
         self.file_path = path;
         self.document_format = format;
@@ -3401,7 +3427,7 @@ impl App {
         // after the last), mirroring `rutle`'s classic spacing model.
         let mut leading: Vec<i32> = Vec::with_capacity(doc.paragraphs.len());
         let mut prev_bottom = 0i32;
-        for (i, p) in doc.paragraphs.iter().enumerate() {
+        for (i, p) in shown_paragraphs(doc).enumerate() {
             let (top, bottom) = classic_block_margins(p.paragraph_type());
             let base_gap = if i > 0 { 1 } else { 0 };
             leading.push(base_gap.max(prev_bottom).max(top));
@@ -3467,10 +3493,7 @@ impl App {
                 crumbs.extend(style_labels(style).map(String::from));
             }
             None => {
-                let unit = markup::unit_at_cursor(self.display.editor());
-                let markup = unit.map_or("Markup", |unit| unit.label());
-                let label = |label| if label == "Markup" { markup } else { label };
-                crumbs.extend(inline.into_iter().map(label).map(String::from));
+                crumbs.extend(inline.into_iter().map(String::from));
             }
         }
         let block_part = if crumbs.is_empty() {
@@ -4537,7 +4560,7 @@ impl App {
             (KeyCode::Char('k'), true, _) => self.open_link_dialog(),
             (KeyCode::Char('f'), true, _) => self.open_find_bar(),
             (KeyCode::F(2), _, _) => self.open_table_dialog(),
-            (KeyCode::F(4), _, _) => self.go_to_or_insert_footnote(),
+            (KeyCode::F(4), _, _) => self.open_footnote_dialog(),
             (KeyCode::F(3), _, _) => self.find_again(!shift),
             (KeyCode::Char('g'), true, _) => self.open_outline(),
             // Reveal codes (the View menu lists F9 as the accelerator).
@@ -5293,6 +5316,12 @@ fn classic_block_margins(pt: ParagraphType) -> (i32, i32) {
     }
 }
 
+/// All paragraphs except for footnotes.
+fn shown_paragraphs(doc: &Document) -> impl Iterator<Item = &tdoc::Paragraph> {
+    let paragraphs = doc.paragraphs.iter();
+    paragraphs.filter(|paragraph| paragraph.footnote_label().is_none())
+}
+
 /// Count words across the whole document (content, list entries, checklist
 /// items and nested children), matching classic Pure's status-bar word count.
 fn count_words(doc: &Document) -> usize {
@@ -5300,7 +5329,10 @@ fn count_words(doc: &Document) -> usize {
     fn words_in_spans(spans: &[tdoc::Span]) -> usize {
         fn push_text(spans: &[tdoc::Span], text: &mut String) {
             for span in spans {
-                text.push_str(&span.text);
+                // That would be the label of the footnote.
+                if span.style != InlineStyle::Footnote {
+                    text.push_str(&span.text);
+                }
                 push_text(&span.children, text);
             }
         }
@@ -5356,7 +5388,7 @@ fn count_words(doc: &Document) -> usize {
             .sum();
         content + children + entries + checklist + definitions + table
     }
-    doc.paragraphs.iter().map(words_in_paragraph).sum()
+    shown_paragraphs(doc).map(words_in_paragraph).sum()
 }
 
 #[cfg(test)]
