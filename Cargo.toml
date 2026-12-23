@@ -56,14 +56,10 @@ toml = "0.8"
 html-escape = "0.2"
 tdoc = { version = "0.13.0", default-features = false, features = ["markdown", "asciidoc"] }
 # Shared structured-editor/layout core (rutle).
-rutle = "0.7.0-beta.5"
+rutle = "0.7.0"
 unicode-segmentation = "1.12"
 unicode-width = "0.2.0"
 terminal-colorsaurus = "1.0.3"
-
-# Until there is a release of rutle after 0.7.0-beta.5.
-[patch.crates-io]
-rutle = { git = "https://github.com/roblillack/rutle", rev = "5a3a3bb81912a80c47d48c667e7f6609841483c8" }
 
 [dev-dependencies]
 gif = "0.14"
