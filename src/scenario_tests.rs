@@ -2570,16 +2570,19 @@ fn images_in_links_can_be_edited() {
     // The positions are: in front of the link, in the link, then in the image.
     for (source, moves, title) in [
         ("[![cat](b.png)](c)\n", 0, "Edit Link"),
-        ("[![cat](b.png)](c)\n", 1, "Edit Image"),
+        ("[![cat](b.png)](c)\n", 1, "Edit Link"),
         ("[![cat](b.png)](c)\n", 2, "Edit Image"),
         ("[![cat](b.png)](c)\n", 5, "Edit Image"),
-        ("[![cat](b.png)](c)\n", 6, "Edit Image"),
+        ("[![cat](b.png)](c)\n", 6, "Edit Link"),
         ("[![cat](b.png)](c)\n", 7, "Edit Link"),
         ("[![](b.png)](c)\n", 0, "Edit Link"),
         ("[![](b.png)](c)\n", 1, "Edit Image"),
-        ("[![](b.png)](c)\n", 2, "Edit Image"),
+        ("[![](b.png)](c)\n", 2, "Edit Link"),
         ("[![](b.png)](c)\n", 3, "Edit Link"),
         ("[x![](b.png)y](c)\n", 2, "Edit Image"),
+        ("[x![](b.png)y](c)\n", 3, "Edit Link"),
+        ("[x![cat](b.png)y](c)\n", 2, "Edit Link"),
+        ("[x![cat](b.png)y](c)\n", 3, "Edit Image"),
         ("[xx![](b.png)y](c)\n", 2, "Edit Link"),
     ] {
         for reveal_codes in [false, true] {
@@ -2599,12 +2602,29 @@ fn images_in_links_can_be_edited() {
     press_times(&mut app, KeyCode::Right, 5);
     app.type_text("s");
     assert_eq!(saved(&mut app), "[![cats](b.png)](c)\n");
-    let mut app = markdown_app("[![cat](b.png)](c)\n");
-    app.ctrl('k');
-    app.key(KeyCode::Tab);
-    app.type_text("d");
-    app.key(KeyCode::Enter);
-    assert_eq!(saved(&mut app), "[![cat](b.png)](cd)\n");
+    // In front of the link, at both ends in it, and behind it.
+    for moves in [0, 1, 6, 7] {
+        let mut app = markdown_app("[![cat](b.png)](c)\n");
+        press_times(&mut app, KeyCode::Right, moves);
+        app.ctrl('k');
+        app.key(KeyCode::Tab);
+        app.type_text("d");
+        app.key(KeyCode::Enter);
+        assert_eq!(saved(&mut app), "[![cat](b.png)](cd)\n", "{moves}");
+    }
+    // Next to another link. There is only one position between them, in the first one.
+    for (moves, expected) in [
+        (6, "[![cat](b.png)](cd)[![dog](e.png)](f)\n"),
+        (11, "[![cat](b.png)](c)[![dog](e.png)](fd)\n"),
+    ] {
+        let mut app = markdown_app("[![cat](b.png)](c)[![dog](e.png)](f)\n");
+        press_times(&mut app, KeyCode::Right, moves);
+        app.ctrl('k');
+        app.key(KeyCode::Tab);
+        app.type_text("d");
+        app.key(KeyCode::Enter);
+        assert_eq!(saved(&mut app), expected, "{moves}");
+    }
 }
 
 #[test]
@@ -2733,6 +2753,8 @@ fn the_cursor_stays_in_the_link_when_the_image_changes() {
     let mut app = markdown_app("[![a](b.png)](c)\n");
     press_times(&mut app, KeyCode::Right, 3);
     app.key(KeyCode::Backspace);
+    // Without a text, the image is just an icon, and the cursor is behind it.
+    app.key(KeyCode::Left);
     app.ctrl('k');
     assert!(screen_contains(&app, "Edit Image"));
     app.type_text("new");

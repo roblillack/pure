@@ -1428,7 +1428,7 @@ Choose **Image...** from the Insert menu, and enter the path or URL of the image
 
 The text can be edited, selected, copied, and pasted like any other. The image is highlighted while the cursor is in it, and keeps growing when you type at its end. Press **→** once more to continue behind it. Deleting the **▣** removes the whole image.
 
-To change the path, or to add a text to an image that has none, move the cursor to the image and press **Ctrl+K**. If the image is inside of a link, there is one position in front of the link and another one in the link, right next to the image, and the same goes for the end. The status bar shows which one you are at: **Ctrl+K** edits the link from the outside, and the image from the inside. Text you type goes to that side as well. This works for all links: press **→** at the end of the text to get out of the link, or type to extend it. **End** always goes behind the link.
+To change the path, or to add a text to an image that has none, move the cursor to the image and press **Ctrl+K**. If the image is inside of a link, there is one position in front of the link and another one in the link, right next to the image, and the same goes for the end. The status bar shows where you are: **Ctrl+K** edits the image if it says **Link > Image**, and the link if it says just **Link**, or when you are right outside of the link. Text you type goes to that side as well. This works for all links: press **→** at the end of the text to get out of the link, or type to extend it. **End** always goes behind the link.
 
 #### To add a footnote:
 

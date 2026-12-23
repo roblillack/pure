@@ -586,8 +586,6 @@ pub struct Place {
     range: Range<usize>,
     /// Where the text is. There is none if the image is just an icon.
     text: Option<Range<usize>>,
-    /// Where the link around it is.
-    link: Option<Range<usize>>,
     pub image: Image,
 }
 
@@ -623,13 +621,6 @@ fn places(document: &Document, path: &TreePath) -> Vec<Place> {
         let Some(span) = piece.raw().filter(|span| is_image(span)) else {
             continue;
         };
-        let link = piece.link_number().map(|number| {
-            let mut parts = pieces
-                .iter()
-                .filter(|piece| piece.link_number() == Some(number));
-            let start = parts.next().map_or(piece.offset, |part| part.offset);
-            start..parts.next_back().unwrap_or(piece).end()
-        });
         let mut range = piece.offset..piece.end();
         let mut text = None;
         let mut alt = String::new();
@@ -650,7 +641,6 @@ fn places(document: &Document, path: &TreePath) -> Vec<Place> {
             path: path.clone(),
             range,
             text,
-            link,
             image: Image {
                 alt,
                 target: span.link_target.clone().unwrap_or_default(),
@@ -716,55 +706,21 @@ pub fn inline_labels(editor: &Editor) -> Vec<&'static str> {
     labels
 }
 
-/// The image the cursor is in, or the one next to it if both are in the same link.
-/// At the edge of a link, there is a position inside of it and one outside.
+/// The image the cursor is in, or the one it is on if that is just an icon. This is
+/// the image that `inline_labels` names.
 pub fn image_to_edit(editor: &Editor) -> Option<Place> {
     let around = image_around_cursor(editor);
     if around.is_some() || editor.selection().is_some() {
         return around;
     }
-    let cursor = editor.cursor();
-    let offset = cursor.offset;
-    let count_styles = |at_end: bool| {
-        // The names of the styles in front of the cursor.
-        let pieces = pieces_of(&tree_walk::leaf_inline(editor.document(), &cursor.path));
-        let piece = pieces.into_iter().find(|piece| piece.end() == offset);
-        let style = piece
-            .filter(|piece| at_end || piece.link.is_none())
-            .map_or(TextStyle::plain(), |piece| piece.style());
-        let flags = [
-            style.bold,
-            style.italic,
-            style.underline,
-            style.strikethrough,
-            style.highlight,
-            style.code,
-        ];
-        flags.into_iter().filter(|flag| *flag).count()
-    };
-    let is_inside = |link: &Range<usize>| {
-        // With reveal codes, the tags of other styles come before the one of the
-        // link. Each is a position of its own.
-        let stop = editor.cursor_reveal_stop();
-        if offset == link.start {
-            if editor.reveal_codes() {
-                stop > count_styles(false)
-            } else {
-                editor.cursor_affinity() == Affinity::Right
-            }
-        } else if offset == link.end {
-            if editor.reveal_codes() {
-                stop <= count_styles(true)
-            } else {
-                editor.cursor_affinity() == Affinity::Left
-            }
-        } else {
-            true
-        }
-    };
+    // At the edge of a link, there is a position inside of it and one outside.
+    if !inline_labels(editor).contains(&"Image") {
+        return None;
+    }
+    let offset = editor.cursor().offset;
     places_near_cursor(editor)
         .into_iter()
-        .find(|place| place.touches(offset) && place.link.as_ref().is_some_and(is_inside))
+        .find(|place| place.range.start == offset && place.text.is_none())
 }
 
 /// Finds out what to know to draw the images.
