@@ -91,7 +91,7 @@
 <rect x="0" y="260" width="10" height="20" fill="#000000"/>
 <text x="0" y="275" fill="#e5e5e5" textLength="10" lengthAdjust="spacingAndGlyphs" xml:space="preserve">│</text>
 <rect x="10" y="260" width="700" height="20" fill="#000000"/>
-<text x="10" y="275" fill="#666666" textLength="700" lengthAdjust="spacingAndGlyphs" xml:space="preserve">Tab, Up/Down: other cell   Ctrl+S: apply   Esc: cancel                </text>
+<text x="10" y="275" fill="#666666" textLength="700" lengthAdjust="spacingAndGlyphs" xml:space="preserve">Tab, Up/Down: other cell   Ctrl+L: align   Ctrl+S: apply   Esc: cancel</text>
 <rect x="710" y="260" width="10" height="20" fill="#000000"/>
 <text x="710" y="275" fill="#e5e5e5" textLength="10" lengthAdjust="spacingAndGlyphs" xml:space="preserve">│</text>
 <rect x="0" y="280" width="720" height="20" fill="#000000"/>

@@ -171,6 +171,25 @@ impl TableDialog {
         (self.row, self.column)
     }
 
+    /// How a column is aligned. As when saving, the first cell that has an
+    /// alignment decides.
+    pub fn alignment(&self, column: usize) -> Option<Alignment> {
+        self.rows.iter().find_map(|row| row[column].alignment)
+    }
+
+    /// Switch the selected column to the next alignment: none, left, center, right.
+    pub fn cycle_alignment(&mut self) {
+        let next = match self.alignment(self.column) {
+            None => Some(Alignment::Left),
+            Some(Alignment::Left) => Some(Alignment::Center),
+            Some(Alignment::Center) => Some(Alignment::Right),
+            Some(Alignment::Right) => None,
+        };
+        for row in &mut self.rows {
+            row[self.column].alignment = next;
+        }
+    }
+
     fn select(&mut self, row: usize, column: usize) {
         self.row = row.min(self.rows.len() - 1);
         self.column = column.min(self.rows[0].len() - 1);
@@ -345,6 +364,24 @@ mod tests {
         dialog.previous_cell();
         dialog.remove_column();
         assert_eq!(dialog.rows()[0].cells[0].alignment, None);
+    }
+
+    #[test]
+    fn alignments_are_switched_for_the_whole_column() {
+        let mut dialog = dialog(TABLE);
+        dialog.next_cell();
+        for expected in [
+            Some(Alignment::Left),
+            Some(Alignment::Center),
+            Some(Alignment::Right),
+            None,
+        ] {
+            dialog.cycle_alignment();
+            for row in dialog.rows() {
+                assert_eq!(row.cells[0].alignment, None);
+                assert_eq!(row.cells[1].alignment, expected);
+            }
+        }
     }
 
     #[test]

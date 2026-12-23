@@ -1988,6 +1988,10 @@ A table is highlighted while the cursor is on it. Its text cannot be typed into 
 
 **Ctrl+K** - Delete the column
 
+#### To align a column:
+
+Press **Ctrl+L** to switch the column of the cell between no alignment, left, center, and right. The dialog shows the current one in its top right corner. This is only possible in Markdown files, as the other formats don't save the alignment.
+
 #### To delete a table:
 
 Move the cursor to the table and press **Delete**, or press **Backspace** at the start of the paragraph below it. A table behaves like a paragraph with a single character, so **Backspace** on the table itself deletes the last character of the paragraph above, or that paragraph if it is empty.
