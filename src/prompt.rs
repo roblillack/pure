@@ -9,6 +9,8 @@ pub enum PromptAction {
     SaveAndQuit,
     DiscardAndQuit,
     Overwrite,
+    Recover,
+    DiscardRecovery,
     Cancel,
 }
 
@@ -30,6 +32,12 @@ const QUIT_BUTTONS: &[PromptButton] = &[
 const OVERWRITE_BUTTONS: &[PromptButton] = &[
     button("Overwrite", PromptAction::Overwrite),
     button("Cancel", PromptAction::Cancel),
+];
+
+const RECOVER_BUTTONS: &[PromptButton] = &[
+    button("Recover", PromptAction::Recover),
+    button("Discard", PromptAction::DiscardRecovery),
+    button("Later", PromptAction::Cancel),
 ];
 
 pub struct PromptState {
@@ -58,6 +66,16 @@ impl PromptState {
             buttons: OVERWRITE_BUTTONS,
             // Pressing Enter without looking must not lose anything.
             focus: 1,
+        }
+    }
+
+    /// Ask what to do with the changes a previous session left behind.
+    pub fn recover(document: &str) -> Self {
+        Self {
+            title: "Unsaved Changes Found",
+            message: format!("Pure ended before {document} was saved. Recover the changes?"),
+            buttons: RECOVER_BUTTONS,
+            focus: 0,
         }
     }
 

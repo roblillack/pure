@@ -23,6 +23,7 @@ use ratatui::{Terminal, backend::CrosstermBackend};
 
 use pure_tui::app::{App, DocumentFormat, LoadedDocument, load_document};
 use pure_tui::config::Config;
+use pure_tui::recovery::Recovery;
 use tdoc::Document;
 use terminal_colorsaurus::{QueryOptions, background_color};
 
@@ -95,6 +96,9 @@ fn run(path: Option<PathBuf>) -> Result<()> {
     app.set_source(loaded.source);
     app.set_file_content(loaded.content);
     app.set_config(Config::load());
+    if let Some(directory) = Recovery::default_directory() {
+        app.set_recovery(Recovery::new(directory));
+    }
 
     // Terminals that don't answer are taken for dark ones.
     if let Ok(color) = background_color(QueryOptions::default()) {
@@ -127,6 +131,7 @@ fn run(path: Option<PathBuf>) -> Result<()> {
     terminal.clear().ok();
 
     let res = run_app(&mut terminal, &mut app).context("application error");
+    app.finish();
 
     disable_raw_mode().ok();
     if keyboard_enhanced {

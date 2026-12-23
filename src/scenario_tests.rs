@@ -18,6 +18,7 @@ use tdoc::{Document, ParagraphType, markdown};
 
 use super::TestApp;
 use crate::app::{App, load_document};
+use crate::recovery::Recovery;
 
 const CTRL_SHIFT: KeyModifiers = KeyModifiers::CONTROL.union(KeyModifiers::SHIFT);
 
@@ -1575,4 +1576,121 @@ fn the_menu_offers_ctrl_i_only_where_it_differs_from_tab() {
     app.key(KeyCode::Down);
     assert!(screen_contains(&app, "^I"));
     assert!(!screen_contains(&app, "Esc I"));
+}
+
+// ----- crash recovery ------------------------------------------------------
+
+/// Opens the file with recovery files next to it.
+fn open_with_recovery(path: &PathBuf) -> App {
+    let mut app = open(path);
+    app.set_recovery(Recovery::new(path.with_extension("recovery")));
+    app
+}
+
+fn press(app: &mut App, ch: char) {
+    let key = KeyEvent::new(KeyCode::Char(ch), KeyModifiers::NONE);
+    app.handle_event(Event::Key(key)).expect("handle key");
+}
+
+fn recovery_files(path: &std::path::Path) -> usize {
+    std::fs::read_dir(path.with_extension("recovery")).map_or(0, Iterator::count)
+}
+
+#[test]
+fn unsaved_changes_survive_a_crash() {
+    let path = temp_file("md");
+    let source = "---\na: 1\n---\n\n* one ![x](y.png)\n* two\n";
+    std::fs::write(&path, source).expect("write fixture");
+    let mut crashed = open_with_recovery(&path);
+    press(&mut crashed, 'x');
+    crashed.finish();
+    drop(crashed);
+    assert_eq!(recovery_files(&path), 2);
+
+    // Deciding later keeps them.
+    let mut later = open_with_recovery(&path);
+    press(&mut later, 'l');
+    assert_eq!(later.document(), open(&path).document());
+    later.finish();
+    drop(later);
+
+    let mut app = open_with_recovery(&path);
+    press(&mut app, 'r');
+    assert!(app.is_dirty());
+    app.save().expect("save");
+    let saved = std::fs::read_to_string(&path).expect("read back");
+    assert_eq!(saved, source.replace("one", "xone"));
+    assert_eq!(recovery_files(&path), 0);
+    drop(app);
+    let _ = std::fs::remove_dir_all(path.with_extension("recovery"));
+    let _ = std::fs::remove_file(&path);
+}
+
+#[test]
+fn recovery_keeps_the_markup_of_asciidoc_files() {
+    let path = temp_file("adoc");
+    let source = "= Title\n:toc:\n\nText.footnote:[Note]\n\n[.role]\nMore\n";
+    std::fs::write(&path, source).expect("write fixture");
+    let mut crashed = open_with_recovery(&path);
+    press(&mut crashed, 'x');
+    crashed.finish();
+    drop(crashed);
+
+    let mut app = open_with_recovery(&path);
+    press(&mut app, 'r');
+    app.save().expect("save");
+    let saved = std::fs::read_to_string(&path).expect("read back");
+    assert_eq!(saved, source.replace("Title", "xTitle"));
+    drop(app);
+    let _ = std::fs::remove_dir_all(path.with_extension("recovery"));
+    let _ = std::fs::remove_file(&path);
+}
+
+#[test]
+fn recovering_does_not_overwrite_newer_changes_to_the_file() {
+    let path = temp_file("md");
+    std::fs::write(&path, "text\n").expect("write fixture");
+    let mut crashed = open_with_recovery(&path);
+    press(&mut crashed, 'x');
+    crashed.finish();
+    drop(crashed);
+    std::fs::write(&path, "newer\n").expect("external edit");
+
+    let mut app = open_with_recovery(&path);
+    press(&mut app, 'r');
+    app.save().expect("save");
+    let after = std::fs::read_to_string(&path).expect("read back");
+    assert_eq!(after, "newer\n");
+    press(&mut app, 'o');
+    let after = std::fs::read_to_string(&path).expect("read back");
+    assert_eq!(after, "xtext\n");
+    drop(app);
+    let _ = std::fs::remove_dir_all(path.with_extension("recovery"));
+    let _ = std::fs::remove_file(&path);
+}
+
+#[test]
+fn changes_that_are_discarded_are_not_offered_again() {
+    let path = temp_file("ftml");
+    let mut crashed = open_with_recovery(&path);
+    press(&mut crashed, 'x');
+    crashed.finish();
+    drop(crashed);
+    let mut app = open_with_recovery(&path);
+    press(&mut app, 'd');
+    assert_eq!(recovery_files(&path), 0);
+
+    // The same goes for quitting without saving.
+    press(&mut app, 'y');
+    app.handle_event(Event::Key(KeyEvent::new(
+        KeyCode::Char('q'),
+        KeyModifiers::CONTROL,
+    )))
+    .expect("quit");
+    press(&mut app, 'd');
+    assert!(app.should_quit());
+    app.finish();
+    assert_eq!(recovery_files(&path), 0);
+    drop(app);
+    let _ = std::fs::remove_dir_all(path.with_extension("recovery"));
 }
