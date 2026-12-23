@@ -15,6 +15,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "ee2b2e91eb5db869ce567ad25f44ac14e1e3d1017d9866214b4314c108909860"
 dependencies = [
  "cfg-if",
+ "getrandom 0.3.4",
  "getrandom 0.4.4",
  "once_cell",
  "serde",
@@ -1293,9 +1294,9 @@ dependencies = [
 
 [[package]]
 name = "tdoc"
-version = "0.13.0"
+version = "0.13.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "54e6c5a5dec970a73abca704e22dda213868a01321c8d0e27c816b7ec1e49c54"
+checksum = "2906e073c2ffc45012f086076a1daef7a2d4cdb5fd3bf5a7206479eadfc117fe"
 dependencies = [
  "asciidoc-parser",
  "html-escape",
