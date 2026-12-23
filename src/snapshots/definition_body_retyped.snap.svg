@@ -2,7 +2,7 @@
 <rect width="100%" height="100%" fill="#101010"/>
 <text x="20" y="15" fill="#d8d8d8" textLength="60" lengthAdjust="spacingAndGlyphs" xml:space="preserve" font-weight="bold">Coffee</text>
 <text x="20" y="135" fill="#d8d8d8" textLength="180" lengthAdjust="spacingAndGlyphs" xml:space="preserve" font-weight="bold">A black hot drink.</text>
-<text x="20" y="155" fill="#e5e5e5" textLength="180" lengthAdjust="spacingAndGlyphs" xml:space="preserve" opacity="0.6">==================</text>
+<text x="20" y="155" fill="#e5e5e5" textLength="180" lengthAdjust="spacingAndGlyphs" xml:space="preserve" opacity="0.6">══════════════════</text>
 <text x="20" y="215" fill="#d8d8d8" textLength="30" lengthAdjust="spacingAndGlyphs" xml:space="preserve" font-weight="bold">Tea</text>
 <text x="0" y="255" fill="#d8d8d8" textLength="720" lengthAdjust="spacingAndGlyphs" xml:space="preserve">    A leaf infusion.                                                    </text>
 <rect x="0" y="340" width="40" height="20" fill="#2472c8"/>

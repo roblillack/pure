@@ -12,12 +12,13 @@
 <text x="20" y="155" fill="#2472c8" textLength="10" lengthAdjust="spacingAndGlyphs" xml:space="preserve">▌</text>
 <text x="20" y="175" fill="#2472c8" textLength="10" lengthAdjust="spacingAndGlyphs" xml:space="preserve">▌</text>
 <text x="40" y="175" fill="#e5e5e5" textLength="20" lengthAdjust="spacingAndGlyphs" xml:space="preserve" opacity="0.6">• </text>
-<text x="60" y="175" fill="#d8d8d8" textLength="660" lengthAdjust="spacingAndGlyphs" xml:space="preserve">A list with code                                                  </text>
+<text x="60" y="175" fill="#d8d8d8" textLength="120" lengthAdjust="spacingAndGlyphs" xml:space="preserve">A list with </text>
+<text x="180" y="175" fill="#d670d6" textLength="40" lengthAdjust="spacingAndGlyphs" xml:space="preserve">code</text>
 <text x="20" y="195" fill="#2472c8" textLength="10" lengthAdjust="spacingAndGlyphs" xml:space="preserve">▌</text>
 <text x="20" y="215" fill="#2472c8" textLength="10" lengthAdjust="spacingAndGlyphs" xml:space="preserve">▌</text>
 <text x="40" y="215" fill="#e5e5e5" textLength="20" lengthAdjust="spacingAndGlyphs" xml:space="preserve" opacity="0.6">• </text>
 <text x="60" y="215" fill="#d8d8d8" textLength="60" lengthAdjust="spacingAndGlyphs" xml:space="preserve">and a </text>
-<text x="120" y="215" fill="#2472c8" textLength="40" lengthAdjust="spacingAndGlyphs" xml:space="preserve" text-decoration="underline">link</text>
+<text x="120" y="215" fill="#3b8eea" textLength="40" lengthAdjust="spacingAndGlyphs" xml:space="preserve" text-decoration="underline">link</text>
 <text x="20" y="255" fill="#0dbc79" textLength="10" lengthAdjust="spacingAndGlyphs" xml:space="preserve">▌</text>
 <text x="40" y="255" fill="#d8d8d8" textLength="30" lengthAdjust="spacingAndGlyphs" xml:space="preserve" font-weight="bold">Tip</text>
 <text x="20" y="275" fill="#0dbc79" textLength="10" lengthAdjust="spacingAndGlyphs" xml:space="preserve">▌</text>
@@ -35,17 +36,17 @@
 <text x="30" y="455" fill="#d8d8d8" textLength="690" lengthAdjust="spacingAndGlyphs" xml:space="preserve"> Warning.                                                            </text>
 <text x="20" y="475" fill="#e5e510" textLength="10" lengthAdjust="spacingAndGlyphs" xml:space="preserve">▌</text>
 <text x="20" y="495" fill="#e5e510" textLength="10" lengthAdjust="spacingAndGlyphs" xml:space="preserve">▌</text>
-<text x="40" y="495" fill="#e5e5e5" textLength="10" lengthAdjust="spacingAndGlyphs" xml:space="preserve" opacity="0.6">|</text>
+<text x="40" y="495" fill="#e5e5e5" textLength="10" lengthAdjust="spacingAndGlyphs" xml:space="preserve" opacity="0.6">▌</text>
 <text x="50" y="495" fill="#d8d8d8" textLength="670" lengthAdjust="spacingAndGlyphs" xml:space="preserve"> A quote.                                                          </text>
 <text x="20" y="535" fill="#cd3131" textLength="10" lengthAdjust="spacingAndGlyphs" xml:space="preserve">▌</text>
 <text x="40" y="535" fill="#d8d8d8" textLength="70" lengthAdjust="spacingAndGlyphs" xml:space="preserve" font-weight="bold">Caution</text>
 <text x="20" y="555" fill="#cd3131" textLength="10" lengthAdjust="spacingAndGlyphs" xml:space="preserve">▌</text>
 <text x="20" y="575" fill="#cd3131" textLength="10" lengthAdjust="spacingAndGlyphs" xml:space="preserve">▌</text>
-<text x="40" y="575" fill="#e5e5e5" textLength="650" lengthAdjust="spacingAndGlyphs" xml:space="preserve" opacity="0.6">-----------------------------------------------------------------</text>
+<text x="40" y="575" fill="#e5e5e5" textLength="650" lengthAdjust="spacingAndGlyphs" xml:space="preserve" opacity="0.6">─────────────────────────────────────────────────────────────────</text>
 <text x="20" y="595" fill="#cd3131" textLength="10" lengthAdjust="spacingAndGlyphs" xml:space="preserve">▌</text>
 <text x="30" y="595" fill="#d8d8d8" textLength="690" lengthAdjust="spacingAndGlyphs" xml:space="preserve"> code                                                                </text>
 <text x="20" y="615" fill="#cd3131" textLength="10" lengthAdjust="spacingAndGlyphs" xml:space="preserve">▌</text>
-<text x="40" y="615" fill="#e5e5e5" textLength="650" lengthAdjust="spacingAndGlyphs" xml:space="preserve" opacity="0.6">-----------------------------------------------------------------</text>
+<text x="40" y="615" fill="#e5e5e5" textLength="650" lengthAdjust="spacingAndGlyphs" xml:space="preserve" opacity="0.6">─────────────────────────────────────────────────────────────────</text>
 <text x="20" y="655" fill="#e5e5e5" textLength="20" lengthAdjust="spacingAndGlyphs" xml:space="preserve" opacity="0.6">• </text>
 <text x="40" y="655" fill="#0dbc79" textLength="10" lengthAdjust="spacingAndGlyphs" xml:space="preserve">▌</text>
 <text x="60" y="655" fill="#d8d8d8" textLength="30" lengthAdjust="spacingAndGlyphs" xml:space="preserve" font-weight="bold">Tip</text>

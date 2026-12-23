@@ -98,7 +98,7 @@
 <text x="80" y="255" fill="#ffffff" textLength="310" lengthAdjust="spacingAndGlyphs" xml:space="preserve"> Move Down            Alt+Down </text>
 <rect x="390" y="240" width="10" height="20" fill="#000000"/>
 <text x="390" y="255" fill="#e5e5e5" textLength="10" lengthAdjust="spacingAndGlyphs" xml:space="preserve">│</text>
-<text x="20" y="275" fill="#e5e5e5" textLength="10" lengthAdjust="spacingAndGlyphs" xml:space="preserve" opacity="0.6">|</text>
+<text x="20" y="275" fill="#e5e5e5" textLength="10" lengthAdjust="spacingAndGlyphs" xml:space="preserve" opacity="0.6">▌</text>
 <text x="30" y="275" fill="#d8d8d8" textLength="40" lengthAdjust="spacingAndGlyphs" xml:space="preserve"> Tra</text>
 <rect x="70" y="260" width="10" height="20" fill="#000000"/>
 <text x="70" y="275" fill="#e5e5e5" textLength="10" lengthAdjust="spacingAndGlyphs" xml:space="preserve">│</text>

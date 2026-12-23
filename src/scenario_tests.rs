@@ -15,7 +15,7 @@ use crossterm::event::{
     Event, KeyCode, KeyEvent, KeyModifiers, MouseButton, MouseEvent, MouseEventKind,
 };
 use ratatui::layout::Position;
-use ratatui::style::Color;
+use ratatui::style::{Color, Modifier};
 use tdoc::{Document, ParagraphType, markdown};
 
 use super::TestApp;
@@ -3046,7 +3046,7 @@ fn files_with_images_and_footnotes_only_change_when_edited() {
 fn the_language_of_code_is_shown_and_edited() {
     let source = "Text\n\n~~~ rust\ncode\n~~~\n\n*End*\n";
     let mut app = markdown_app(source);
-    assert!(screen_contains(&app, "-- rust ---"));
+    assert!(screen_contains(&app, "── rust ───"));
 
     app.key(KeyCode::Down);
     app.ctrl('k');
@@ -3054,10 +3054,10 @@ fn the_language_of_code_is_shown_and_edited() {
     paste(&mut app, "python\n");
     assert!(screen_contains(&app, "Code Language"));
     app.key(KeyCode::Enter);
-    assert!(screen_contains(&app, "-- python ---"));
+    assert!(screen_contains(&app, "── python ───"));
     app.ctrl('z');
     assert!(!app.app.is_dirty());
-    assert!(screen_contains(&app, "-- rust ---"));
+    assert!(screen_contains(&app, "── rust ───"));
 
     app.ctrl('y');
     let expected = "Text\n\n~~~python\ncode\n~~~\n\n*End*\n";
@@ -3196,4 +3196,207 @@ fn the_comma_after_a_link_stays_with_it() {
             assert_eq!(position.y as usize, row, "at width {width}");
         }
     }
+}
+
+#[test]
+fn structural_marks_stand_out_from_the_background() {
+    let source = format!(
+        "## Title\n\n> quote\n\n```\ncode\n```\n{}",
+        "\ntext\n".repeat(30)
+    );
+    let mut app = markdown_app(&source);
+    for (is_light, gray, dim) in [
+        (false, Color::Gray, Modifier::DIM),
+        (true, Color::DarkGray, Modifier::empty()),
+    ] {
+        app.app.set_light_background(is_light);
+        app.draw();
+        let buffer = app.terminal.backend().buffer();
+        for mark in ["═════", "────", "▌ quote"] {
+            assert!(screen_contains(&app, mark), "{mark}");
+            let cell = &buffer[find(&app, mark)];
+            assert_eq!((cell.fg, cell.modifier), (gray, dim), "{mark} {is_light}");
+        }
+        let knob = buffer
+            .content
+            .iter()
+            .find(|cell| cell.modifier.contains(Modifier::REVERSED) && cell.symbol() == " ");
+        assert_eq!(knob.map(|cell| cell.fg), Some(gray));
+    }
+}
+
+/// Whether there is a line with `prefix` in front of it both right above and right
+/// below the row that contains `code`.
+fn has_code_lines(app: &TestApp, prefix: &str, code: &str) -> [bool; 2] {
+    let rows = app.buffer_lines();
+    let row = rows
+        .iter()
+        .position(|row| row.contains(code))
+        .expect("code");
+    let is_line = |row: Option<&String>| {
+        row.and_then(|row| row.trim_end().strip_prefix(prefix))
+            .is_some_and(|line| !line.is_empty() && line.chars().all(|c| c == '─'))
+    };
+    [
+        is_line(row.checked_sub(1).and_then(|row| rows.get(row))),
+        is_line(rows.get(row + 1)),
+    ]
+}
+
+/// The background of the cell where `needle` starts.
+fn background_of(app: &TestApp, needle: &str) -> Color {
+    app.terminal.backend().buffer()[find(app, needle)].bg
+}
+
+#[test]
+fn headings_are_underlined_with_lines() {
+    let app = markdown_app("## Two\n\n### Three\n\n- item\n\n--- text\n");
+    assert!(screen_contains(&app, "═══"));
+    assert!(screen_contains(&app, "─────"));
+    assert!(screen_contains(&app, "--- text"));
+}
+
+#[test]
+fn code_has_lines_and_a_background() {
+    let mut app = markdown_app("```rust\none\n\ntwo\n```\n\ntext\n");
+    // The background of the terminal is unknown.
+    assert_eq!(background_of(&app, "one"), Color::Reset);
+    for (is_light, color) in [(true, Color::Indexed(255)), (false, Color::Indexed(236))] {
+        app.app.set_light_background(is_light);
+        app.draw();
+        assert_eq!(background_of(&app, "one"), color);
+        assert_eq!(background_of(&app, "text"), Color::Reset);
+        // The lines have the same background as the code, over the whole width.
+        let (x, y) = find(&app, "── rust");
+        let buffer = app.terminal.backend().buffer();
+        let right = buffer.area.width - 1 - x - 1;
+        for (row, expected) in [color, color, color, color, color].into_iter().enumerate() {
+            for x in [x, right] {
+                assert_eq!(buffer[(x, y + row as u16)].bg, expected, "{x} {row}");
+            }
+        }
+    }
+    let lines = app.buffer_lines();
+    let top = lines
+        .iter()
+        .position(|line| line.contains("─ rust ─"))
+        .unwrap();
+    for (line, start, end) in [
+        (0, "── rust ─", "──"),
+        (1, "one", "one"),
+        (2, "", ""),
+        (3, "two", "two"),
+        (4, "───", "──"),
+    ] {
+        let line = lines[top + line].trim();
+        assert!(line.starts_with(start) && line.ends_with(end), "{line}");
+    }
+}
+
+#[test]
+fn code_in_lists_and_quotes_has_lines() {
+    let app = markdown_app("> a\n>\n> ```\n> quoted\n> ```\n\n- b\n\n  ```\n  listed\n  ```\n");
+    assert!(screen_contains(&app, "▌ quoted"));
+    assert_eq!(has_code_lines(&app, "  ▌ ", "quoted"), [true, true]);
+    assert_eq!(has_code_lines(&app, "    ", "listed"), [true, true]);
+    let app = markdown_app("> ```\n> quoted\n> ```\n");
+    assert_eq!(has_code_lines(&app, "  ▌ ", "quoted"), [true, true]);
+    let app = markdown_app("> [!NOTE]\n> ```\n> alert\n> ```\n");
+    assert!(screen_contains(&app, "▌ alert"));
+    assert_eq!(has_code_lines(&app, "  ▌ ", "alert"), [true, true]);
+}
+
+#[test]
+fn code_that_is_partly_visible_has_lines() {
+    let code: Vec<String> = (0..100).map(|n| format!("line{n}")).collect();
+    let source = format!("```\n{}\n```\n\nend\n", code.join("\n"));
+    let mut app = markdown_app(&source);
+    app.app.set_light_background(true);
+    app.draw();
+    let lines = |app: &TestApp| {
+        let rows = app.buffer_lines();
+        rows.iter().filter(|row| row.contains("───")).count()
+    };
+    assert_eq!(has_code_lines(&app, "  ", "line0 "), [true, false]);
+    assert_eq!(lines(&app), 1);
+    press_times(&mut app, KeyCode::Down, 50);
+    assert_eq!(lines(&app), 0);
+    assert!(screen_contains(&app, "  line50 "));
+    assert_eq!(background_of(&app, "line50"), Color::Indexed(255));
+    press_times(&mut app, KeyCode::Down, 50);
+    assert_eq!(has_code_lines(&app, "  ", "line99"), [false, true]);
+    assert_eq!(lines(&app), 1);
+}
+
+#[test]
+fn empty_code_has_lines() {
+    let mut app = markdown_app("text\n");
+    app.key(KeyCode::End);
+    app.key(KeyCode::Enter);
+    app.key(KeyCode::Esc);
+    app.key(KeyCode::Char('6'));
+    let rows = app.buffer_lines();
+    let lines: Vec<usize> = (0..rows.len())
+        .filter(|&y| rows[y].contains("───"))
+        .collect();
+    assert!(
+        matches!(lines[..], [top, bottom] if bottom == top + 2),
+        "{rows:?}"
+    );
+}
+
+#[test]
+fn marks_are_plain_ascii_without_line_drawing() {
+    let mut app = markdown_app("## Two\n\n> quote\n\n```rust\ncode\n```\n");
+    app.app.set_line_drawing(false);
+    app.draw();
+    for mark in ["===", "| quote", "-- rust ---", "code"] {
+        assert!(screen_contains(&app, mark), "{mark}");
+    }
+    assert!(!app.buffer_lines().concat().contains(['═', '▌', '─']));
+}
+
+#[test]
+fn only_inline_code_is_magenta() {
+    let long = "x".repeat(300);
+    let source = format!(
+        "a `inline` b [`link`](u) ![image](i.png)\n\n> [!NOTE]\n> ```\n> block {long}\n> ```\n\n| `cell` |\n| --- |\n"
+    );
+    let mut app = markdown_app(&source);
+    let style_of = |app: &TestApp, needle: &str| {
+        let cell = app.terminal.backend().buffer()[find(app, needle)].clone();
+        (cell.fg, cell.modifier)
+    };
+    for (is_light, blue, magenta) in [
+        (true, Color::Blue, Color::Magenta),
+        (false, Color::LightBlue, Color::LightMagenta),
+    ] {
+        app.app.set_light_background(is_light);
+        app.draw();
+        for (text, color) in [
+            ("inline", magenta),
+            ("cell", magenta),
+            ("block", Color::Reset),
+            ("xxx", Color::Reset),
+            ("x›", Color::Reset),
+            ("▌ block", Color::Blue),
+        ] {
+            assert_eq!(style_of(&app, text).0, color, "{text} {is_light}");
+        }
+        assert_eq!(style_of(&app, "link"), (blue, Modifier::UNDERLINED));
+        assert_eq!(style_of(&app, "image").0, blue);
+    }
+    let app_with_footnote =
+        markdown_app("a[^1]\n\n[^1]: b `inline`\n\n    ```\n    block\n    ```\n");
+    for (text, color) in [("inline", Color::LightMagenta), ("block", Color::Reset)] {
+        assert_eq!(style_of(&app_with_footnote, text).0, color, "{text}");
+    }
+    // Selected code looks like other selected text.
+    app.key(KeyCode::Home);
+    app.key_with(KeyCode::End, KeyModifiers::SHIFT);
+    assert_eq!(style_of(&app, "inline").0, Color::White);
+
+    app.app.set_line_drawing(false);
+    app.key(KeyCode::Home);
+    assert_eq!(style_of(&app, "inline").0, Color::Reset);
 }

@@ -1,13 +1,13 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="720" height="1120" viewBox="0 0 720 1120" font-family="'DejaVu Sans Mono', Menlo, Consolas, monospace" font-size="16px">
 <rect width="100%" height="100%" fill="#101010"/>
-<text x="20" y="15" fill="#e5e5e5" textLength="30" lengthAdjust="spacingAndGlyphs" xml:space="preserve" opacity="0.6">• |</text>
+<text x="20" y="15" fill="#e5e5e5" textLength="30" lengthAdjust="spacingAndGlyphs" xml:space="preserve" opacity="0.6">• ▌</text>
 <text x="50" y="15" fill="#d8d8d8" textLength="670" lengthAdjust="spacingAndGlyphs" xml:space="preserve"> quote first                                                       </text>
-<text x="40" y="35" fill="#e5e5e5" textLength="10" lengthAdjust="spacingAndGlyphs" xml:space="preserve" opacity="0.6">|</text>
-<text x="40" y="55" fill="#e5e5e5" textLength="10" lengthAdjust="spacingAndGlyphs" xml:space="preserve" opacity="0.6">|</text>
+<text x="40" y="35" fill="#e5e5e5" textLength="10" lengthAdjust="spacingAndGlyphs" xml:space="preserve" opacity="0.6">▌</text>
+<text x="40" y="55" fill="#e5e5e5" textLength="10" lengthAdjust="spacingAndGlyphs" xml:space="preserve" opacity="0.6">▌</text>
 <text x="50" y="55" fill="#d8d8d8" textLength="670" lengthAdjust="spacingAndGlyphs" xml:space="preserve"> second                                                            </text>
 <text x="20" y="95" fill="#e5e5e5" textLength="20" lengthAdjust="spacingAndGlyphs" xml:space="preserve" opacity="0.6">• </text>
 <text x="40" y="95" fill="#d8d8d8" textLength="680" lengthAdjust="spacingAndGlyphs" xml:space="preserve">plain                                                               </text>
-<text x="40" y="135" fill="#e5e5e5" textLength="10" lengthAdjust="spacingAndGlyphs" xml:space="preserve" opacity="0.6">|</text>
+<text x="40" y="135" fill="#e5e5e5" textLength="10" lengthAdjust="spacingAndGlyphs" xml:space="preserve" opacity="0.6">▌</text>
 <text x="50" y="135" fill="#d8d8d8" textLength="670" lengthAdjust="spacingAndGlyphs" xml:space="preserve"> quote after                                                       </text>
 <text x="20" y="175" fill="#e5e5e5" textLength="20" lengthAdjust="spacingAndGlyphs" xml:space="preserve" opacity="0.6">• </text>
 <text x="40" y="175" fill="#0dbc79" textLength="10" lengthAdjust="spacingAndGlyphs" xml:space="preserve">▌</text>
@@ -21,7 +21,7 @@
 <text x="80" y="255" fill="#d8d8d8" textLength="640" lengthAdjust="spacingAndGlyphs" xml:space="preserve">inner                                                           </text>
 <text x="40" y="275" fill="#0dbc79" textLength="10" lengthAdjust="spacingAndGlyphs" xml:space="preserve">▌</text>
 <text x="40" y="295" fill="#0dbc79" textLength="10" lengthAdjust="spacingAndGlyphs" xml:space="preserve">▌</text>
-<text x="80" y="295" fill="#e5e5e5" textLength="10" lengthAdjust="spacingAndGlyphs" xml:space="preserve" opacity="0.6">|</text>
+<text x="80" y="295" fill="#e5e5e5" textLength="10" lengthAdjust="spacingAndGlyphs" xml:space="preserve" opacity="0.6">▌</text>
 <text x="90" y="295" fill="#d8d8d8" textLength="630" lengthAdjust="spacingAndGlyphs" xml:space="preserve"> deep                                                          </text>
 <text x="20" y="335" fill="#e5e5e5" textLength="20" lengthAdjust="spacingAndGlyphs" xml:space="preserve" opacity="0.6">• </text>
 <text x="40" y="335" fill="#d8d8d8" textLength="680" lengthAdjust="spacingAndGlyphs" xml:space="preserve">Heading                                                             </text>
@@ -34,12 +34,12 @@
 <text x="50" y="515" fill="#2472c8" textLength="10" lengthAdjust="spacingAndGlyphs" xml:space="preserve">▌</text>
 <text x="50" y="535" fill="#2472c8" textLength="10" lengthAdjust="spacingAndGlyphs" xml:space="preserve">▌</text>
 <text x="60" y="535" fill="#d8d8d8" textLength="660" lengthAdjust="spacingAndGlyphs" xml:space="preserve"> ten                                                              </text>
-<text x="20" y="575" fill="#e5e5e5" textLength="40" lengthAdjust="spacingAndGlyphs" xml:space="preserve" opacity="0.6">3. |</text>
-<text x="70" y="575" fill="#e5e5e5" textLength="10" lengthAdjust="spacingAndGlyphs" xml:space="preserve" opacity="0.6">|</text>
+<text x="20" y="575" fill="#e5e5e5" textLength="40" lengthAdjust="spacingAndGlyphs" xml:space="preserve" opacity="0.6">3. ▌</text>
+<text x="70" y="575" fill="#e5e5e5" textLength="10" lengthAdjust="spacingAndGlyphs" xml:space="preserve" opacity="0.6">▌</text>
 <text x="80" y="575" fill="#d8d8d8" textLength="640" lengthAdjust="spacingAndGlyphs" xml:space="preserve"> double                                                         </text>
-<text x="50" y="595" fill="#e5e5e5" textLength="10" lengthAdjust="spacingAndGlyphs" xml:space="preserve" opacity="0.6">|</text>
-<text x="50" y="615" fill="#e5e5e5" textLength="10" lengthAdjust="spacingAndGlyphs" xml:space="preserve" opacity="0.6">|</text>
-<text x="70" y="615" fill="#e5e5e5" textLength="30" lengthAdjust="spacingAndGlyphs" xml:space="preserve" opacity="0.6">• |</text>
+<text x="50" y="595" fill="#e5e5e5" textLength="10" lengthAdjust="spacingAndGlyphs" xml:space="preserve" opacity="0.6">▌</text>
+<text x="50" y="615" fill="#e5e5e5" textLength="10" lengthAdjust="spacingAndGlyphs" xml:space="preserve" opacity="0.6">▌</text>
+<text x="70" y="615" fill="#e5e5e5" textLength="30" lengthAdjust="spacingAndGlyphs" xml:space="preserve" opacity="0.6">• ▌</text>
 <text x="100" y="615" fill="#d8d8d8" textLength="620" lengthAdjust="spacingAndGlyphs" xml:space="preserve"> in a list                                                    </text>
 <text x="0" y="655" fill="#d8d8d8" textLength="720" lengthAdjust="spacingAndGlyphs" xml:space="preserve">     after                                                              </text>
 <rect x="0" y="1100" width="40" height="20" fill="#2472c8"/>

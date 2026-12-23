@@ -16,17 +16,17 @@
 <text x="130" y="215" fill="#d8d8d8" textLength="590" lengthAdjust="spacingAndGlyphs" xml:space="preserve"> │                                                         </text>
 <text x="0" y="235" fill="#d8d8d8" textLength="720" lengthAdjust="spacingAndGlyphs" xml:space="preserve">  └───────┴───┘                                                         </text>
 <text x="20" y="315" fill="#d8d8d8" textLength="30" lengthAdjust="spacingAndGlyphs" xml:space="preserve" font-weight="bold">End</text>
-<text x="20" y="335" fill="#e5e5e5" textLength="30" lengthAdjust="spacingAndGlyphs" xml:space="preserve" opacity="0.6">===</text>
+<text x="20" y="335" fill="#e5e5e5" textLength="30" lengthAdjust="spacingAndGlyphs" xml:space="preserve" opacity="0.6">═══</text>
 <text x="0" y="395" fill="#d8d8d8" textLength="720" lengthAdjust="spacingAndGlyphs" xml:space="preserve">  Last                                                                  </text>
 <text x="20" y="435" fill="#e5e5e5" textLength="100" lengthAdjust="spacingAndGlyphs" xml:space="preserve" opacity="0.6">──────────</text>
 <text x="20" y="455" fill="#e5e5e5" textLength="680" lengthAdjust="spacingAndGlyphs" xml:space="preserve" opacity="0.6">1. This one is long enough that it does not fit on a single line of </text>
 <text x="50" y="475" fill="#e5e5e5" textLength="110" lengthAdjust="spacingAndGlyphs" xml:space="preserve" opacity="0.6">the screen.</text>
 <text x="20" y="515" fill="#e5e5e5" textLength="170" lengthAdjust="spacingAndGlyphs" xml:space="preserve" opacity="0.6">2. First, with a </text>
-<text x="190" y="515" fill="#2472c8" textLength="40" lengthAdjust="spacingAndGlyphs" xml:space="preserve" text-decoration="underline">link</text>
-<text x="50" y="555" fill="#e5e5e5" textLength="10" lengthAdjust="spacingAndGlyphs" xml:space="preserve" opacity="0.6">|</text>
+<text x="190" y="515" fill="#3b8eea" textLength="40" lengthAdjust="spacingAndGlyphs" xml:space="preserve" text-decoration="underline">link</text>
+<text x="50" y="555" fill="#e5e5e5" textLength="10" lengthAdjust="spacingAndGlyphs" xml:space="preserve" opacity="0.6">▌</text>
 <text x="70" y="555" fill="#e5e5e5" textLength="50" lengthAdjust="spacingAndGlyphs" xml:space="preserve" opacity="0.6">quote</text>
 <text x="20" y="595" fill="#e5e5e5" textLength="110" lengthAdjust="spacingAndGlyphs" xml:space="preserve" opacity="0.6">3. Unused, </text>
-<text x="130" y="595" fill="#d8d8d8" textLength="590" lengthAdjust="spacingAndGlyphs" xml:space="preserve">code                                                       </text>
+<text x="130" y="595" fill="#d670d6" textLength="40" lengthAdjust="spacingAndGlyphs" xml:space="preserve">code</text>
 <rect x="0" y="700" width="40" height="20" fill="#2472c8"/>
 <text x="0" y="715" fill="#ffffff" textLength="40" lengthAdjust="spacingAndGlyphs" xml:space="preserve">4:1 </text>
 <rect x="40" y="700" width="90" height="20" fill="#2472c8"/>

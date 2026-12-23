@@ -285,7 +285,7 @@ fn over_scroll_keeps_content_visible() {
     );
 }
 
-/// H2/H3 headings get a rule (`===`/`---`) beneath them so heading levels stay
+/// Without line drawing, H2/H3 headings get a rule (`===`/`---`) beneath them so heading levels stay
 /// distinguishable in a terminal (which has no font sizes). H1 is centered and
 /// gets no rule.
 #[test]
@@ -297,6 +297,7 @@ fn headings_get_underline_rules() {
         h3 { "Sub Three" }
     };
     let mut app = TestApp::new(50, 20, doc);
+    app.app.set_line_drawing(false);
     app.draw();
     let lines = app.buffer_lines();
     let row_of = |needle: &str| lines.iter().position(|l| l.contains(needle));
@@ -314,7 +315,7 @@ fn headings_get_underline_rules() {
     );
 }
 
-/// Code blocks are fenced with a full-width `-` rule above and below (classic
+/// Without line drawing, code blocks are fenced with a full-width `-` rule above and below (classic
 /// Pure), and the code text itself is flush with the body (no indent).
 #[test]
 fn code_block_has_fence_rules() {
@@ -324,6 +325,7 @@ fn code_block_has_fence_rules() {
         p { "Outro." }
     };
     let mut app = TestApp::new(60, 20, doc);
+    app.app.set_line_drawing(false);
     app.draw();
     let lines = app.buffer_lines();
     let code = lines
@@ -346,7 +348,7 @@ fn code_block_has_fence_rules() {
     );
 }
 
-/// The quote bar is a literal ASCII `|`, the way classic Pure drew it — not a
+/// Without line drawing, the quote bar is a literal ASCII `|`, the way classic Pure drew it — not a
 /// box-drawing rule.
 #[test]
 fn quote_bar_is_ascii_pipe() {
@@ -354,6 +356,7 @@ fn quote_bar_is_ascii_pipe() {
         quote { p { "Heed this." } }
     };
     let mut app = TestApp::new(50, 12, doc);
+    app.app.set_line_drawing(false);
     app.draw();
     let bar = content_line_with(&app, "Heed this.");
     assert!(
