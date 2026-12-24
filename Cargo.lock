@@ -1067,6 +1067,7 @@ dependencies = [
 [[package]]
 name = "rutle"
 version = "0.7.0"
+source = "git+https://github.com/roblillack/rutle?branch=locked-blocks#33446172dc3034105c960ff7883c06387223adae"
 dependencies = [
  "tdoc",
  "unicode-segmentation",
@@ -1292,6 +1293,7 @@ dependencies = [
 [[package]]
 name = "tdoc"
 version = "0.13.1"
+source = "git+https://github.com/roblillack/tdoc?branch=locked-blocks#c548f650cdf99125e60643d4ba02f1ed2397f937"
 dependencies = [
  "asciidoc-parser",
  "html-escape",

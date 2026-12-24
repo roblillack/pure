@@ -66,6 +66,7 @@ gif = "0.14"
 insta = "1.43"
 resvg = "0.47"
 
+# Until there are releases of tdoc after 0.13.1, and of rutle after 0.7.0.
 [patch.crates-io]
-tdoc = { path = "../tdoc" }
-rutle = { path = "../rutle" }
+tdoc = { git = "https://github.com/roblillack/tdoc", branch = "locked-blocks" }
+rutle = { git = "https://github.com/roblillack/rutle", branch = "locked-blocks" }
