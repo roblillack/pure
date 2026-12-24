@@ -13,8 +13,9 @@ While pre-1.0, the minor version is bumped for breaking changes.
 ### Added
 
 - With `--locked-blocks`, elements of HTML files that have the attribute
-  `contenteditable="false"` can't be edited, only moved and deleted as a whole. This is
-  for programs that use Pure to edit a part of a page.
+  `contenteditable="false"` can't be edited, only moved and deleted as a whole. The one
+  at the cursor is highlighted. This is for programs that use Pure to edit a part of a
+  page.
 
 ### Changed
 

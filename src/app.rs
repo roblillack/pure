@@ -2992,6 +2992,22 @@ impl App {
         });
     }
 
+    /// The first and last row of the locked block the cursor is on.
+    fn locked_rows_at_cursor(&self) -> Option<(i32, i32)> {
+        let document = self.display.editor().document();
+        let path = &self.display.editor().cursor().path;
+        if !tree_edit::para_at(document, path).is_some_and(tdoc::Paragraph::is_locked) {
+            return None;
+        }
+        let row_of = |offset| {
+            let position = DocumentPosition::at(path.clone(), offset);
+            let (y, _) = self.display.position_content_y(&position)?;
+            Some(self.display.y() + y - self.display.scroll_offset())
+        };
+        let end = tree_walk::leaf_text_len(document, path);
+        Some((row_of(0)?, row_of(end)?))
+    }
+
     fn at_table(&self) -> bool {
         matches!(
             self.display.editor().current_block_type(),
@@ -3902,6 +3918,12 @@ impl App {
             {
                 let top = self.display.y() + y - self.display.scroll_offset();
                 ctx.highlight_table(top, text_area, self.theme.object_bg);
+            }
+            if !self.has_selection()
+                && let Some((first, last)) = self.locked_rows_at_cursor()
+            {
+                let left = self.display.x() + self.display.horizontal_padding();
+                ctx.highlight_rows(first..=last, left, text_area, self.theme.object_bg);
             }
             ctx.draw_overflow_markers(text_area);
             cursor_pos = self.display.cursor_screen_position(&mut ctx).or(cursor_pos);

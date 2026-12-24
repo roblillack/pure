@@ -3691,6 +3691,22 @@ fn locked_blocks_survive_edits_around_them() {
 }
 
 #[test]
+fn the_locked_block_with_the_cursor_is_highlighted_as_a_whole() {
+    let (app, _) = edit_locked(true, |app| {
+        assert_eq!(highlighted(app), "");
+        app.key(KeyCode::Down);
+        assert_eq!(highlighted(app), "Me     Rob    Example");
+        app.key(KeyCode::End);
+        assert_eq!(highlighted(app), "Me     Rob    Example");
+        app.key_with(KeyCode::Left, KeyModifiers::SHIFT);
+        assert!(!highlighted(app).contains("Example"));
+        app.key(KeyCode::Right);
+        app.key(KeyCode::Down);
+    });
+    assert_eq!(highlighted(&app), "");
+}
+
+#[test]
 fn there_is_room_above_a_locked_block() {
     for source in [
         format!("{LOCKED}\n<p>Wrote:</p>\n"),
