@@ -166,8 +166,11 @@ pub fn load_document_with(path: &PathBuf, locked_blocks: bool) -> Result<LoadedD
         fs::read_to_string(path).with_context(|| format!("failed to read {}", path.display()))?;
     // Never fall back to an empty document here: it would keep the file's path,
     // so the next save would overwrite the file with nothing.
-    let (document, source) = parse_document(format, content.clone(), locked_blocks)
+    let (mut document, source) = parse_document(format, content.clone(), locked_blocks)
         .map_err(|err| anyhow::anyhow!("failed to parse {}: {err}", path.display()))?;
+    if locked_blocks && format == DocumentFormat::Html && needs_room(&document, &content) {
+        document.paragraphs.insert(0, tdoc::Paragraph::new_text());
+    }
     Ok(LoadedDocument {
         document,
         format,
@@ -226,6 +229,16 @@ fn parse_document(
     Ok((document, None))
 }
 
+/// Whether there is nowhere to write above the first block, because it is locked, or an
+/// empty paragraph should be there, which is ignored when reading HTML.
+fn needs_room(document: &Document, content: &str) -> bool {
+    let starts_locked = document
+        .paragraphs
+        .first()
+        .is_some_and(tdoc::Paragraph::is_locked);
+    starts_locked || content.trim_start().starts_with("<p></p>")
+}
+
 fn has_locked_blocks(paragraphs: &[tdoc::Paragraph]) -> bool {
     paragraphs.iter().any(|paragraph| {
         paragraph.is_locked()
@@ -243,6 +256,15 @@ pub(crate) fn serialize_document(
     source: Option<&SourceDocument>,
 ) -> tdoc::Result<Vec<u8>> {
     let mut document = document.clone();
+    // The room above the first block is not a part of the page if nothing was written there.
+    if format == DocumentFormat::Html
+        && let [first, rest @ ..] = document.paragraphs.as_slice()
+        && *first == tdoc::Paragraph::new_text()
+        && (has_locked_blocks(rest)
+            || source.is_some_and(|source| needs_room(source.document(), source.source())))
+    {
+        document.paragraphs.remove(0);
+    }
     images::prepare_for_writing(&mut document, format);
     let document = &document;
     if format == DocumentFormat::AsciiDoc || rutle::footnotes::all(document).is_empty() {

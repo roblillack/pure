@@ -3641,11 +3641,15 @@ const LOCKED: &str = r#"<div data-part="signature" contenteditable="false"><tabl
 
 /// Open a page with a locked block, run `edit`, and return the app and what it saved.
 fn edit_locked(is_enabled: bool, edit: impl FnOnce(&mut TestApp)) -> (TestApp, String) {
-    let path = temp_file("html");
     let source = format!(
         "<body>\n<p>Reply</p>\n{LOCKED}\n<p>Wrote:</p>\n<blockquote type=\"cite\">\n\
          <p class=\"a\">One</p>\n<p class=\"b\">Two</p>\n</blockquote>\n</body>\n"
     );
+    edit_page(&source, is_enabled, edit)
+}
+
+fn edit_page(source: &str, is_enabled: bool, edit: impl FnOnce(&mut TestApp)) -> (TestApp, String) {
+    let path = temp_file("html");
     std::fs::write(&path, source).expect("write fixture");
     let loaded = load_document_with(&path, is_enabled).expect("load");
     let mut app = App::new(
@@ -3684,6 +3688,26 @@ fn locked_blocks_survive_edits_around_them() {
     assert!(saved.contains(&expected), "{saved}");
     // They are still locked after saving.
     assert!(app.app.document().paragraphs[2].is_locked());
+}
+
+#[test]
+fn there_is_room_above_a_locked_block() {
+    for source in [
+        format!("{LOCKED}\n<p>Wrote:</p>\n"),
+        format!("<p></p>\n{LOCKED}\n"),
+        "<p></p>\n<p>Wrote:</p>\n".to_string(),
+    ] {
+        let (app, saved) = edit_page(&source, true, |app| assert!(!app.app.is_dirty()));
+        assert_eq!(saved, source);
+        assert_eq!(
+            app.app.document().paragraphs[0],
+            tdoc::Paragraph::new_text()
+        );
+
+        let (_, saved) = edit_page(&source, true, |app| app.type_text("Hello"));
+        let rest = source.strip_prefix("<p></p>\n").unwrap_or(&source);
+        assert!(saved.ends_with(&format!("<p>Hello</p>\n{rest}")), "{saved}");
+    }
 }
 
 #[test]
