@@ -22,7 +22,7 @@ use crossterm::{
 };
 use ratatui::{Terminal, backend::CrosstermBackend};
 
-use pure_tui::app::{App, LoadedDocument, load_document};
+use pure_tui::app::{App, LoadedDocument, load_document_with};
 use pure_tui::config::Config;
 use pure_tui::recovery::Recovery;
 use terminal_colorsaurus::{QueryOptions, background_color};
@@ -30,20 +30,25 @@ use terminal_colorsaurus::{QueryOptions, background_color};
 const HELP: &str = "\
 A modern terminal-based word processor
 
-Usage: pure [FILE]
+Usage: pure [OPTIONS] [FILE]
 
 Opens FILE, or a new document if it does not exist. The extension picks the
 format: .ftml, .md, .adoc, .html, or .gmi. Without FILE, starts an untitled
 Markdown document.
 
 Options:
-  -h, --help     Show this help
-  -V, --version  Show the version
+      --locked-blocks  Keep elements of HTML files with the attribute
+                       contenteditable=\"false\" as they are
+  -h, --help           Show this help
+  -V, --version        Show the version
 ";
 
 #[derive(Debug, PartialEq)]
 enum Command {
-    Edit(Option<PathBuf>),
+    Edit {
+        path: Option<PathBuf>,
+        locked_blocks: bool,
+    },
     Help,
     Version,
 }
@@ -51,11 +56,13 @@ enum Command {
 fn parse_args(args: impl IntoIterator<Item = OsString>) -> Result<Command> {
     let mut path = None;
     let mut options = true;
+    let mut locked_blocks = false;
     for arg in args {
         match arg.to_str() {
             Some("--") if options => options = false,
             Some("-h" | "--help") if options => return Ok(Command::Help),
             Some("-V" | "--version") if options => return Ok(Command::Version),
+            Some("--locked-blocks") if options => locked_blocks = true,
             Some(option) if options && option.starts_with('-') => {
                 bail!("unknown option {option} (see pure --help)")
             }
@@ -63,12 +70,18 @@ fn parse_args(args: impl IntoIterator<Item = OsString>) -> Result<Command> {
             _ => path = Some(PathBuf::from(arg)),
         }
     }
-    Ok(Command::Edit(path))
+    Ok(Command::Edit {
+        path,
+        locked_blocks,
+    })
 }
 
 fn main() -> Result<()> {
     match parse_args(env::args_os().skip(1))? {
-        Command::Edit(path) => run(path),
+        Command::Edit {
+            path,
+            locked_blocks,
+        } => run(path, locked_blocks),
         Command::Help => {
             print!("{HELP}");
             Ok(())
@@ -80,14 +93,15 @@ fn main() -> Result<()> {
     }
 }
 
-fn run(path: Option<PathBuf>) -> Result<()> {
+fn run(path: Option<PathBuf>, locked_blocks: bool) -> Result<()> {
     // Without a path, start with an untitled document; saving it asks for a name
     // through the Save As dialog.
     let loaded = match &path {
-        Some(path) => load_document(path)?,
+        Some(path) => load_document_with(path, locked_blocks)?,
         None => LoadedDocument::untitled(),
     };
     let mut app = App::new(loaded.document, path, loaded.format, loaded.message);
+    app.set_locked_blocks(locked_blocks);
     app.set_source(loaded.source);
     app.set_file_content(loaded.content);
     app.set_config(Config::load());
@@ -203,8 +217,15 @@ mod tests {
 
     #[test]
     fn arguments_select_what_to_do() {
-        let edit = |path: &str| Command::Edit(Some(PathBuf::from(path)));
-        assert_eq!(parse(&[]).unwrap(), Command::Edit(None));
+        let edit = |path: &str| Command::Edit {
+            path: Some(PathBuf::from(path)),
+            locked_blocks: false,
+        };
+        let untitled = Command::Edit {
+            path: None,
+            locked_blocks: false,
+        };
+        assert_eq!(parse(&[]).unwrap(), untitled);
         assert_eq!(parse(&["a.md"]).unwrap(), edit("a.md"));
         assert_eq!(parse(&["--", "-a.md"]).unwrap(), edit("-a.md"));
         for help in ["-h", "--help"] {
@@ -212,6 +233,18 @@ mod tests {
         }
         for version in ["-V", "--version"] {
             assert_eq!(parse(&["a.md", version]).unwrap(), Command::Version);
+        }
+    }
+
+    #[test]
+    fn blocks_are_only_locked_on_request() {
+        let edit = |locked_blocks| Command::Edit {
+            path: Some(PathBuf::from("a.html")),
+            locked_blocks,
+        };
+        assert_eq!(parse(&["a.html"]).unwrap(), edit(false));
+        for args in [["--locked-blocks", "a.html"], ["a.html", "--locked-blocks"]] {
+            assert_eq!(parse(&args).unwrap(), edit(true));
         }
     }
 

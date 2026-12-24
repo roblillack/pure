@@ -65,3 +65,7 @@ terminal-colorsaurus = "1.0.3"
 gif = "0.14"
 insta = "1.43"
 resvg = "0.47"
+
+[patch.crates-io]
+tdoc = { path = "../tdoc" }
+rutle = { path = "../rutle" }

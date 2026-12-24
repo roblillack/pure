@@ -952,6 +952,8 @@ Everything you didn't edit stays exactly as it was in the file, including line b
 - **AsciiDoc:** Sidebars and examples show up as quotes, and included files as links.
 - **HTML:** Images are kept in the paragraphs you edit, but other markup Pure doesn't understand is lost there.
 
+Start Pure with `--locked-blocks` to protect parts of an HTML file: elements with the attribute `contenteditable="false"`, such as `<div contenteditable="false">`, are shown in gray, and can only be moved or deleted as a whole.
+
 #### Other Formats
 
 These are much simpler formats, and always written anew as a whole. Tables, definition lists, footnotes, alerts, and images are turned into plain text, quotes, or links. Headings below level 3 are saved as Heading 3, and code block languages and document properties are dropped. Gemini has no inline styles and no links within a text either.

@@ -145,6 +145,12 @@ fn ensure_paragraph(document: &mut Document) -> bool {
 }
 
 pub fn load_document(path: &PathBuf) -> Result<LoadedDocument> {
+    load_document_with(path, false)
+}
+
+/// Like [`load_document`]. With `locked_blocks`, elements of HTML files that have the
+/// attribute `contenteditable="false"` can't be edited, see [`App::set_locked_blocks`].
+pub fn load_document_with(path: &PathBuf, locked_blocks: bool) -> Result<LoadedDocument> {
     let format = DocumentFormat::from_path(path)?;
     if !path.exists() {
         return Ok(LoadedDocument {
@@ -160,7 +166,7 @@ pub fn load_document(path: &PathBuf) -> Result<LoadedDocument> {
         fs::read_to_string(path).with_context(|| format!("failed to read {}", path.display()))?;
     // Never fall back to an empty document here: it would keep the file's path,
     // so the next save would overwrite the file with nothing.
-    let (document, source) = parse_document(format, content.clone())
+    let (document, source) = parse_document(format, content.clone(), locked_blocks)
         .map_err(|err| anyhow::anyhow!("failed to parse {}: {err}", path.display()))?;
     Ok(LoadedDocument {
         document,
@@ -187,6 +193,7 @@ impl LoadedDocument {
 fn parse_document(
     format: DocumentFormat,
     content: String,
+    locked_blocks: bool,
 ) -> tdoc::Result<(Document, Option<SourceDocument>)> {
     let content = std::io::Cursor::new(content);
     let document = match format {
@@ -204,7 +211,11 @@ fn parse_document(
             return Ok((document, Some(source)));
         }
         DocumentFormat::Html => {
-            let source = html::parse_with_source(content)?;
+            let source = if locked_blocks {
+                html::parse_with_locked_blocks(content)?
+            } else {
+                html::parse_with_source(content)?
+            };
             let mut document = source.document().clone();
             document.metadata = properties::read_html(source.source());
             images::add_marks(&mut document);
@@ -213,6 +224,14 @@ fn parse_document(
         DocumentFormat::Gemini => gemini::parse(content)?,
     };
     Ok((document, None))
+}
+
+fn has_locked_blocks(paragraphs: &[tdoc::Paragraph]) -> bool {
+    paragraphs.iter().any(|paragraph| {
+        paragraph.is_locked()
+            || has_locked_blocks(paragraph.children())
+            || (paragraph.entries().iter()).any(|entry| has_locked_blocks(entry))
+    })
 }
 
 /// Turns `document` into the content of a file. With the `source` it was loaded
@@ -241,7 +260,11 @@ pub(crate) fn serialize_document(
     // Text like `[^2]` that was copied from the source refers to a footnote if there is one
     // with this number now. It is escaped when it isn't copied.
     if let Ok(text) = std::str::from_utf8(&content)
-        && let Ok((read, Some(source))) = parse_document(format, text.to_string())
+        && let Ok((read, Some(source))) = parse_document(
+            format,
+            text.to_string(),
+            has_locked_blocks(&document.paragraphs),
+        )
         && footnotes::count_references(&read) != footnotes::count_references(document)
     {
         let labels = footnotes::numbers(document);
@@ -1320,6 +1343,8 @@ pub struct App {
     config: Config,
     /// Whether to draw structural marks with line characters and backgrounds.
     line_drawing: bool,
+    /// Whether HTML files can have blocks that must not be edited.
+    locked_blocks: bool,
 }
 
 impl App {
@@ -1395,6 +1420,7 @@ impl App {
             keyboard_enhanced: false,
             config: Config::default(),
             line_drawing: true,
+            locked_blocks: false,
         }
     }
 
@@ -1414,6 +1440,13 @@ impl App {
     /// below headings with line characters, which is the default, or in plain ASCII.
     pub fn set_line_drawing(&mut self, enabled: bool) {
         self.line_drawing = enabled;
+    }
+
+    /// Choose whether elements of HTML files that have the attribute
+    /// `contenteditable="false"` can only be moved and deleted as a whole. Call before
+    /// [`App::set_recovery`], and use [`load_document_with`] for the first document.
+    pub fn set_locked_blocks(&mut self, enabled: bool) {
+        self.locked_blocks = enabled;
     }
 
     /// Hand over the text the document was loaded from. Call once after
@@ -1559,6 +1592,9 @@ impl App {
     }
 
     fn after_edit(&mut self, kind: UndoKind) {
+        if self.locked_blocks && self.display.editor_mut().revert_broken_locks() {
+            self.status("This block is locked: it can only be moved or deleted as a whole");
+        }
         images::tidy(self.display.editor_mut());
         let document = self.display.editor_mut().document_mut();
         footnotes::remove_unused(document, &self.unused_footnotes);
@@ -3359,7 +3395,7 @@ impl App {
         if !changes.based_on(self.file_content.as_deref()) {
             self.file_content = None;
         }
-        match parse_document(self.recovery_format(), changes.content) {
+        match parse_document(self.recovery_format(), changes.content, self.locked_blocks) {
             Ok((mut document, _)) => {
                 self.footnote_labels = footnotes::labels_of(&mut document);
                 let editor = self.display.editor_mut();
@@ -3526,7 +3562,7 @@ impl App {
     }
 
     fn open_file(&mut self, path: PathBuf) {
-        match load_document(&path) {
+        match load_document_with(&path, self.locked_blocks) {
             Ok(loaded) => {
                 let label = loaded
                     .message
@@ -3639,7 +3675,7 @@ impl App {
                 // The next save builds on what is in the file now.
                 let source = String::from_utf8(content)
                     .ok()
-                    .and_then(|content| parse_document(format, content).ok())
+                    .and_then(|content| parse_document(format, content, self.locked_blocks).ok())
                     .and_then(|(_, source)| source);
                 self.set_source(source);
                 self.mark_saved();

@@ -187,6 +187,9 @@ pure notes.md
 # Edit the text of a web page, and leave the rest of it alone
 pure webpage.html
 
+# Don't change elements with contenteditable="false"
+pure --locked-blocks webpage.html
+
 # Show all options
 pure --help
 ```
