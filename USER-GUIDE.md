@@ -1923,7 +1923,7 @@ opens the Check Spelling dialog:
 │──────────────────────────────────────────────────────────│
 │[ Replace ]  [ Replace All ]  [ Add to Dictionary ]       │
 │[ Ignore ]   [ Ignore All ]   [ Close ]                   │
-│Enter: replace  Tab: next  ↑↓: pick  ^Z: undo  Esc: close │
+│Enter/^R: replace  ^N/^P: next/prev  ^Z: undo  Esc: close │
 └──────────────────────────────────────────────────────────┘
 ```
 
@@ -1938,16 +1938,20 @@ follows your choice. To use a word the dictionary didn't suggest, simply type
 or paste it: the field is a text field, with Left/Right, Home/End, Backspace, and
 Delete all working as usual.
 
-Then press **Enter** to replace the word and move on to the next one.
+Then press **Enter** or **Ctrl+R** to replace the word and move on to the next one.
+
+To leave a word as it is, press **Ctrl+N** to go to the next one, or **Ctrl+P** to go
+back to the previous one. That also gets you to words you ignored before, and to those
+above the place where you started.
 
 #### The commands:
 
-**Replace** (Enter) - Correct this occurrence with the text in Change to.
+**Replace** (Enter or Ctrl+R) - Correct this occurrence with the text in Change to.
 
 **Replace All** - Correct this occurrence and all others of the same word that are
 left. Words you have already passed are left alone.
 
-**Ignore** - Leave the word as it is and move on.
+**Ignore** (Ctrl+N) - Leave the word as it is and move on.
 
 **Ignore All** - Leave this word alone for the rest of the session; Pure stops
 flagging it until you quit.
@@ -2157,8 +2161,9 @@ definition
 
 **F9** - Toggle Reveal Codes
 
-**F7** - Check spelling (in the dialog: **Enter** replaces, **Up/Down** picks a
-suggestion, **Tab** moves between the field and the buttons, **Esc** stops)
+**F7** - Check spelling (in the dialog: **Enter** or **Ctrl+R** replaces,
+**Ctrl+N/Ctrl+P** goes to the next/previous word, **Up/Down** picks a suggestion,
+**Tab** moves between the field and the buttons, **Esc** stops)
 
 ---
 

@@ -84,7 +84,7 @@
 <rect x="60" y="280" width="10" height="20" fill="#000000"/>
 <text x="60" y="295" fill="#e5e5e5" textLength="10" lengthAdjust="spacingAndGlyphs" xml:space="preserve">│</text>
 <rect x="70" y="280" width="570" height="20" fill="#000000"/>
-<text x="70" y="295" fill="#666666" textLength="570" lengthAdjust="spacingAndGlyphs" xml:space="preserve">Enter: replace  Tab: next  ↑↓: pick  ^Z: undo  Esc: close</text>
+<text x="70" y="295" fill="#666666" textLength="570" lengthAdjust="spacingAndGlyphs" xml:space="preserve">Enter/^R: replace  ^N/^P: next/prev  ^Z: undo  Esc: close</text>
 <rect x="640" y="280" width="10" height="20" fill="#000000"/>
 <rect x="650" y="280" width="10" height="20" fill="#000000"/>
 <text x="650" y="295" fill="#e5e5e5" textLength="10" lengthAdjust="spacingAndGlyphs" xml:space="preserve">│</text>

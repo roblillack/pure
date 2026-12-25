@@ -2846,6 +2846,59 @@ mod spell_check {
     }
 
     #[test]
+    fn shortcuts_replace_and_go_to_other_words() {
+        let mut app = TestApp::new(
+            WIDTH,
+            HEIGHT,
+            ftml! {
+                p { "First onee here." }
+                p { "Then twoo here." }
+                p { "Last threee here." }
+            },
+        );
+        let is_at =
+            |app: &TestApp, word: &str| contains_line(app, &format!("Not in dictionary: {word} "));
+        // Start at the second one.
+        app.key(KeyCode::Down);
+        app.key(KeyCode::Home);
+        let cursor = app.app.cursor();
+        app.key(KeyCode::F(7));
+        assert!(is_at(&app, "twoo"));
+        app.ctrl('n');
+        assert!(is_at(&app, "threee"));
+        app.ctrl('p');
+        assert!(is_at(&app, "twoo"));
+        app.ctrl('p');
+        assert!(is_at(&app, "onee"));
+        assert!(contains_line(&app, "3 remaining"));
+        app.ctrl('p');
+        assert!(is_at(&app, "onee"));
+        assert!(contains_line(&app, "This is the first misspelling"));
+        // It takes back the last move that went somewhere.
+        app.ctrl('z');
+        assert!(is_at(&app, "twoo"));
+        app.ctrl('p');
+
+        // The buttons don't matter.
+        app.key(KeyCode::Tab);
+        app.key(KeyCode::Tab);
+        app.ctrl('n');
+        assert!(is_at(&app, "twoo"));
+        app.ctrl('r');
+        assert!(is_at(&app, "threee"));
+        // The replaced one is no longer there.
+        app.ctrl('p');
+        assert!(is_at(&app, "onee"));
+        app.ctrl('n');
+        app.ctrl('n');
+        // Every word counts once.
+        let result = "Spell check complete — 1 replaced, 2 ignored";
+        assert!(contains_line(&app, result), "{:?}", app.buffer_lines());
+        assert!(!contains_line(&app, "twoo"));
+        assert_eq!(app.app.cursor(), cursor);
+    }
+
+    #[test]
     fn the_language_is_remembered_for_each_document() {
         use crate::app::{App, DocumentFormat};
         use crate::spell::LanguageMemory;
