@@ -10,6 +10,19 @@ While pre-1.0, the minor version is bumped for breaking changes.
 
 ## [Unreleased] - ReleaseDate
 
+### Added
+
+- With `--locked-blocks`, elements of HTML files that have the attribute
+  `contenteditable="false"` can't be edited, only moved and deleted as a whole. The one
+  at the cursor is highlighted. This is for programs that use Pure to edit a part of a
+  page.
+
+### Changed
+
+- Both parts of a quote in an HTML file keep their markup when it is split.
+- Alerts in HTML files are written the way GitHub does, and those of other programs are
+  read, too.
+
 ## [0.8.0] - 2026-12-23
 
 ### Added

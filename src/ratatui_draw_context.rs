@@ -15,6 +15,7 @@
 //! which is what the integration test exercises.
 
 use std::collections::BTreeMap;
+use std::ops::RangeInclusive;
 
 use ratatui::buffer::{Buffer, Cell};
 use ratatui::layout::{Position, Rect};
@@ -586,6 +587,38 @@ impl<'a> RatatuiDrawContext<'a> {
                 && cell.bg == Color::Reset
             {
                 cell.set_bg(color);
+            }
+        }
+    }
+
+    /// Give `rows` a background from the column `left` to the end of the longest one,
+    /// except where there is one already.
+    pub fn highlight_rows(
+        &mut self,
+        rows: RangeInclusive<i32>,
+        left: i32,
+        area: Rect,
+        color: Color,
+    ) {
+        let first = (*rows.start()).max(0);
+        let last = (*rows.end()).min(self.area.height as i32 - 1);
+        let width = self.area.width as i32;
+        let mut has_text = |x: i32| {
+            (first..=last).any(|y| {
+                self.cell_in(area, x, y)
+                    .is_some_and(|cell| !cell.symbol().trim().is_empty())
+            })
+        };
+        let Some(right) = (left..width).rev().find(|&x| has_text(x)) else {
+            return;
+        };
+        for y in first..=last {
+            for x in left..=right {
+                if let Some(cell) = self.cell_in(area, x, y)
+                    && cell.bg == Color::Reset
+                {
+                    cell.set_bg(color);
+                }
             }
         }
     }

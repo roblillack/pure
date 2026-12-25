@@ -19,7 +19,9 @@ use ratatui::style::{Color, Modifier};
 use tdoc::{Document, ParagraphType, markdown};
 
 use super::TestApp;
-use crate::app::{App, DocumentFormat, LoadedDocument, load_document, serialize_document};
+use crate::app::{
+    App, DocumentFormat, LoadedDocument, load_document, load_document_with, serialize_document,
+};
 use crate::images;
 use crate::recovery::Recovery;
 
@@ -2061,9 +2063,11 @@ fn alerts_can_be_added_to_asciidoc_and_html_files() {
         (
             "html",
             "<p>Careful.</p>\n<p>b\n</p>\n",
-            "<blockquote class=\"markdown-alert markdown-alert-tip\">\n  \
-             <p class=\"markdown-alert-title\">Tip</p>\n\n  \
-             <p>Careful.</p>\n</blockquote>\n<p>b\n</p>\n",
+            "<div class=\"markdown-alert markdown-alert-tip\" \
+             style=\"margin: 1em 0; padding: 0 1em; border-left: 0.25em solid #1a7f37\">\n  \
+             <p class=\"markdown-alert-title\" \
+             style=\"margin: 0; font-weight: 600; color: #1a7f37\">Tip</p>\n\n  \
+             <p>Careful.</p>\n</div>\n<p>b\n</p>\n",
         ),
     ] {
         let path = temp_file(extension);
@@ -3631,4 +3635,162 @@ fn an_empty_document_is_not_modified_until_something_is_typed() {
     assert!(!app.app.is_dirty());
     app.ctrl('q');
     assert!(app.app.should_quit());
+}
+
+// ----- locked blocks -------------------------------------------------------
+
+const LOCKED: &str = r#"<div data-part="signature" contenteditable="false"><table><tr><td><img src="cid:me" alt="Me"></td><td><b style="color:red">Rob</b><br>Example</td></tr></table></div>"#;
+
+/// Open a page with a locked block, run `edit`, and return the app and what it saved.
+fn edit_locked(is_enabled: bool, edit: impl FnOnce(&mut TestApp)) -> (TestApp, String) {
+    let source = format!(
+        "<body>\n<p>Reply</p>\n{LOCKED}\n<p>Wrote:</p>\n<blockquote type=\"cite\">\n\
+         <p class=\"a\">One</p>\n<p class=\"b\">Two</p>\n</blockquote>\n</body>\n"
+    );
+    edit_page(&source, is_enabled, edit)
+}
+
+fn edit_page(source: &str, is_enabled: bool, edit: impl FnOnce(&mut TestApp)) -> (TestApp, String) {
+    let path = temp_file("html");
+    std::fs::write(&path, source).expect("write fixture");
+    let loaded = load_document_with(&path, is_enabled).expect("load");
+    let mut app = App::new(
+        loaded.document,
+        Some(path.clone()),
+        loaded.format,
+        loaded.message,
+    );
+    app.set_locked_blocks(is_enabled);
+    app.set_source(loaded.source);
+    app.set_file_content(loaded.content);
+    let mut app = TestApp::with_app(72, 24, app);
+    edit(&mut app);
+    app.ctrl('s');
+    let saved = std::fs::read_to_string(&path).expect("read back");
+    let _ = std::fs::remove_file(&path);
+    (app, saved)
+}
+
+#[test]
+fn locked_blocks_survive_edits_around_them() {
+    let (app, saved) = edit_locked(true, |app| {
+        app.key(KeyCode::End);
+        app.type_text(" new");
+        app.key(KeyCode::Down);
+        app.key(KeyCode::Home);
+        app.type_text("Above");
+    });
+    let shown = app.buffer_lines().join("\n");
+    assert!(
+        shown.contains("Rob") && shown.contains("Example"),
+        "{shown}"
+    );
+    assert!(!shown.contains("contenteditable"), "{shown}");
+    let expected = format!("<p>Reply new</p>\n<p>Above</p>\n{LOCKED}\n");
+    assert!(saved.contains(&expected), "{saved}");
+    // They are still locked after saving.
+    assert!(app.app.document().paragraphs[2].is_locked());
+}
+
+#[test]
+fn the_locked_block_with_the_cursor_is_highlighted_as_a_whole() {
+    let (app, _) = edit_locked(true, |app| {
+        assert_eq!(highlighted(app), "");
+        app.key(KeyCode::Down);
+        assert_eq!(highlighted(app), "Me     Rob    Example");
+        app.key(KeyCode::End);
+        assert_eq!(highlighted(app), "Me     Rob    Example");
+        app.key_with(KeyCode::Left, KeyModifiers::SHIFT);
+        assert!(!highlighted(app).contains("Example"));
+        app.key(KeyCode::Right);
+        app.key(KeyCode::Down);
+    });
+    assert_eq!(highlighted(&app), "");
+}
+
+#[test]
+fn there_is_room_above_a_locked_block() {
+    for source in [
+        format!("{LOCKED}\n<p>Wrote:</p>\n"),
+        format!("<p></p>\n{LOCKED}\n"),
+        "<p></p>\n<p>Wrote:</p>\n".to_string(),
+    ] {
+        let (app, saved) = edit_page(&source, true, |app| assert!(!app.app.is_dirty()));
+        assert_eq!(saved, source);
+        assert_eq!(
+            app.app.document().paragraphs[0],
+            tdoc::Paragraph::new_text()
+        );
+
+        let (_, saved) = edit_page(&source, true, |app| app.type_text("Hello"));
+        let rest = source.strip_prefix("<p></p>\n").unwrap_or(&source);
+        assert!(saved.ends_with(&format!("<p>Hello</p>\n{rest}")), "{saved}");
+    }
+}
+
+#[test]
+fn locked_blocks_are_not_changed_by_any_format() {
+    let (app, saved) = edit_locked(true, |app| {
+        app.key(KeyCode::Down);
+        app.key(KeyCode::Esc);
+        app.key(KeyCode::Char('1'));
+        choose(app, 'e', "Select All");
+        app.ctrl('b');
+    });
+    assert!(saved.contains(&format!("\n{LOCKED}\n")), "{saved}");
+    assert!(saved.contains("<p><b>Reply</b></p>"), "{saved}");
+    drop(app);
+}
+
+#[test]
+fn edits_that_would_break_a_lock_are_explained() {
+    let (app, saved) = edit_locked(true, |app| {
+        app.key(KeyCode::Down);
+        app.key(KeyCode::Esc);
+        app.key(KeyCode::Char('9'));
+        let shown = app.buffer_lines().join("\n");
+        assert!(shown.contains("This block is locked"), "{shown}");
+    });
+    assert!(saved.contains(&format!("\n{LOCKED}\n")), "{saved}");
+    drop(app);
+}
+
+#[test]
+fn locked_blocks_are_deleted_as_a_whole() {
+    let (_, saved) = edit_locked(true, |app| {
+        app.key(KeyCode::Down);
+        app.key(KeyCode::Home);
+        app.key(KeyCode::Delete);
+    });
+    assert!(
+        !saved.contains("signature") && !saved.contains("Rob"),
+        "{saved}"
+    );
+}
+
+#[test]
+fn answering_within_a_quote_keeps_both_parts() {
+    let (_, saved) = edit_locked(true, |app| {
+        app.key_with(KeyCode::End, KeyModifiers::CONTROL);
+        app.key(KeyCode::Up);
+        app.key(KeyCode::End);
+        app.key(KeyCode::Enter);
+        app.key(KeyCode::Enter);
+        app.type_text("Answer");
+    });
+    let expected = "<blockquote type=\"cite\">\n<p class=\"a\">One</p>\n</blockquote>\n\
+                    <p>Answer</p>\n<blockquote type=\"cite\">\n<p class=\"b\">Two</p>\n</blockquote>";
+    assert!(saved.contains(expected), "{saved}");
+}
+
+#[test]
+fn blocks_are_only_locked_if_asked_to() {
+    let (app, saved) = edit_locked(false, |app| {
+        let paragraphs = &app.app.document().paragraphs;
+        assert!(!paragraphs.iter().any(tdoc::Paragraph::is_locked));
+        choose(app, 'e', "Select All");
+        app.ctrl('b');
+    });
+    assert!(!saved.contains(LOCKED), "{saved}");
+    drop(app);
 }
