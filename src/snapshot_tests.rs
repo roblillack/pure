@@ -369,6 +369,60 @@ fn quote_bar_is_ascii_pipe() {
     );
 }
 
+/// The bar of a quote spans the borders of tables at its start and end, too. (#128)
+#[test]
+fn quote_bar_spans_table_borders() {
+    let table = "| A | B |\n> |---|---|\n> | c | d |";
+    let nested = table.replace("\n> ", "\n> > ");
+    let cases = [
+        (format!("Text\n\n> {table}\n>\n> x\n"), 7),
+        (format!("Text\n\n> x\n>\n> {table}\n\nText\n"), 7),
+        (format!("Text\n\n> {table}\n\nText\n"), 5),
+        (format!("Text\n\n> x\n>\n> > {nested}\n>\n> x\n"), 9),
+    ];
+    for (markdown, height) in cases {
+        let doc = tdoc::markdown::parse(std::io::Cursor::new(&markdown)).unwrap();
+        let mut app = TestApp::new(40, 20, doc);
+        for (line_drawing, bar) in [(true, '▌'), (false, '|')] {
+            app.app.set_line_drawing(line_drawing);
+            app.draw();
+            let lines = app.buffer_lines();
+            let bars = |line: &String| line.chars().take(4).filter(|&c| c == bar).count();
+            let rows = lines.iter().filter(|line| bars(line) > 0).count();
+            assert_eq!(rows, height, "{markdown}\n{}", lines.join("\n"));
+            // Every line of a table has the same bars.
+            let is_table = |line: &&String| line.contains(['┌', '│', '├', '└']);
+            let table: Vec<usize> = lines.iter().filter(is_table).map(bars).collect();
+            let depth = if markdown.contains("> >") { 2 } else { 1 };
+            assert_eq!(table, [depth; 5], "{markdown}\n{}", lines.join("\n"));
+        }
+    }
+}
+
+/// The bar is there even if only the bottom border of the table is in view.
+#[test]
+fn quote_bar_is_next_to_the_border_of_a_scrolled_table() {
+    use crossterm::event::{Event, MouseEvent, MouseEventKind};
+    let paragraphs = "\n\nText".repeat(20);
+    let markdown = format!("Text\n\n> | A | B |\n> |---|---|\n> | c | d |{paragraphs}\n");
+    let doc = tdoc::markdown::parse(std::io::Cursor::new(markdown)).unwrap();
+    let mut app = TestApp::new(40, 12, doc);
+    // Two steps of three lines leave only the last line of the table.
+    for _ in 0..2 {
+        app.event(Event::Mouse(MouseEvent {
+            kind: MouseEventKind::ScrollDown,
+            column: 5,
+            row: 5,
+            modifiers: KeyModifiers::NONE,
+        }));
+    }
+    app.draw();
+    let lines = app.buffer_lines();
+    assert!(!lines.iter().any(|line| line.contains('│')), "{lines:?}");
+    let border = lines.iter().find(|line| line.contains('└')).unwrap();
+    assert!(border.contains('▌'), "{border:?}");
+}
+
 /// The status bar reports the cursor as a *content* line/column, the block-type
 /// breadcrumb (`Header Lvl N`), and classic Pure's line + word counts. A leading
 /// H1 carries a 3-line top margin that counts as content, so the title sits on
