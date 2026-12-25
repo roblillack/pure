@@ -66,9 +66,9 @@ checksum = "7c02d123df017efcdfbd739ef81735b36c5ba83ec3c59c80a9d7ecc718f92e50"
 
 [[package]]
 name = "asciidoc-parser"
-version = "0.33.0"
+version = "0.34.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "1ab1bee237f0435dedeb1894023ab80fafabfa5cfbb6fd5dcb896f44a10f5c6b"
+checksum = "6ed798fa3f728d71b40ec911eb8aa32a6c1edb62886e500afc4479f057a1f68e"
 dependencies = [
  "ahash",
  "bytecount",
@@ -78,7 +78,7 @@ dependencies = [
  "regex-automata",
  "rpds",
  "self_cell",
- "thiserror 2.0.18",
+ "thiserror",
 ]
 
 [[package]]
@@ -529,6 +529,12 @@ dependencies = [
 ]
 
 [[package]]
+name = "html-escape"
+version = "0.3.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "d45ed4d99334da2a2f221504e8ffc8ad09baf2a452b154465a976bfde697b004"
+
+[[package]]
 name = "ident_case"
 version = "1.0.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -853,7 +859,7 @@ dependencies = [
  "crossterm 0.29.0",
  "dirs",
  "gif",
- "html-escape",
+ "html-escape 0.2.13",
  "insta",
  "ratatui",
  "resvg",
@@ -931,7 +937,7 @@ checksum = "a4e608c6638b9c18977b00b475ac1f28d14e84b27d8d42f70e0bf1e3dec127ac"
 dependencies = [
  "getrandom 0.2.17",
  "libredox",
- "thiserror 2.0.18",
+ "thiserror",
 ]
 
 [[package]]
@@ -1066,8 +1072,9 @@ dependencies = [
 
 [[package]]
 name = "rutle"
-version = "0.7.0"
-source = "git+https://github.com/roblillack/rutle?branch=locked-blocks#33446172dc3034105c960ff7883c06387223adae"
+version = "0.8.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "37d708e28ebe94b597bb173500c61b9e0cdbb056a3d099d7fba55070a098e034"
 dependencies = [
  "tdoc",
  "unicode-segmentation",
@@ -1292,19 +1299,20 @@ dependencies = [
 
 [[package]]
 name = "tdoc"
-version = "0.13.1"
-source = "git+https://github.com/roblillack/tdoc?branch=locked-blocks#c548f650cdf99125e60643d4ba02f1ed2397f937"
+version = "0.14.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "43e97c0aae852b26995e826617c5b38dcb6d9aadb9646e52d75d887558c46b91"
 dependencies = [
  "asciidoc-parser",
- "html-escape",
+ "html-escape 0.3.1",
  "indexmap",
  "once_cell",
  "pulldown-cmark",
  "regex",
  "serde",
  "serde_yaml",
- "thiserror 1.0.69",
- "unicode-width 0.1.14",
+ "thiserror",
+ "unicode-width 0.2.0",
 ]
 
 [[package]]
@@ -1348,31 +1356,11 @@ dependencies = [
 
 [[package]]
 name = "thiserror"
-version = "1.0.69"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "b6aaf5339b578ea85b50e080feb250a3e8ae8cfcdff9a461c9ec2904bc923f52"
-dependencies = [
- "thiserror-impl 1.0.69",
-]
-
-[[package]]
-name = "thiserror"
 version = "2.0.18"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "4288b5bcbc7920c07a1149a35cf9590a2aa808e0bc1eafaade0b80947865fbc4"
 dependencies = [
- "thiserror-impl 2.0.18",
-]
-
-[[package]]
-name = "thiserror-impl"
-version = "1.0.69"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "4fee6c4efc90059e10f81e6d42c60a18f76588c3d74cb83a0b242a2b6c7504c1"
-dependencies = [
- "proc-macro2",
- "quote",
- "syn 2.0.110",
+ "thiserror-impl",
 ]
 
 [[package]]

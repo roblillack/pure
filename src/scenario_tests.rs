@@ -2063,9 +2063,11 @@ fn alerts_can_be_added_to_asciidoc_and_html_files() {
         (
             "html",
             "<p>Careful.</p>\n<p>b\n</p>\n",
-            "<blockquote class=\"markdown-alert markdown-alert-tip\">\n  \
-             <p class=\"markdown-alert-title\">Tip</p>\n\n  \
-             <p>Careful.</p>\n</blockquote>\n<p>b\n</p>\n",
+            "<div class=\"markdown-alert markdown-alert-tip\" \
+             style=\"margin: 1em 0; padding: 0 1em; border-left: 0.25em solid #1a7f37\">\n  \
+             <p class=\"markdown-alert-title\" \
+             style=\"margin: 0; font-weight: 600; color: #1a7f37\">Tip</p>\n\n  \
+             <p>Careful.</p>\n</div>\n<p>b\n</p>\n",
         ),
     ] {
         let path = temp_file(extension);

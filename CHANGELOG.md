@@ -20,6 +20,8 @@ While pre-1.0, the minor version is bumped for breaking changes.
 ### Changed
 
 - Both parts of a quote in an HTML file keep their markup when it is split.
+- Alerts in HTML files are written the way GitHub does, and those of other programs are
+  read, too.
 
 ## [0.8.0] - 2026-12-23
 
