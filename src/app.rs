@@ -3400,7 +3400,7 @@ impl App {
         }
     }
 
-    #[cfg(test)]
+    #[cfg(all(test, feature = "dictionary-downloads"))]
     pub(crate) fn is_downloading(&self) -> bool {
         self.download.is_some()
     }
