@@ -26,6 +26,10 @@ While pre-1.0, the minor version is bumped for breaking changes.
 - Alerts in HTML files are written the way GitHub does, and those of other programs are
   read, too.
 
+### Fixed
+
+- The bar of a quote also spans the outer borders of a table at its start or end. (#128)
+
 ## [0.8.0] - 2026-12-23
 
 ### Added

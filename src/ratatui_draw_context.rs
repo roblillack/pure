@@ -766,6 +766,21 @@ impl<'a> RatatuiDrawContext<'a> {
         }
     }
 
+    /// The bars of quotes only reach from the first to the last line of text in a table,
+    /// which is already drawn. Add the ones next to its top and bottom borders.
+    fn extend_bar_to_table_borders(&mut self, bar: &str, x: i32, y: i32) {
+        let borders: Vec<i32> = self
+            .tables
+            .iter()
+            .filter(|&&[left, ..]| x < left)
+            .flat_map(|&[_, top, _, bottom]| [(top + 1, top), (bottom - 1, bottom)])
+            .filter_map(|(line, border)| (line == y).then_some(border))
+            .collect();
+        for border in borders {
+            self.put(x, border, Some(bar), false);
+        }
+    }
+
     /// Draw a box-drawing segment at (x, y), merging with any box glyph already
     /// in the cell so perpendicular grid lines join into ┼/├/┬/corner glyphs.
     fn put_line(&mut self, x: i32, y: i32, add: u8) {
@@ -879,6 +894,9 @@ impl DrawContext for RatatuiDrawContext<'_> {
             TERMINAL_QUOTE_BAR if text == "|" => "▌",
             _ => text,
         };
+        if self.color == TERMINAL_QUOTE_BAR {
+            self.extend_bar_to_table_borders(text, x, y);
+        }
         // The font doesn't change for the bars of quotes and alerts.
         let is_bar = is_structural(self.color) || TERMINAL_ALERTS.contains(&self.color);
         if self.line_drawing && self.code_font && !is_bar {
