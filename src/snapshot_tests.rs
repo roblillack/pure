@@ -2853,7 +2853,7 @@ mod spell_check {
             ftml! {
                 p { "First onee here." }
                 p { "Then twoo here." }
-                p { "Last threee here." }
+                p { "Last threee and twoo here." }
             },
         );
         let is_at =
@@ -2870,7 +2870,7 @@ mod spell_check {
         assert!(is_at(&app, "twoo"));
         app.ctrl('p');
         assert!(is_at(&app, "onee"));
-        assert!(contains_line(&app, "3 remaining"));
+        assert!(contains_line(&app, "4 remaining"));
         app.ctrl('p');
         assert!(is_at(&app, "onee"));
         assert!(contains_line(&app, "This is the first misspelling"));
@@ -2886,13 +2886,13 @@ mod spell_check {
         assert!(is_at(&app, "twoo"));
         app.ctrl('r');
         assert!(is_at(&app, "threee"));
-        // The replaced one is no longer there.
+        // Both are replaced.
         app.ctrl('p');
         assert!(is_at(&app, "onee"));
         app.ctrl('n');
         app.ctrl('n');
         // Every word counts once.
-        let result = "Spell check complete — 1 replaced, 2 ignored";
+        let result = "Spell check complete — 2 replaced, 2 ignored";
         assert!(contains_line(&app, result), "{:?}", app.buffer_lines());
         assert!(!contains_line(&app, "twoo"));
         assert_eq!(app.app.cursor(), cursor);

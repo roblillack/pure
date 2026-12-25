@@ -5165,7 +5165,7 @@ impl App {
         }
 
         lines.push(Line::from(Span::styled(
-            "Enter/^R: replace  ^N/^P: next/prev  ^Z: undo  Esc: close",
+            "Enter: replace  ^R: all  ^N/^P: next/prev  Esc: close",
             dim,
         )));
 
@@ -6368,7 +6368,7 @@ impl App {
                 return self.activate_spell_control();
             }
             KeyCode::Char('z') if ctrl => return self.spell_undo(),
-            KeyCode::Char('r') if ctrl => return self.spell_replace(false),
+            KeyCode::Char('r') if ctrl => return self.spell_replace(true),
             KeyCode::Char('n') if ctrl => return self.spell_ignore(false),
             KeyCode::Char('p') if ctrl => return self.spell_previous(),
             _ => {}

@@ -256,8 +256,8 @@ dictionary doesn't know, from the cursor on and then from the top, or only those
 the selection. The dialog shows the word in context and the suggested corrections;
 pick one with the arrow keys or the mouse, or type your own, then:
 
-- **Replace** (Enter or Ctrl+R) — correct this occurrence
-- **Replace All** — correct all occurrences of the word that are left
+- **Replace** (Enter) — correct this occurrence
+- **Replace All** (Ctrl+R) — correct all occurrences of the word that are left
 - **Ignore** / **Ignore All** — leave it, once or for the rest of the session
 - **Add to Dictionary** — remember the word in `~/.config/pure/dictionary.txt`
 
