@@ -9,6 +9,8 @@ pub enum PickerTarget {
     Position(DocumentPosition),
     /// The language of the document.
     Language(String),
+    /// The language of a dictionary that has to be downloaded first.
+    Download(String),
 }
 
 pub struct PickerItem {

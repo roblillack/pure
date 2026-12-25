@@ -54,6 +54,7 @@ use tdoc::{
 use unicode_width::UnicodeWidthStr;
 
 use crate::config::Config;
+use crate::downloads::{self, Download, RemoteDictionary};
 use crate::dropped_files;
 use crate::file_dialog::{FileDialogKind, FileDialogResult, FileDialogState};
 use crate::find::{self, FindBar, TextField};
@@ -72,7 +73,7 @@ use crate::prompt::{PromptAction, PromptState};
 use crate::properties::{self, PropertiesDialog};
 use crate::ratatui_draw_context::{CodeFrame, ImagesInView, RatatuiDrawContext, terminal_theme};
 use crate::recovery::{self, Changes, Leftover, Recovery};
-use crate::spell::{self, LanguageMemory, Misspelling, SpellChecker};
+use crate::spell::{self, LanguageMemory, Misspelling, SpellChecker, SpellError};
 use crate::spell_dialog::{SpellControl, SpellDialogState, SpellPass, SpellUndo};
 use crate::table_dialog::{TableDialog, table_rows};
 use crate::theme::Theme;
@@ -1351,6 +1352,11 @@ pub struct App {
     spell_language: Option<String>,
     /// The languages picked for documents before.
     language_memory: Option<LanguageMemory>,
+    /// The dictionaries that can be downloaded.
+    dictionary_index: downloads::Index,
+    /// The dictionary the user is asked about.
+    offered_dictionary: Option<RemoteDictionary>,
+    download: Option<Download>,
     /// Whether the viewport should keep the cursor visible (false after a
     /// manual scroll via wheel/Ctrl+arrows/scrollbar).
     follow_cursor: bool,
@@ -1448,6 +1454,9 @@ impl App {
             spell_targets: Vec::new(),
             spell_language: None,
             language_memory: None,
+            dictionary_index: downloads::Index::shipped(),
+            offered_dictionary: None,
+            download: None,
             follow_cursor: true,
             line_scroll: None,
             last_click_instant: None,
@@ -1587,12 +1596,14 @@ impl App {
         self.update_recovery();
         let had_message = self.has_status_message();
         self.prune_status_message();
+        let is_downloading = self.download.is_some();
+        self.update_download();
         // The terminal reports nothing while the mouse is held still.
         let scrolling = self.drag_scroll_direction() != 0;
         if scrolling {
             self.drag_selection();
         }
-        scrolling || had_message != self.has_status_message()
+        scrolling || is_downloading || had_message != self.has_status_message()
     }
 
     fn prune_status_message(&mut self) {
@@ -3314,12 +3325,23 @@ impl App {
         let dictionaries = spell::available_dictionaries(&self.config);
         let current = spell::find_dictionary(&dictionaries, &self.document_language());
         let current = current.and_then(|found| dictionaries.iter().position(|d| d == found));
+        let downloads: Vec<PickerItem> = match self.config.dictionary_dir() {
+            Some(_) => spell::missing_dictionaries(&self.dictionary_index, &dictionaries)
+                .into_iter()
+                .map(|dictionary| PickerItem {
+                    label: dictionary.label(),
+                    target: PickerTarget::Download(dictionary.language.clone()),
+                })
+                .collect(),
+            None => Vec::new(),
+        };
         if dictionaries.len() < 2
+            && downloads.is_empty()
             && let Some(directory) = self.config.dictionary_dir()
         {
             self.status(format!("Put more in {}", directory.display()));
         }
-        if dictionaries.is_empty() {
+        if dictionaries.is_empty() && downloads.is_empty() {
             return;
         }
         let items = dictionaries
@@ -3328,6 +3350,7 @@ impl App {
                 label: dictionary.label(),
                 target: PickerTarget::Language(dictionary.language),
             })
+            .chain(downloads)
             .collect();
         let mut picker = PickerState::new("Language of the Document", items);
         picker.hint = "Enter: use for this document   Esc: cancel";
@@ -3346,6 +3369,69 @@ impl App {
         self.spell_language = Some(language);
     }
 
+    /// Use other dictionaries for download than those Pure knows.
+    pub fn set_dictionary_index(&mut self, index: downloads::Index) {
+        self.dictionary_index = index;
+    }
+
+    /// Ask whether to download the dictionary for a language. Returns `false` if there is
+    /// none.
+    fn offer_download(&mut self, language: &str) -> bool {
+        let dictionary = spell::find_download(&self.dictionary_index, language).cloned();
+        let (Some(dictionary), Some(_)) = (dictionary, self.config.dictionary_dir()) else {
+            return false;
+        };
+        if let Some(download) = &self.download {
+            self.status(download.status());
+            return true;
+        }
+        self.prompt = Some(PromptState::download(&dictionary));
+        self.offered_dictionary = Some(dictionary);
+        true
+    }
+
+    fn start_download(&mut self) {
+        let dictionary = self.offered_dictionary.take();
+        if let (Some(dictionary), Some(directory)) = (dictionary, self.config.dictionary_dir()) {
+            let url = &self.dictionary_index.base_url;
+            let download = Download::start(url, dictionary, &directory);
+            self.status(download.status());
+            self.download = Some(download);
+        }
+    }
+
+    #[cfg(test)]
+    pub(crate) fn is_downloading(&self) -> bool {
+        self.download.is_some()
+    }
+
+    /// Show how far the download is, and use the dictionary when it is there.
+    fn update_download(&mut self) {
+        let Some(download) = &self.download else {
+            return;
+        };
+        let Some(result) = download.poll() else {
+            // Other messages are shown first.
+            let is_free = match &self.status_message {
+                Some((message, _)) => message.starts_with("Downloading "),
+                None => true,
+            };
+            if is_free {
+                self.status(download.status());
+            }
+            return;
+        };
+        let Some(download) = self.download.take() else {
+            return;
+        };
+        let RemoteDictionary { language, name, .. } = download.dictionary;
+        match result {
+            Ok(()) if download.is_for_document => self.set_spell_language(language),
+            Ok(()) => self.status(format!("Downloaded {name}")),
+            Err(err) => self.status(format!("Cannot download {name}: {err}")),
+        }
+    }
+
     /// F7: check the selection, or else the document from the cursor on. This loads the
     /// dictionary on first use.
     fn start_spell_check(&mut self) {
@@ -3360,7 +3446,10 @@ impl App {
                     self.spell = Some(checker);
                 }
                 Err(err) => {
-                    self.status(err.to_string());
+                    let is_missing = matches!(err, SpellError::NoDictionary { .. });
+                    if !is_missing || !self.offer_download(&language) {
+                        self.status(err.to_string());
+                    }
                     return;
                 }
             }
@@ -3940,7 +4029,9 @@ impl App {
                 // There may be more than one.
                 self.offer_recovery();
             }
+            PromptAction::Download => self.start_download(),
             PromptAction::Cancel => {
+                self.offered_dictionary = None;
                 self.leftover = None;
                 self.pending_command = None;
             }
@@ -3987,6 +4078,9 @@ impl App {
         self.display.set_scroll(0);
         self.file_path = path;
         self.spell_language = None;
+        if let Some(download) = &mut self.download {
+            download.is_for_document = false;
+        }
         self.document_format = format;
         self.set_source(source);
         self.set_file_content(content);
@@ -6084,6 +6178,9 @@ impl App {
                 match target {
                     Some(PickerTarget::Position(position)) => self.go_to(position),
                     Some(PickerTarget::Language(language)) => self.set_spell_language(language),
+                    Some(PickerTarget::Download(language)) => {
+                        self.offer_download(&language);
+                    }
                     None => {}
                 }
             }

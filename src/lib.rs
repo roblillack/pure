@@ -3,6 +3,7 @@
 
 pub mod app;
 pub mod config;
+pub mod downloads;
 pub mod dropped_files;
 pub mod file_dialog;
 pub mod find;

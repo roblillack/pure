@@ -17,8 +17,8 @@ While pre-1.0, the minor version is bumped for breaking changes.
   at the cursor is highlighted. This is for programs that use Pure to edit a part of a
   page.
 - F7 checks the spelling from the cursor on, or in the selection, with suggestions, Replace
-  All, and a personal dictionary. American English is built in, Hunspell dictionaries add
-  other languages, and the new Tools menu picks the one for the document. (#41)
+  All, and a personal dictionary. American English is built in. The new Tools menu
+  picks another language for the document, and downloads the dictionary if needed. (#41)
 
 ### Changed
 

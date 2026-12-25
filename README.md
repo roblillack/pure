@@ -74,7 +74,7 @@ Pure provides an intuitive editing experience:
 - **Crash Recovery**: Unsaved changes are kept in a recovery file, and offered the next time you open the document if Pure or the terminal is gone before you save
 - **Light and Dark Terminals**: Colors adapt to the background of the terminal; set `NO_COLOR` for plain ASCII without colors
 - **Reveal Codes**: Press F9 to see the underlying formatting structure (inspired by WordPerfect)
-- **Spell Checking**: Press F7 to walk the document misspelling by misspelling, with suggestions, Replace All, and a personal dictionary — American English is built in, other languages come from Hunspell dictionaries
+- **Spell Checking**: Press F7 to walk the document misspelling by misspelling, with suggestions, Replace All, and a personal dictionary — American English is built in, dictionaries for other languages can be downloaded
 - **Menu Bar**: Press F10 (or an Alt accelerator like Alt+F) for a TurboVision-style menu bar
 - **Format Menu**: Press Esc to access all formatting options
 - **Real-time Rendering**: See your formatted document as you type
@@ -265,10 +265,11 @@ Ctrl+Z takes back the last of these, and Esc stops. Code, HTML tags, URLs, e-mai
 addresses, file names, and acronyms are skipped, and a correction keeps the formatting
 of the word it replaces.
 
-American English is compiled into the binary. For another language, drop a Hunspell
-dictionary pair into `~/.config/pure/dictionaries/` (for example `de_DE.aff` and
-`de_DE.dic`), or install one with your package manager, and pick it with **Tools →
-Language…**. Pure remembers the language of each document. See
+American English is compiled into the binary. For another language, pick it with
+**Tools → Language…**: Pure can download dictionaries for about 50 languages, after
+asking. It also finds Hunspell dictionaries that you put into
+`~/.config/pure/dictionaries/` (for example `de_DE.aff` and `de_DE.dic`) or installed
+with your package manager. Pure remembers the language of each document. See
 [`dictionaries/README.md`](dictionaries/README.md) for details.
 
 ## Configuration

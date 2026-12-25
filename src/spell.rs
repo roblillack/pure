@@ -4,8 +4,8 @@
 //! `.aff`/`.dic` dictionary pair — so Pure needs no C library and no system
 //! spell checker. The American English dictionary is embedded in the binary
 //! (see `dictionaries/`), and other languages come from the user's own
-//! `~/.config/pure/dictionaries` directory, `$DICPATH`, or the system
-//! dictionary directories.
+//! `~/.config/pure/dictionaries` directory (where [`crate::downloads`] puts them,
+//! too), `$DICPATH`, or the system dictionary directories.
 //!
 //! This module knows nothing about the UI: it turns a [`Document`] into a list
 //! of [`Misspelling`]s, replaces them, and offers suggestions for a word. The modal dialog that walks that list lives in
@@ -29,6 +29,7 @@ use unicode_normalization::UnicodeNormalization;
 use unicode_normalization::char::is_combining_mark;
 
 use crate::config::Config;
+use crate::downloads::{Index, RemoteDictionary};
 use crate::find;
 use crate::recovery;
 
@@ -265,12 +266,21 @@ pub fn is_same_language(a: &str, b: &str) -> bool {
     a.split('_').next() == b.split('_').next()
 }
 
-/// The dictionary for a language. Without the exact one, `de` also finds `de_DE`, and
-/// `de_DE` finds `de` or `de_DE_frami`, but `en_GB` does not find `en_US`.
+/// The dictionary for a language, see [`find_language`].
 pub fn find_dictionary<'a>(
     dictionaries: &'a [AvailableDictionary],
     language: &str,
 ) -> Option<&'a AvailableDictionary> {
+    find_language(dictionaries, |dictionary| &dictionary.language, language)
+}
+
+/// The item for a language. Without the exact one, `de` also finds `de_DE`, and
+/// `de_DE` finds `de` or `de_DE_frami`, but `en_GB` does not find `en_US`.
+fn find_language<'a, T>(
+    items: &'a [T],
+    language_of: impl Fn(&T) -> &str,
+    language: &str,
+) -> Option<&'a T> {
     let wanted = tag_key(language);
     let variant = format!("{wanted}_");
     let usual = match wanted.as_str() {
@@ -278,13 +288,36 @@ pub fn find_dictionary<'a>(
         _ => format!("{wanted}_{wanted}"),
     };
     let find = |test: &dyn Fn(String) -> bool| {
-        let mut dictionaries = dictionaries.iter();
-        dictionaries.find(|dictionary| test(tag_key(&dictionary.language)))
+        let mut items = items.iter();
+        items.find(|item| test(tag_key(language_of(item))))
     };
     find(&|key| key == wanted)
         .or_else(|| find(&|key| key == usual))
         .or_else(|| find(&|key| key.starts_with(&variant)))
         .or_else(|| find(&|key| wanted.starts_with(&format!("{key}_"))))
+}
+
+/// The dictionary to download for a language, see [`find_language`].
+pub fn find_download<'a>(index: &'a Index, language: &str) -> Option<&'a RemoteDictionary> {
+    find_language(
+        &index.dictionaries,
+        |dictionary| &dictionary.language,
+        language,
+    )
+}
+
+/// The dictionaries that can be downloaded and are not there yet.
+pub fn missing_dictionaries<'a>(
+    index: &'a Index,
+    available: &[AvailableDictionary],
+) -> Vec<&'a RemoteDictionary> {
+    let is_missing = |remote: &&RemoteDictionary| {
+        let key = tag_key(&remote.language);
+        !available
+            .iter()
+            .any(|other| tag_key(&other.language) == key)
+    };
+    index.dictionaries.iter().filter(is_missing).collect()
 }
 
 /// A loaded dictionary plus the words the user has added or ignored.

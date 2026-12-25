@@ -1996,13 +1996,20 @@ where the text refers to it.
 
 #### To check another language:
 
-1. Install a Hunspell dictionary, which is an `.aff` and a `.dic` file with the same
-   name. Put both in `~/.config/pure/dictionaries/`, named after the language, for
-   example `de_DE.aff` and `de_DE.dic`. Dictionaries your package manager installed
-   work, too: Pure also looks in `$DICPATH` and in the usual system directories
-   (`/usr/share/hunspell`, `/usr/share/myspell`, `/opt/homebrew/share/hunspell`,
-   `~/Library/Spelling`, and similar).
-2. Choose **Language...** from the **Tools** menu, and pick the language.
+Choose **Language...** from the **Tools** menu, and pick the language. Type to narrow
+down the list. The dictionaries you already have come first, then those Pure can
+download. For these, it shows the size and the license, and asks before it goes online.
+The status line shows how far the download is, and you can go on writing meanwhile.
+
+The dictionaries come from <https://github.com/wooorm/dictionaries>, and are put in
+`~/.config/pure/dictionaries/`. To remove one, delete its files there.
+
+You can also install a Hunspell dictionary yourself, which is an `.aff` and a `.dic`
+file with the same name. Put both in that directory, named after the language, for
+example `de_DE.aff` and `de_DE.dic`. Dictionaries your package manager installed work,
+too: Pure also looks in `$DICPATH` and in the usual system directories
+(`/usr/share/hunspell`, `/usr/share/myspell`, `/opt/homebrew/share/hunspell`,
+`~/Library/Spelling`, and similar).
 
 Pure remembers the language of each document, without changing the file. For documents
 you haven't picked one for, it uses the `lang` property of the document, if there is
@@ -2012,7 +2019,8 @@ one, or else the language in your configuration file at `~/.config/pure/config.t
 spell_language = "de_DE"
 ```
 
-If there is no dictionary for the language, F7 says so and tells you where to put one.
+If there is no dictionary for the language yet, F7 offers to download it, or tells you
+where to put one if Pure doesn't know any.
 
 ---
 

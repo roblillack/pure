@@ -2897,4 +2897,147 @@ mod spell_check {
         assert!(is_german(&mut open("c.md", source)), "from the metadata");
         let _ = std::fs::remove_dir_all(&dir);
     }
+
+    /// Open a German document whose dictionary can be downloaded from a server that only
+    /// has these files.
+    #[cfg(feature = "dictionary-downloads")]
+    fn with_download(name: &str, files: [&'static str; 3]) -> (TestApp, std::path::PathBuf) {
+        use crate::app::{App, DocumentFormat};
+        use crate::downloads::{Index, RemoteDictionary, RemoteFile, extension_for, sha256};
+        use std::io::{BufRead, BufReader, Write};
+
+        const FILES: [(&str, &str); 3] = [
+            ("license", "Free"),
+            ("index.aff", "SET UTF-8\n"),
+            ("index.dic", "2\nschön\nWort\n"),
+        ];
+        let server = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let base_url = format!("http://{}", server.local_addr().unwrap());
+        std::thread::spawn(move || {
+            for stream in server.incoming() {
+                let mut stream = stream.unwrap();
+                let mut lines = BufReader::new(stream.try_clone().unwrap()).lines();
+                let request = lines.next().unwrap().unwrap();
+                while lines.next().is_some_and(|line| !line.unwrap().is_empty()) {}
+                let name = request.split(' ').nth(1).unwrap().replace("/de/", "");
+                let index = FILES.iter().position(|file| file.0 == name).unwrap();
+                let content = files[index];
+                let head = "HTTP/1.1 200 OK\r\nConnection: close\r\nContent-Length:";
+                write!(stream, "{head} {}\r\n\r\n{content}", content.len()).unwrap();
+            }
+        });
+
+        let dir = std::env::temp_dir().join(format!("pure_{name}_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let source = "---\nlang: de\n---\n\nschön Wort\n";
+        let document = tdoc::markdown::parse(std::io::Cursor::new(source)).unwrap();
+        let mut app = App::new(document, None, DocumentFormat::Markdown, None);
+        app.set_config(Config {
+            directory: Some(dir.clone()),
+            ..Config::default()
+        });
+        let files = FILES.map(|(name, content)| RemoteFile {
+            name: name.to_string(),
+            extension: extension_for(name).unwrap(),
+            size: content.len() as u64,
+            sha256: sha256(content.as_bytes()),
+        });
+        app.set_dictionary_index(Index {
+            base_url,
+            dictionaries: vec![RemoteDictionary {
+                language: "de_XX".to_string(),
+                name: "German (Test)".to_string(),
+                license: "MIT".to_string(),
+                directory: "de".to_string(),
+                files: files.to_vec(),
+            }],
+        });
+        (TestApp::with_app(WIDTH, HEIGHT, app), dir)
+    }
+
+    #[cfg(feature = "dictionary-downloads")]
+    fn wait_for_download(app: &mut TestApp) {
+        for _ in 0..500 {
+            app.app.on_tick();
+            app.draw();
+            if !app.app.is_downloading() {
+                return;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(10));
+        }
+        panic!("the download doesn't end: {:?}", app.buffer_lines());
+    }
+
+    #[cfg(feature = "dictionary-downloads")]
+    const GOOD: [&str; 3] = ["Free", "SET UTF-8\n", "2\nschön\nWort\n"];
+
+    #[test]
+    #[cfg(feature = "dictionary-downloads")]
+    fn a_missing_dictionary_is_downloaded_on_request() {
+        let (mut app, dir) = with_download("download", GOOD);
+        app.key(KeyCode::F(7));
+        assert!(contains_line(&app, "Download German (Test) from"));
+        assert!(app.buffer_lines().join(" ").contains("license: MIT"));
+        app.key(KeyCode::Esc);
+        assert!(!dir.exists(), "not without asking");
+
+        app.key(KeyCode::F(7));
+        app.key(KeyCode::Enter);
+        wait_for_download(&mut app);
+        assert!(contains_line(&app, "Language: de_XX"));
+        let license = dir.join("dictionaries").join("de_XX.license");
+        assert_eq!(std::fs::read_to_string(license).unwrap(), "Free");
+        app.key(KeyCode::F(7));
+        assert!(contains_line(&app, "no misspellings found"));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    #[cfg(feature = "dictionary-downloads")]
+    fn the_language_picker_offers_downloads() {
+        let (mut app, dir) = with_download("download_picker", GOOD);
+        let open_picker = |app: &mut TestApp| {
+            app.key_with(KeyCode::Char('t'), KeyModifiers::ALT);
+            app.key(KeyCode::Down);
+            app.key(KeyCode::Enter);
+        };
+        open_picker(&mut app);
+        assert!(contains_line(&app, "English (en_US), built in"));
+        assert!(contains_line(
+            &app,
+            "German (Test) (de_XX), download 0.1 MB"
+        ));
+        app.type_text("german");
+        app.key(KeyCode::Enter);
+        app.key(KeyCode::Char('d'));
+        // Another document keeps its language.
+        app.ctrl('n');
+        wait_for_download(&mut app);
+        assert!(contains_line(&app, "Downloaded German (Test)"));
+        open_picker(&mut app);
+        assert!(contains_line(&app, "German (de_XX)"));
+        assert!(!contains_line(&app, "download"));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    #[cfg(feature = "dictionary-downloads")]
+    fn only_the_expected_dictionary_is_accepted() {
+        let changed = "2\nschon\nWort\n";
+        for (name, dic) in [
+            ("changed", changed),
+            ("cut", "2\n"),
+            ("long", "2\nschön\nWort\n3"),
+        ] {
+            let (mut app, dir) = with_download(name, [GOOD[0], GOOD[1], dic]);
+            app.key(KeyCode::F(7));
+            app.key(KeyCode::Enter);
+            wait_for_download(&mut app);
+            assert!(
+                contains_line(&app, "Cannot download German (Test)"),
+                "{name}"
+            );
+            assert!(!dir.exists(), "nothing is written");
+        }
+    }
 }

@@ -17,8 +17,21 @@ out; spell checking then needs one of the dictionaries below.
 
 ## Adding another language
 
-Drop a Hunspell dictionary pair into `~/.config/pure/dictionaries/` and name it
-after its language tag:
+**Tools → Language…** downloads dictionaries from [`wooorm/dictionaries`]. Pure comes
+with the list of them, `index.tsv`, which has the checksums of all files at a certain
+commit. Dictionaries that `spellbook` can't read are not in there. To update the list:
+
+```sh
+git clone --depth 1 https://github.com/wooorm/dictionaries /tmp/dictionaries
+cargo run --release --example update_dictionary_index -- /tmp/dictionaries \
+    $(git -C /tmp/dictionaries rev-parse HEAD)
+```
+
+Building without the default `dictionary-downloads` feature leaves out the list and
+everything needed for downloads.
+
+To add a dictionary by hand, drop a Hunspell pair into `~/.config/pure/dictionaries/`
+and name it after its language tag:
 
 ```
 ~/.config/pure/dictionaries/de_DE.aff
