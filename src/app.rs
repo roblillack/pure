@@ -3400,7 +3400,7 @@ impl App {
         }
     }
 
-    #[cfg(test)]
+    #[cfg(all(test, feature = "dictionary-downloads"))]
     pub(crate) fn is_downloading(&self) -> bool {
         self.download.is_some()
     }
@@ -3568,7 +3568,7 @@ impl App {
             DocumentPosition::at(path.clone(), *offset)
         };
         let mut cursor = self.display.cursor_mut();
-        cursor.set_cursor(position(pass.start()));
+        cursor.set_cursor(position(pass.origin()));
         if let Some(end) = pass.end() {
             cursor.extend_selection_to(position(end));
         }
@@ -3648,21 +3648,38 @@ impl App {
         let Some(dialog) = &mut self.spell_dialog else {
             return;
         };
+        if !all {
+            dialog.ignore();
+            let pass = dialog.pass.clone();
+            return self.spell_show_next(pass);
+        }
         let current = dialog.current().clone();
         let mut count = 1;
-        if all && let Some(checker) = &mut self.spell {
+        if let Some(checker) = &mut self.spell {
             dialog.remember(SpellUndo::IgnoreAll(current.word.clone()));
             checker.ignore_word(&current.word);
             let mut words = dialog.pass.pending(words);
             words.retain(|word| !checker.is_misspelled(&word.word));
             count = words.len();
-        } else {
-            dialog.remember(SpellUndo::Ignore);
         }
         dialog.count_ignored(count);
         let mut pass = dialog.pass.clone();
         pass.review(&current);
         self.spell_show_next(pass);
+    }
+
+    /// Leave the misspelling as it is, and go back to the previous one.
+    fn spell_previous(&mut self) {
+        let words = self.spell_scan();
+        let Some(dialog) = &mut self.spell_dialog else {
+            return;
+        };
+        if dialog.go_back(&words) {
+            let pass = dialog.pass.clone();
+            self.spell_show_next(pass);
+        } else {
+            self.status("This is the first misspelling");
+        }
     }
 
     /// Teach the dictionary the misspelled word, saving it to the personal word
@@ -5148,7 +5165,7 @@ impl App {
         }
 
         lines.push(Line::from(Span::styled(
-            "Enter: replace  Tab: next  ↑↓: pick  ^Z: undo  Esc: close",
+            "Enter: replace  ^R: all  ^N/^P: next/prev  Esc: close",
             dim,
         )));
 
@@ -6351,6 +6368,9 @@ impl App {
                 return self.activate_spell_control();
             }
             KeyCode::Char('z') if ctrl => return self.spell_undo(),
+            KeyCode::Char('r') if ctrl => return self.spell_replace(true),
+            KeyCode::Char('n') if ctrl => return self.spell_ignore(false),
+            KeyCode::Char('p') if ctrl => return self.spell_previous(),
             _ => {}
         }
         let Some(dialog) = &mut self.spell_dialog else {

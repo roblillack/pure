@@ -257,11 +257,12 @@ the selection. The dialog shows the word in context and the suggested correction
 pick one with the arrow keys or the mouse, or type your own, then:
 
 - **Replace** (Enter) — correct this occurrence
-- **Replace All** — correct all occurrences of the word that are left
+- **Replace All** (Ctrl+R) — correct all occurrences of the word that are left
 - **Ignore** / **Ignore All** — leave it, once or for the rest of the session
 - **Add to Dictionary** — remember the word in `~/.config/pure/dictionary.txt`
 
-Ctrl+Z takes back the last of these, and Esc stops. Code, HTML tags, URLs, e-mail
+Ctrl+N and Ctrl+P go to the next and the previous word and leave the current one as it
+is. Ctrl+Z takes back the last step, and Esc stops. Code, HTML tags, URLs, e-mail
 addresses, file names, and acronyms are skipped, and a correction keeps the formatting
 of the word it replaces.
 

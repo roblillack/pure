@@ -1,8 +1,8 @@
 //! State of the modal spell-check dialog (F7): the misspelling under review,
 //! the suggested corrections, and the editable replacement.
 //!
-//! The dialog walks the document forwards, one misspelling at a time, starting at the
-//! cursor and going on from the top at the end, see [`SpellPass`]. It holds
+//! The dialog walks the document, one misspelling at a time, starting at the cursor and
+//! going on from the top at the end, see [`SpellPass`]. It holds
 //! no dictionary and performs no edits: [`crate::app::App`] scans the document,
 //! hands each misspelling here via [`SpellDialogState::new`] /
 //! [`SpellDialogState::show`], and applies whatever the user picks. The running
@@ -11,7 +11,8 @@
 //!
 //! Tab / Shift-Tab move focus between the replacement field and the buttons,
 //! Up / Down pick a suggestion (filling the field with it), and the app owns the
-//! accelerators: Enter replaces, Esc closes.
+//! accelerators: Enter and Ctrl+R replace, Ctrl+N and Ctrl+P go to the next and
+//! the previous misspelling, Ctrl+Z undoes, Esc closes.
 
 use crate::find::TextField;
 use crate::spell::{ContextWindow, Misspelling, Place};
@@ -81,7 +82,10 @@ impl SpellTally {
 /// Which part of the document is left to check.
 #[derive(Clone, Debug)]
 pub struct SpellPass {
-    /// Where the pass started, and where it ends after going on from the top.
+    /// Where the cursor was.
+    origin: Place,
+    /// Where the pass starts, and where it ends after going on from the top. This is
+    /// in front of the origin after going back from there.
     start: Place,
     /// Everything up to here has been reviewed.
     reviewed: Place,
@@ -89,16 +93,20 @@ pub struct SpellPass {
     wrapped: bool,
     /// The end of the selection, if only that is checked.
     end: Option<Place>,
+    /// The words that were left as they are, but only this once.
+    ignored: Vec<Place>,
 }
 
 impl SpellPass {
     /// A pass from `start` to `end`, or over the whole document without one.
     pub fn new(start: Place, end: Option<Place>) -> Self {
         Self {
+            origin: start.clone(),
             reviewed: start.clone(),
             start,
             wrapped: false,
             end,
+            ignored: Vec::new(),
         }
     }
 
@@ -106,8 +114,9 @@ impl SpellPass {
         self.end.is_some()
     }
 
-    pub fn start(&self) -> &Place {
-        &self.start
+    /// Where the cursor was, or the start of the selection.
+    pub fn origin(&self) -> &Place {
+        &self.origin
     }
 
     pub fn end(&self) -> Option<&Place> {
@@ -138,11 +147,47 @@ impl SpellPass {
         self.reviewed = word.end_place();
     }
 
+    /// Go on behind this word, and leave it as it is.
+    pub fn ignore(&mut self, word: &Misspelling) {
+        self.review(word);
+        self.ignored.push(word.place());
+    }
+
+    /// Go back from `current` to the misspelling in front of it, out of all there are.
+    /// Returns `false` if it is the first one.
+    pub fn go_back(&mut self, current: &Misspelling, all: &[Misspelling]) -> bool {
+        let current = current.place();
+        let is_wrapped = current < self.start;
+        let places = all.iter().map(Misspelling::place);
+        let previous = places.filter(|place| *place < current).max();
+        let previous = match previous {
+            Some(previous) if is_wrapped || previous >= self.start => previous,
+            // Nobody has seen the words in front of the start yet, so start there instead.
+            Some(previous) if self.end.is_none() => {
+                self.start = previous.clone();
+                previous
+            }
+            // From the top back to the end of the document.
+            None if is_wrapped => {
+                let last = all.iter().map(Misspelling::place).max();
+                match last.filter(|last| *last >= self.start) {
+                    Some(last) => last,
+                    None => return false,
+                }
+            }
+            _ => return false,
+        };
+        self.wrapped = previous < self.start;
+        self.reviewed = previous;
+        true
+    }
+
     /// Call when a word was replaced with one of this length. If there are several, begin
     /// with the last one.
     pub fn shift(&mut self, word: &Misspelling, length: usize) {
-        let places = [&mut self.start, &mut self.reviewed];
-        for place in places.into_iter().chain(&mut self.end) {
+        let places = [&mut self.origin, &mut self.start, &mut self.reviewed];
+        let places = places.into_iter().chain(&mut self.end);
+        for place in places.chain(&mut self.ignored) {
             let shares_text = word.shares_text_with(place);
             let offset = &mut place.1.2;
             if shares_text && *offset >= word.end {
@@ -155,8 +200,8 @@ impl SpellPass {
 /// How to take back a decision.
 #[derive(Clone, Debug)]
 pub enum SpellUndo {
-    /// Nothing but the decision itself.
-    Ignore,
+    /// Nothing but where the pass is.
+    Move,
     /// Undo the last edit of the document.
     Replace,
     /// Report this word again.
@@ -283,6 +328,29 @@ impl SpellDialogState {
 
     pub fn count_added(&mut self) {
         self.tally.added += 1;
+    }
+
+    /// Go on behind the current word.
+    pub fn ignore(&mut self) {
+        self.remember(SpellUndo::Move);
+        self.pass.ignore(&self.current);
+        self.tally.ignored += 1;
+    }
+
+    /// Go back to the previous one of all misspellings. If it was ignored, that no longer
+    /// counts. Returns `false` if there is none.
+    pub fn go_back(&mut self, all: &[Misspelling]) -> bool {
+        let mut pass = self.pass.clone();
+        if !pass.go_back(&self.current, all) {
+            return false;
+        }
+        self.remember(SpellUndo::Move);
+        let count = pass.ignored.len();
+        let reviewed = pass.reviewed.clone();
+        pass.ignored.retain(|place| *place != reviewed);
+        self.tally.ignored -= count - pass.ignored.len();
+        self.pass = pass;
+        true
     }
 
     /// Remember what it is like before a decision.
@@ -519,6 +587,41 @@ mod tests {
         // This has been reviewed already, and is where the pass ends.
         assert!(pass.pending(vec![word_at(0, 15)]).is_empty());
         assert_eq!(starts(&pass.pending(vec![word_at(0, 9)])), [9]);
+    }
+
+    #[test]
+    fn going_back_reaches_all_words_and_none_is_skipped_afterwards() {
+        let all = || vec![word_at(0, 0), word_at(0, 10), word_at(0, 20)];
+        let mut pass = SpellPass::new(word_at(0, 10).place(), None);
+        let current = |pass: &SpellPass| pass.pending(all()).first().cloned();
+        let go_back = |pass: &mut SpellPass| {
+            let word = current(pass).unwrap();
+            pass.go_back(&word, &all())
+        };
+        assert!(go_back(&mut pass));
+        assert_eq!(starts(&pass.pending(all())), [0, 10, 20]);
+        assert!(!go_back(&mut pass), "this is the first one");
+        assert_eq!(starts(&pass.pending(all())), [0, 10, 20]);
+        assert_eq!(*pass.origin(), word_at(0, 10).place());
+
+        // From the top back to the end.
+        let mut pass = SpellPass::new(word_at(0, 10).place(), None);
+        pass.review(&word_at(0, 10));
+        pass.review(&word_at(0, 20));
+        assert_eq!(starts(&pass.pending(all())), [0]);
+        assert!(go_back(&mut pass));
+        assert_eq!(starts(&pass.pending(all())), [20, 0]);
+    }
+
+    #[test]
+    fn going_back_stays_in_the_selection() {
+        let all = vec![word_at(0, 0), word_at(0, 10), word_at(0, 20)];
+        let end = word_at(0, 20).end_place();
+        let mut pass = SpellPass::new(word_at(0, 5).place(), Some(end));
+        assert!(!pass.go_back(&word_at(0, 10), &all));
+        pass.review(&word_at(0, 10));
+        assert!(pass.go_back(&word_at(0, 20), &all));
+        assert_eq!(starts(&pass.pending(all)), [10, 20]);
     }
 
     #[test]
