@@ -25,6 +25,7 @@ use ratatui::{Terminal, backend::CrosstermBackend};
 use pure_tui::app::{App, LoadedDocument, load_document_with};
 use pure_tui::config::Config;
 use pure_tui::recovery::Recovery;
+use pure_tui::spell::LanguageMemory;
 use terminal_colorsaurus::{QueryOptions, background_color};
 
 const HELP: &str = "\
@@ -107,6 +108,9 @@ fn run(path: Option<PathBuf>, locked_blocks: bool) -> Result<()> {
     app.set_config(Config::load());
     if let Some(directory) = Recovery::default_directory() {
         app.set_recovery(Recovery::new(directory));
+    }
+    if let Some(path) = LanguageMemory::default_path() {
+        app.set_language_memory(LanguageMemory::new(path));
     }
 
     // Without colors (`NO_COLOR`), stay with ASCII.

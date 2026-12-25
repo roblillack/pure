@@ -15,6 +15,14 @@ repository = "https://github.com/roblillack/pure"
 include = [
     "src/**/*.rs",
     "!src/**/*_tests.rs",
+    # The bundled en_US spelling dictionary (embedded via `include_str!` behind
+    # the default `bundled-dictionary` feature) plus its license notice.
+    "dictionaries/en_US/en_US.aff",
+    "dictionaries/en_US/en_US.dic",
+    "dictionaries/en_US/LICENSE",
+    "dictionaries/README.md",
+    # The dictionaries that can be downloaded.
+    "dictionaries/index.tsv",
     "Cargo.toml",
     "Cargo.lock",
     "README.md",
@@ -37,11 +45,22 @@ pre-release-replacements = [
 ]
 
 [features]
+default = ["bundled-dictionary", "dictionary-downloads"]
+
 # Compiles the headless test harness into the library so `examples/demo`
 # can drive the app without a terminal and record `demo.gif` and
 # `screenshots/`. Without this feature, the example plays the same demo live in
 # the terminal instead.
 recorder = []
+
+# Embeds the SCOWL en_US spelling dictionary (see `dictionaries/`) into the
+# binary, so spell checking (F7) works without installing a Hunspell
+# dictionary. Turn it off to save ~550 KB; Pure then looks for dictionaries in
+# `~/.config/pure/dictionaries`, `$DICPATH`, and the system directories.
+bundled-dictionary = []
+
+# Lets Tools > Language download dictionaries for other languages.
+dictionary-downloads = ["dep:ureq", "dep:sha2"]
 
 [dependencies]
 anyhow = "1.0"
@@ -51,6 +70,16 @@ crossterm = { version = "0.29.0", features = ["osc52"] }
 dirs = "6.0"
 ratatui = "0.29"
 serde = { version = "1.0", features = ["derive"] }
+# Spell checking: a pure-Rust checker for Hunspell `.aff`/`.dic` dictionaries
+# (no C library, no system dependency).
+spellbook = "0.4"
+# Many Hunspell dictionaries are not in UTF-8.
+encoding_rs = "0.8"
+# Accents can be characters of their own, which dictionaries do not expect.
+unicode-normalization = "0.1"
+# Downloading dictionaries, and making sure that they are the right ones.
+ureq = { version = "3.6", default-features = false, features = ["gzip"], optional = true }
+sha2 = { version = "0.10", optional = true }
 toml = "0.8"
 # Entities in the head of HTML files.
 html-escape = "0.2"
@@ -60,6 +89,18 @@ rutle = "0.8.0"
 unicode-segmentation = "1.12"
 unicode-width = "0.2.0"
 terminal-colorsaurus = "1.0.3"
+
+# The same TLS backends as in tdoc: Windows has its own, SChannel, which needs no C
+# toolchain to build. Every other platform uses rustls with aws-lc-rs.
+[target.'cfg(windows)'.dependencies]
+ureq = { version = "3.6", default-features = false, features = ["native-tls", "win-system-proxy"], optional = true }
+
+[target.'cfg(not(windows))'.dependencies]
+ureq = { version = "3.6", default-features = false, features = ["rustls", "platform-verifier"], optional = true }
+
+[[example]]
+name = "update_dictionary_index"
+required-features = ["dictionary-downloads"]
 
 [dev-dependencies]
 gif = "0.14"

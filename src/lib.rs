@@ -3,6 +3,7 @@
 
 pub mod app;
 pub mod config;
+pub mod downloads;
 pub mod dropped_files;
 pub mod file_dialog;
 pub mod find;
@@ -18,6 +19,8 @@ pub mod prompt;
 pub mod properties;
 pub mod ratatui_draw_context;
 pub mod recovery;
+pub mod spell;
+pub mod spell_dialog;
 pub mod table_dialog;
 pub mod theme;
 

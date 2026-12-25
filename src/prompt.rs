@@ -4,6 +4,8 @@
 //! one, and the first letter of a button's label activates it directly. Esc
 //! cancels. The surrounding [`crate::app::App`] runs the chosen action.
 
+use crate::downloads::{RemoteDictionary, display_size};
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum PromptAction {
     /// Save, then go on with the command that asked.
@@ -13,6 +15,7 @@ pub enum PromptAction {
     Overwrite,
     Recover,
     DiscardRecovery,
+    Download,
     Cancel,
 }
 
@@ -40,6 +43,11 @@ const RECOVER_BUTTONS: &[PromptButton] = &[
     button("Recover", PromptAction::Recover),
     button("Discard", PromptAction::DiscardRecovery),
     button("Later", PromptAction::Cancel),
+];
+
+const DOWNLOAD_BUTTONS: &[PromptButton] = &[
+    button("Download", PromptAction::Download),
+    button("Cancel", PromptAction::Cancel),
 ];
 
 pub struct PromptState {
@@ -78,6 +86,21 @@ impl PromptState {
             title: "Unsaved Changes Found",
             message: format!("Pure ended before {document} was saved. Recover the changes?"),
             buttons: RECOVER_BUTTONS,
+            focus: 0,
+        }
+    }
+
+    /// Ask before going online for a dictionary.
+    pub fn download(dictionary: &RemoteDictionary) -> Self {
+        Self {
+            title: "Download Dictionary",
+            message: format!(
+                "Download {} from github.com/wooorm/dictionaries? Size: {}, license: {}",
+                dictionary.name,
+                display_size(dictionary.size()),
+                dictionary.license
+            ),
+            buttons: DOWNLOAD_BUTTONS,
             focus: 0,
         }
     }

@@ -127,8 +127,17 @@ impl Changes {
     }
 }
 
+/// `~/.local/state/pure`, honoring `XDG_STATE_HOME`.
+pub fn state_directory() -> Option<PathBuf> {
+    let base = env::var_os("XDG_STATE_HOME")
+        .map(PathBuf::from)
+        .filter(|dir| dir.is_absolute())
+        .or_else(|| dirs::home_dir().map(|home| home.join(".local").join("state")))?;
+    Some(base.join("pure"))
+}
+
 /// The same for all the ways to refer to a file.
-fn identity(path: &Path) -> PathBuf {
+pub(crate) fn identity(path: &Path) -> PathBuf {
     fs::canonicalize(path)
         .or_else(|_| std::path::absolute(path))
         .unwrap_or_else(|_| path.to_path_buf())
@@ -200,11 +209,7 @@ impl Recovery {
 
     /// `~/.local/state/pure/recovery`, honoring `XDG_STATE_HOME`.
     pub fn default_directory() -> Option<PathBuf> {
-        let base = env::var_os("XDG_STATE_HOME")
-            .map(PathBuf::from)
-            .filter(|dir| dir.is_absolute())
-            .or_else(|| dirs::home_dir().map(|home| home.join(".local").join("state")))?;
-        Some(base.join("pure").join("recovery"))
+        Some(state_directory()?.join("recovery"))
     }
 
     /// Whether it is time to write the recovery file again.

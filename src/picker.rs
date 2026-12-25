@@ -1,15 +1,27 @@
-//! Modal list of places in the document to jump to. Typing narrows it down,
-//! Up/Down select an entry, and Enter goes there.
+//! Modal list to pick from, such as the places in the document to jump to. Typing narrows it down,
+//! Up/Down select an entry, and Enter picks it.
 
 use rutle::DocumentPosition;
 
+/// What an item stands for.
+#[derive(Clone, Debug, PartialEq)]
+pub enum PickerTarget {
+    Position(DocumentPosition),
+    /// The language of the document.
+    Language(String),
+    /// The language of a dictionary that has to be downloaded first.
+    Download(String),
+}
+
 pub struct PickerItem {
     pub label: String,
-    pub position: DocumentPosition,
+    pub target: PickerTarget,
 }
 
 pub struct PickerState {
     pub title: &'static str,
+    /// What the keys do.
+    pub hint: &'static str,
     items: Vec<PickerItem>,
     filter: String,
     /// Index into the items that match the filter.
@@ -20,6 +32,7 @@ impl PickerState {
     pub fn new(title: &'static str, items: Vec<PickerItem>) -> Self {
         Self {
             title,
+            hint: "Enter: go there   Esc: cancel",
             items,
             filter: String::new(),
             selected: 0,
@@ -53,9 +66,9 @@ impl PickerState {
             .collect()
     }
 
-    pub fn selected_position(&self) -> Option<DocumentPosition> {
+    pub fn selected_target(&self) -> Option<PickerTarget> {
         let matches = self.matches();
-        matches.get(self.selected).map(|item| item.position.clone())
+        matches.get(self.selected).map(|item| item.target.clone())
     }
 
     /// Move the selection, stopping at both ends.
@@ -86,7 +99,7 @@ mod tests {
     fn typing_narrows_the_list_down() {
         let items = ["Alpha one", "Beta one", "Beta two"].map(|label| PickerItem {
             label: label.to_string(),
-            position: DocumentPosition::new(label.len(), 0),
+            target: PickerTarget::Position(DocumentPosition::new(label.len(), 0)),
         });
         let mut picker = PickerState::new("Test", items.into());
         picker.move_selection(5);
@@ -96,6 +109,6 @@ mod tests {
         assert_eq!(labels, ["Beta one"]);
         assert_eq!(picker.selected(), 0);
         picker.insert_str("x");
-        assert!(picker.selected_position().is_none());
+        assert!(picker.selected_target().is_none());
     }
 }

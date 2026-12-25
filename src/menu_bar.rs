@@ -43,6 +43,8 @@ pub enum AppAction {
     Underline,
     ToggleRevealCodes,
     GoToHeading,
+    CheckSpelling,
+    SpellLanguage,
 }
 
 pub struct MenuBarItem {
@@ -169,6 +171,14 @@ pub const MENU_BAR: &[MenuDef] = &[
             item("Reveal Codes", Some("F9"), AppAction::ToggleRevealCodes),
             MenuBarEntry::Separator,
             item("Go to Heading...", Some("^G"), AppAction::GoToHeading),
+        ],
+    },
+    MenuDef {
+        title: "Tools",
+        accel_index: 0,
+        entries: &[
+            item("Check Spelling...", Some("F7"), AppAction::CheckSpelling),
+            item("Language...", None, AppAction::SpellLanguage),
         ],
     },
 ];
