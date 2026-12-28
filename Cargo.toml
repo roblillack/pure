@@ -83,9 +83,9 @@ sha2 = { version = "0.10", optional = true }
 toml = "0.8"
 # Entities in the head of HTML files.
 html-escape = "0.2"
-tdoc = { version = "0.14.0", default-features = false, features = ["markdown", "asciidoc"] }
+tdoc = { version = "0.15.1", default-features = false, features = ["markdown", "asciidoc"] }
 # Shared structured-editor/layout core (rutle).
-rutle = "0.8.0"
+rutle = "0.9.0"
 unicode-segmentation = "1.12"
 unicode-width = "0.2.0"
 terminal-colorsaurus = "1.0.3"

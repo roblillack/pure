@@ -2025,6 +2025,22 @@ fn footnotes_are_kept_in_other_formats() {
 }
 
 #[test]
+fn code_blocks_in_html_files_have_no_additional_lines() {
+    let source = "<p>a</p>\n\n<pre>\nTest\n</pre>\n\n<p>b</p>\n";
+    let saved = edit_file("html", source, |app| {
+        let lines = app.buffer_lines();
+        let at = lines.iter().position(|l| l.trim() == "Test").unwrap();
+        assert!(lines[at - 1].contains("───"), "{lines:#?}");
+        assert!(lines[at + 1].contains("───"), "{lines:#?}");
+        app.key(KeyCode::Down);
+        app.key(KeyCode::End);
+        app.type_text("!");
+        app.ctrl('s');
+    });
+    assert_eq!(saved, source.replace("Test", "Test!"));
+}
+
+#[test]
 fn text_can_be_turned_into_an_alert() {
     let mut app = markdown_app("Careful.\n");
     choose(&mut app, 'o', "Alert...");
