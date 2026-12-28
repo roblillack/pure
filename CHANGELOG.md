@@ -10,6 +10,11 @@ While pre-1.0, the minor version is bumped for breaking changes.
 
 ## [Unreleased] - ReleaseDate
 
+### Fixed
+
+- Code blocks in HTML files no longer have an additional empty line at the start when they
+  are opened again.
+
 ## [0.9.0] - 2026-12-25
 
 ### Added
