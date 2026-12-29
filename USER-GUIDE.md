@@ -591,7 +591,7 @@ For inline code within a paragraph (like variable names), use the inline code st
 
 **Purpose:** Change how Pure behaves.
 
-Pure reads its settings from `~/.config/pure/config.toml` when it starts, on all platforms. If `XDG_CONFIG_HOME` is set, that directory is used instead of `~/.config`. The file is optional. If it is missing or contains an invalid setting, Pure uses the defaults.
+Pure reads its settings from `~/.config/pure/config.toml` when it starts, on all platforms. If `XDG_CONFIG_HOME` is set, that directory is used instead of `~/.config`. The file is optional. If it is missing or contains an invalid setting, Pure uses the defaults, and shows what is wrong in the status bar.
 
 #### Settings:
 
@@ -607,7 +607,30 @@ caret_affinity = false
 
 #### Colors:
 
-Pure adapts its colors to the background of the terminal. Set the environment variable `NO_COLOR` to turn colors off and only use ASCII characters for lines.
+Pure adapts its colors to the background of the terminal. If it gets that wrong, set **background** to `"dark"` or `"light"`.
+
+**theme** (default: `"default"`) - The colors to use. There are `"catppuccin"`, `"dracula"`, `"gruvbox"`, `"nord"`, `"solarized"`, and `"tokyo-night"`, which look best in a terminal that uses the same theme. You can also put your own into `~/.config/pure/themes/`:
+
+```toml
+theme = "gruvbox"
+background = "light"
+```
+
+Single colors can be changed in the sections `[colors.dark]` and `[colors.light]`. The README lists all of them:
+
+```toml
+[colors.dark]
+link = "light-cyan"
+```
+
+#### Without Color:
+
+Use `theme = "mono"`, start Pure with `--no-color`, or set the environment variable `NO_COLOR` to turn colors off and only use ASCII characters for the lines in documents:
+
+- The menu bar, the status bar, and the selected entry of a menu are shown in reverse video, and the open menu as a gap in the menu bar. Entries that are not available are dimmed.
+- Selected and highlighted text are in reverse video, too. Highlighted text that is selected is underlined instead.
+- When searching, all matches are bold and underlined, and the current one is also in reverse video.
+- The table or image at the cursor is bold.
 
 ---
 

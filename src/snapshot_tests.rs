@@ -3148,3 +3148,37 @@ mod spell_check {
         }
     }
 }
+
+/// Everything has to be clear from reverse video, bold, and the like.
+#[test]
+fn mono() {
+    let source = "# Packing List\n\n## Clothes\n\nPack `code`, **bold**, and \
+                  <mark>marked</mark> [things](u).\n\n> Travel light.\n\n- [x] Socks\n\n\
+                  ```sh\nls\n```\n";
+    let app = |keys: &[(KeyCode, KeyModifiers)]| {
+        let document = tdoc::markdown::parse(std::io::Cursor::new(source)).unwrap();
+        let config = Config {
+            theme: "mono".to_string(),
+            ..Config::default()
+        };
+        let mut app = TestApp::with_config(WIDTH, 24, document, config);
+        for (code, modifiers) in keys {
+            app.key_with(*code, *modifiers);
+        }
+        app
+    };
+    let none = KeyModifiers::NONE;
+    let down = (KeyCode::Down, none);
+    let select = (KeyCode::Down, KeyModifiers::SHIFT);
+    assert_svg("mono_selection", &mut app(&[down, down, select]));
+    assert_svg("mono_reveal_codes", &mut app(&[(KeyCode::F(9), none)]));
+    let edit_menu = [(KeyCode::F(10), none), (KeyCode::Right, none), down, down];
+    assert_svg("mono_menu_bar", &mut app(&edit_menu));
+    assert_svg("mono_format_menu", &mut app(&[(KeyCode::Esc, none), down]));
+    let link = (KeyCode::Char('k'), KeyModifiers::CONTROL);
+    let tab = (KeyCode::Tab, none);
+    assert_svg("mono_link_dialog", &mut app(&[link, tab, tab, tab]));
+    let mut finding = app(&[(KeyCode::Char('f'), KeyModifiers::CONTROL)]);
+    finding.type_text("ing");
+    assert_svg("mono_find", &mut finding);
+}

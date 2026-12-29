@@ -1,0 +1,75 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="720" height="480" viewBox="0 0 720 480" font-family="'DejaVu Sans Mono', Menlo, Consolas, monospace" font-size="16px">
+<rect width="100%" height="100%" fill="#101010"/>
+<rect x="0" y="0" width="20" height="20" fill="#d8d8d8"/>
+<rect x="20" y="0" width="10" height="20" fill="#d8d8d8"/>
+<text x="20" y="15" fill="#101010" textLength="10" lengthAdjust="spacingAndGlyphs" xml:space="preserve" font-weight="bold" text-decoration="underline">F</text>
+<rect x="30" y="0" width="40" height="20" fill="#d8d8d8"/>
+<text x="30" y="15" fill="#101010" textLength="40" lengthAdjust="spacingAndGlyphs" xml:space="preserve">ile </text>
+<text x="80" y="15" fill="#d8d8d8" textLength="10" lengthAdjust="spacingAndGlyphs" xml:space="preserve" font-weight="bold" text-decoration="underline">E</text>
+<text x="90" y="15" fill="#d8d8d8" textLength="40" lengthAdjust="spacingAndGlyphs" xml:space="preserve" font-weight="bold">dit </text>
+<rect x="130" y="0" width="10" height="20" fill="#d8d8d8"/>
+<rect x="140" y="0" width="10" height="20" fill="#d8d8d8"/>
+<text x="140" y="15" fill="#101010" textLength="10" lengthAdjust="spacingAndGlyphs" xml:space="preserve" font-weight="bold" text-decoration="underline">I</text>
+<rect x="150" y="0" width="80" height="20" fill="#d8d8d8"/>
+<text x="150" y="15" fill="#101010" textLength="80" lengthAdjust="spacingAndGlyphs" xml:space="preserve">nsert  F</text>
+<rect x="230" y="0" width="10" height="20" fill="#d8d8d8"/>
+<text x="230" y="15" fill="#101010" textLength="10" lengthAdjust="spacingAndGlyphs" xml:space="preserve" font-weight="bold" text-decoration="underline">o</text>
+<rect x="240" y="0" width="60" height="20" fill="#d8d8d8"/>
+<text x="240" y="15" fill="#101010" textLength="60" lengthAdjust="spacingAndGlyphs" xml:space="preserve">rmat  </text>
+<rect x="300" y="0" width="10" height="20" fill="#d8d8d8"/>
+<text x="300" y="15" fill="#101010" textLength="10" lengthAdjust="spacingAndGlyphs" xml:space="preserve" font-weight="bold" text-decoration="underline">V</text>
+<rect x="310" y="0" width="50" height="20" fill="#d8d8d8"/>
+<text x="310" y="15" fill="#101010" textLength="50" lengthAdjust="spacingAndGlyphs" xml:space="preserve">iew  </text>
+<rect x="360" y="0" width="10" height="20" fill="#d8d8d8"/>
+<text x="360" y="15" fill="#101010" textLength="10" lengthAdjust="spacingAndGlyphs" xml:space="preserve" font-weight="bold" text-decoration="underline">T</text>
+<rect x="370" y="0" width="350" height="20" fill="#d8d8d8"/>
+<text x="370" y="15" fill="#101010" textLength="350" lengthAdjust="spacingAndGlyphs" xml:space="preserve">ools                               </text>
+<text x="0" y="35" fill="#d8d8d8" textLength="720" lengthAdjust="spacingAndGlyphs" xml:space="preserve">       ┏━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓                                </text>
+<text x="0" y="55" fill="#d8d8d8" textLength="720" lengthAdjust="spacingAndGlyphs" xml:space="preserve">       ┃ Undo                       ^Z ┃                                </text>
+<text x="0" y="75" fill="#d8d8d8" textLength="80" lengthAdjust="spacingAndGlyphs" xml:space="preserve">       ┃</text>
+<rect x="80" y="60" width="310" height="20" fill="#d8d8d8"/>
+<text x="80" y="75" fill="#101010" textLength="310" lengthAdjust="spacingAndGlyphs" xml:space="preserve"> Redo                       ^Y </text>
+<text x="390" y="75" fill="#d8d8d8" textLength="10" lengthAdjust="spacingAndGlyphs" xml:space="preserve">┃</text>
+<text x="400" y="75" fill="#d8d8d8" textLength="10" lengthAdjust="spacingAndGlyphs" xml:space="preserve" font-weight="bold">t</text>
+<text x="0" y="95" fill="#d8d8d8" textLength="80" lengthAdjust="spacingAndGlyphs" xml:space="preserve">       ┃</text>
+<text x="80" y="95" fill="#d8d8d8" textLength="310" lengthAdjust="spacingAndGlyphs" xml:space="preserve" opacity="0.6">───────────────────────────────</text>
+<text x="390" y="95" fill="#d8d8d8" textLength="330" lengthAdjust="spacingAndGlyphs" xml:space="preserve">┃                                </text>
+<text x="0" y="115" fill="#d8d8d8" textLength="720" lengthAdjust="spacingAndGlyphs" xml:space="preserve">       ┃ Cut                        ^X ┃                                </text>
+<text x="0" y="135" fill="#d8d8d8" textLength="720" lengthAdjust="spacingAndGlyphs" xml:space="preserve">       ┃ Copy                       ^C ┃                                </text>
+<text x="20" y="155" fill="#d8d8d8" textLength="50" lengthAdjust="spacingAndGlyphs" xml:space="preserve" font-weight="bold">Cloth</text>
+<text x="70" y="155" fill="#d8d8d8" textLength="650" lengthAdjust="spacingAndGlyphs" xml:space="preserve">┃ Paste                      ^V ┃                                </text>
+<text x="20" y="175" fill="#d8d8d8" textLength="50" lengthAdjust="spacingAndGlyphs" xml:space="preserve" opacity="0.6">=====</text>
+<text x="70" y="175" fill="#d8d8d8" textLength="10" lengthAdjust="spacingAndGlyphs" xml:space="preserve">┃</text>
+<text x="80" y="175" fill="#d8d8d8" textLength="310" lengthAdjust="spacingAndGlyphs" xml:space="preserve" opacity="0.6">───────────────────────────────</text>
+<text x="390" y="175" fill="#d8d8d8" textLength="330" lengthAdjust="spacingAndGlyphs" xml:space="preserve">┃                                </text>
+<text x="0" y="195" fill="#d8d8d8" textLength="720" lengthAdjust="spacingAndGlyphs" xml:space="preserve">       ┃ Select All           ^Shift+A ┃                                </text>
+<text x="0" y="215" fill="#d8d8d8" textLength="720" lengthAdjust="spacingAndGlyphs" xml:space="preserve">       ┃ Select Outer            Esc , ┃                                </text>
+<text x="0" y="235" fill="#d8d8d8" textLength="720" lengthAdjust="spacingAndGlyphs" xml:space="preserve">  Pack ┃ Select Inner            Esc . ┃                                </text>
+<text x="0" y="255" fill="#d8d8d8" textLength="80" lengthAdjust="spacingAndGlyphs" xml:space="preserve">       ┃</text>
+<text x="80" y="255" fill="#d8d8d8" textLength="310" lengthAdjust="spacingAndGlyphs" xml:space="preserve" opacity="0.6">───────────────────────────────</text>
+<text x="390" y="255" fill="#d8d8d8" textLength="330" lengthAdjust="spacingAndGlyphs" xml:space="preserve">┃                                </text>
+<text x="20" y="275" fill="#d8d8d8" textLength="10" lengthAdjust="spacingAndGlyphs" xml:space="preserve" opacity="0.6">|</text>
+<text x="30" y="275" fill="#d8d8d8" textLength="690" lengthAdjust="spacingAndGlyphs" xml:space="preserve"> Tra┃ Move Up                Alt+Up ┃                                </text>
+<text x="0" y="295" fill="#d8d8d8" textLength="720" lengthAdjust="spacingAndGlyphs" xml:space="preserve">       ┃ Move Down            Alt+Down ┃                                </text>
+<text x="20" y="315" fill="#d8d8d8" textLength="10" lengthAdjust="spacingAndGlyphs" xml:space="preserve" opacity="0.6">[</text>
+<text x="30" y="315" fill="#d8d8d8" textLength="10" lengthAdjust="spacingAndGlyphs" xml:space="preserve" font-weight="bold">✓</text>
+<text x="40" y="315" fill="#d8d8d8" textLength="20" lengthAdjust="spacingAndGlyphs" xml:space="preserve" opacity="0.6">] </text>
+<text x="60" y="315" fill="#d8d8d8" textLength="20" lengthAdjust="spacingAndGlyphs" xml:space="preserve">S┃</text>
+<text x="80" y="315" fill="#d8d8d8" textLength="310" lengthAdjust="spacingAndGlyphs" xml:space="preserve" opacity="0.6">───────────────────────────────</text>
+<text x="390" y="315" fill="#d8d8d8" textLength="330" lengthAdjust="spacingAndGlyphs" xml:space="preserve">┃                                </text>
+<text x="0" y="335" fill="#d8d8d8" textLength="720" lengthAdjust="spacingAndGlyphs" xml:space="preserve">       ┃ Find and Replace...        ^F ┃                                </text>
+<text x="20" y="355" fill="#d8d8d8" textLength="50" lengthAdjust="spacingAndGlyphs" xml:space="preserve" opacity="0.6">-- sh</text>
+<text x="70" y="355" fill="#d8d8d8" textLength="330" lengthAdjust="spacingAndGlyphs" xml:space="preserve">┃ Find Next                  F3 ┃</text>
+<text x="400" y="355" fill="#d8d8d8" textLength="290" lengthAdjust="spacingAndGlyphs" xml:space="preserve" opacity="0.6">-----------------------------</text>
+<text x="0" y="375" fill="#d8d8d8" textLength="720" lengthAdjust="spacingAndGlyphs" xml:space="preserve">  ls   ┃ Check Links...                ┃                                </text>
+<text x="20" y="395" fill="#d8d8d8" textLength="50" lengthAdjust="spacingAndGlyphs" xml:space="preserve" opacity="0.6">-----</text>
+<text x="70" y="395" fill="#d8d8d8" textLength="330" lengthAdjust="spacingAndGlyphs" xml:space="preserve">┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛</text>
+<text x="400" y="395" fill="#d8d8d8" textLength="290" lengthAdjust="spacingAndGlyphs" xml:space="preserve" opacity="0.6">-----------------------------</text>
+<rect x="0" y="460" width="40" height="20" fill="#d8d8d8"/>
+<text x="0" y="475" fill="#101010" textLength="40" lengthAdjust="spacingAndGlyphs" xml:space="preserve">4:1 </text>
+<rect x="40" y="460" width="90" height="20" fill="#d8d8d8"/>
+<text x="40" y="475" fill="#101010" textLength="90" lengthAdjust="spacingAndGlyphs" xml:space="preserve" font-weight="bold">test.ftml</text>
+<rect x="130" y="460" width="590" height="20" fill="#d8d8d8"/>
+<text x="130" y="475" fill="#101010" textLength="590" lengthAdjust="spacingAndGlyphs" xml:space="preserve"> Header Lvl 1, 17 lines, 13 words  F10:Menu ^S:Save ^Q:Quit</text>
+<rect x="290" y="60" width="10" height="20" fill="#ffffff" fill-opacity="0.4"/>
+</svg>

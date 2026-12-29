@@ -13,11 +13,16 @@
 //! cargo run --release --example demo --features recorder
 //! ```
 //!
+//! With `-- themes` behind it, that command takes the pictures of all themes in
+//! `docs/themes/` instead.
+//!
 //! Every call below simulates real key presses through the app's event
 //! handling, so the demo always shows the editor's current behavior. While
 //! recording, set `PURE_DEMO_FRAMES=<dir>` to dump each frame as a PNG.
 
 mod driver;
+#[cfg(feature = "recorder")]
+mod themes;
 
 use driver::Demo;
 
@@ -47,6 +52,11 @@ fn link_selection(demo: &mut Demo, target: &str) -> anyhow::Result<()> {
 }
 
 fn main() -> anyhow::Result<()> {
+    #[cfg(feature = "recorder")]
+    if std::env::args().nth(1).as_deref() == Some("themes") {
+        return themes::record(std::path::Path::new("docs/themes"));
+    }
+
     let mut demo = Demo::start(80, 24);
 
     demo.write("Welcome to Pure");

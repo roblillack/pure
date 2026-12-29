@@ -22,7 +22,9 @@ use super::TestApp;
 use crate::app::{
     App, DocumentFormat, LoadedDocument, load_document, load_document_with, serialize_document,
 };
+use crate::config::Config;
 use crate::images;
+use crate::menu_bar::MENU_BAR;
 use crate::recovery::Recovery;
 
 const CTRL_SHIFT: KeyModifiers = KeyModifiers::CONTROL.union(KeyModifiers::SHIFT);
@@ -3438,7 +3440,9 @@ fn only_inline_code_is_magenta() {
 
     app.app.set_line_drawing(false);
     app.key(KeyCode::Home);
-    assert_eq!(style_of(&app, "inline").0, Color::Reset);
+    for (text, color) in [("inline", Color::LightMagenta), ("block", Color::Reset)] {
+        assert_eq!(style_of(&app, text).0, color, "{text}");
+    }
 }
 
 // ----- selecting and restructuring blocks ------------------------------------------
@@ -3809,4 +3813,196 @@ fn blocks_are_only_locked_if_asked_to() {
     });
     assert!(!saved.contains(LOCKED), "{saved}");
     drop(app);
+}
+
+// ----- without color ---------------------------------------------------------------
+
+const EVERYTHING: &str = "# Title\n\n## Two\n\nplain **bold** `code` <mark>marked</mark> [link](u) \
+![image](i.png)\n\n> [!WARNING]\n> alert\n\n- [x] done\n\n```rust\nblock\n```\n\n\
+| a | b |\n| - | - |\n| c | d |\n\nteh end\n";
+
+fn mono_app(source: &str) -> TestApp {
+    let mut app = markdown_app(source);
+    app.app.set_theme(crate::theme::Theme::mono());
+    app.draw();
+    app
+}
+
+fn modifier_of(app: &TestApp, needle: &str) -> Modifier {
+    app.terminal.backend().buffer()[find(app, needle)].modifier
+}
+
+/// Any color would be more than just a flaw: with `NO_COLOR`, crossterm turns it into a
+/// sequence that ends reverse video.
+fn assert_colorless(app: &TestApp, what: &str) {
+    for cell in &app.terminal.backend().buffer().content {
+        let colors = (cell.fg, cell.bg);
+        assert_eq!(colors, (Color::Reset, Color::Reset), "{what}: {cell:?}");
+    }
+}
+
+#[test]
+fn nothing_has_a_color_in_mono() {
+    let mut app = mono_app(EVERYTHING);
+    for reveal_codes in [false, true] {
+        // The cursor is on everything once, and everything is selected once.
+        for _ in 0..40 {
+            assert_colorless(&app, "moving");
+            app.key(KeyCode::Down);
+        }
+        app.key_with(KeyCode::Home, KeyModifiers::CONTROL);
+        for _ in 0..80 {
+            assert_colorless(&app, "selecting");
+            app.key_with(KeyCode::Right, KeyModifiers::SHIFT);
+        }
+        app.key_with(KeyCode::Home, KeyModifiers::CONTROL);
+        if !reveal_codes {
+            app.key(KeyCode::F(9));
+        }
+    }
+    app.key(KeyCode::F(9));
+
+    // All menus, with every entry selected.
+    app.key(KeyCode::F(10));
+    for _ in 0..MENU_BAR.len() {
+        app.key(KeyCode::Down);
+        for _ in 0..15 {
+            assert_colorless(&app, "menu bar");
+            app.key(KeyCode::Down);
+        }
+        app.key(KeyCode::Right);
+    }
+    app.key(KeyCode::Esc);
+    app.key(KeyCode::Esc);
+    let mut app = mono_app(EVERYTHING);
+    app.key(KeyCode::Esc);
+    for _ in 0..40 {
+        assert_colorless(&app, "format menu");
+        app.key(KeyCode::Down);
+    }
+
+    // All dialogs that a key opens.
+    for (key, what) in [
+        ('f', "Find: "),
+        ('g', "Filter: "),
+        ('k', "URL:"),
+        ('o', "Open File"),
+        ('q', "Unsaved Changes"),
+    ] {
+        let mut app = mono_app(EVERYTHING);
+        if key == 'q' {
+            app.type_text("x");
+        }
+        app.ctrl(key);
+        assert!(screen_contains(&app, what), "{what}");
+        assert_colorless(&app, what);
+        app.type_text("e");
+        app.key(KeyCode::Tab);
+        assert_colorless(&app, what);
+    }
+    let mut app = mono_app(EVERYTHING);
+    app.key(KeyCode::F(7));
+    assert!(screen_contains(&app, "Check Spelling"));
+    assert_colorless(&app, "spelling");
+}
+
+#[test]
+fn bars_and_menus_are_reversed_in_mono() {
+    let mut app = mono_app("text\n");
+    let reversed = |app: &TestApp, needle| modifier_of(app, needle).contains(Modifier::REVERSED);
+    let buffer = app.terminal.backend().buffer();
+    let bottom = buffer.area.height - 1;
+    for x in 0..buffer.area.width {
+        let cell = &buffer[(x, bottom)];
+        assert!(cell.modifier.contains(Modifier::REVERSED), "status bar {x}");
+    }
+    assert!(!reversed(&app, "text"));
+
+    // The open menu is a hole in the bar, and the selected entry a bar in the menu.
+    app.key(KeyCode::F(10));
+    app.key(KeyCode::Down);
+    assert!(!reversed(&app, "File"));
+    assert!(reversed(&app, "dit "));
+    let rows = |app: &TestApp| -> Vec<bool> {
+        let (x, y) = find(app, "Open");
+        let buffer = app.terminal.backend().buffer();
+        let is_reversed = |y| buffer[(x, y)].modifier.contains(Modifier::REVERSED);
+        (y - 1..y + 4).map(is_reversed).collect()
+    };
+    let before = rows(&app);
+    assert!(before.iter().filter(|&&reversed| reversed).count() <= 1);
+    app.key(KeyCode::Down);
+    let after = rows(&app);
+    assert_ne!(before, after);
+    assert_eq!(after.iter().filter(|&&reversed| reversed).count(), 1);
+}
+
+#[test]
+fn selected_text_can_be_told_apart_in_mono() {
+    let mut app = mono_app("one <mark>two</mark> three\n");
+    let reversed = Modifier::REVERSED;
+    assert_eq!(modifier_of(&app, "one"), Modifier::empty());
+    assert_eq!(modifier_of(&app, "two"), reversed);
+    app.key_with(KeyCode::End, KeyModifiers::SHIFT);
+    assert_eq!(modifier_of(&app, "one"), reversed);
+    assert_eq!(modifier_of(&app, "two"), Modifier::UNDERLINED);
+    assert_eq!(modifier_of(&app, "three"), reversed);
+    // Nothing is left of it.
+    app.key(KeyCode::Home);
+    assert_eq!(modifier_of(&app, "one"), Modifier::empty());
+    assert_eq!(modifier_of(&app, "two"), reversed);
+}
+
+#[test]
+fn matches_can_be_told_apart_in_mono() {
+    let mut app = mono_app("one x\n\none y\n");
+    app.ctrl('f');
+    app.type_text("one");
+    let found = Modifier::BOLD | Modifier::UNDERLINED;
+    assert_eq!(modifier_of(&app, "one x"), found | Modifier::REVERSED);
+    assert_eq!(modifier_of(&app, "one y"), found);
+}
+
+#[test]
+fn code_and_the_object_at_the_cursor_can_be_told_apart_in_mono() {
+    let mut app =
+        mono_app("a `inline` ![pic](i.png)\n\n```\nblock\n```\n\n| h |\n| - |\n| cell |\n");
+    assert_eq!(modifier_of(&app, "inline"), Modifier::DIM);
+    assert_eq!(modifier_of(&app, "block"), Modifier::empty());
+    assert_eq!(modifier_of(&app, "pic"), Modifier::empty());
+    assert_eq!(modifier_of(&app, "cell"), Modifier::empty());
+    press_times(&mut app, KeyCode::Right, 13);
+    assert_eq!(modifier_of(&app, "pic"), Modifier::BOLD);
+    press_times(&mut app, KeyCode::Down, 2);
+    assert_eq!(modifier_of(&app, "cell"), Modifier::BOLD);
+}
+
+#[test]
+fn problems_with_the_configuration_are_shown() {
+    let config = Config {
+        theme: "nrod".to_string(),
+        ..Config::default()
+    };
+    let app = TestApp::with_config(72, 10, Document::new(), config);
+    assert!(status(&app).contains("there is no theme \"nrod\""));
+}
+
+/// The colors for selected text can be the same as those for something else.
+#[test]
+fn fills_are_not_told_apart_by_their_color() {
+    let colors = "[dark]\nselection_bg = \"red\"\nselection_fg = \"blue\"\n\
+                  highlight_bg = \"red\"\nhighlight_fg = \"green\"";
+    let colors = crate::theme::DEFAULT_COLORS.with(&colors.parse().unwrap());
+    let mut app = markdown_app("one <mark>two</mark>\n");
+    app.app.set_theme(crate::theme::Theme::new(colors.unwrap()));
+    app.draw();
+    let colors_of = |app: &TestApp, needle| {
+        let cell = &app.terminal.backend().buffer()[find(app, needle)];
+        (cell.fg, cell.bg)
+    };
+    assert_eq!(colors_of(&app, "one"), (Color::Reset, Color::Reset));
+    assert_eq!(colors_of(&app, "two"), (Color::Green, Color::Red));
+    app.key_with(KeyCode::End, KeyModifiers::SHIFT);
+    assert_eq!(colors_of(&app, "one"), (Color::Blue, Color::Red));
+    assert_eq!(colors_of(&app, "two"), (Color::Blue, Color::Red));
 }

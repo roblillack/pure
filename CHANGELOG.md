@@ -10,6 +10,24 @@ While pre-1.0, the minor version is bumped for breaking changes.
 
 ## [Unreleased] - ReleaseDate
 
+### Added
+
+- All colors can be configured, separately for dark and light terminals, and `theme`
+  picks one of six built-in themes or one of your own: Catppuccin, Dracula, Gruvbox, Nord,
+  Solarized, and Tokyo Night.
+- `background` tells Pure whether the terminal is dark or light, instead of asking it.
+- `theme = "mono"` and `--no-color` turn off colors, like `NO_COLOR`.
+
+### Changed
+
+- The status bar shows what is wrong with the configuration file.
+
+### Fixed
+
+- Without colors, the menu bar, the status bar, selected text and menu entries, and
+  everything else that only had a color are now visible, using reverse video, bold, and
+  underlined text.
+
 ## [0.9.1] - 2026-12-28
 
 ### Fixed

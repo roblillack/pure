@@ -30,7 +30,7 @@ use ratatui::{
     Frame,
     buffer::Buffer,
     layout::{Constraint, Direction, Layout, Position, Rect},
-    style::{Color, Modifier, Style},
+    style::{Modifier, Style},
     text::{Line, Span},
     widgets::{Block, Borders, Clear, List, ListItem, ListState, Paragraph, Wrap},
 };
@@ -76,7 +76,7 @@ use crate::recovery::{self, Changes, Leftover, Recovery};
 use crate::spell::{self, LanguageMemory, Misspelling, SpellChecker, SpellError};
 use crate::spell_dialog::{SpellControl, SpellDialogState, SpellPass, SpellUndo};
 use crate::table_dialog::{TableDialog, table_rows};
-use crate::theme::Theme;
+use crate::theme::{Background, Theme};
 
 const STATUS_TIMEOUT: Duration = Duration::from_secs(4);
 const TICK_RATE: Duration = Duration::from_millis(250);
@@ -597,10 +597,9 @@ impl MenuArea {
 }
 
 /// Points out on the border of a menu that there are more entries than it shows.
-fn draw_scroll_hints(frame: &mut Frame, menu: MenuArea, entries: usize) {
+fn draw_scroll_hints(frame: &mut Frame, menu: MenuArea, entries: usize, style: Style) {
     let popup = menu.popup;
     let visible = popup.height.saturating_sub(2) as usize;
-    let style = Style::default().fg(Color::Gray);
     let above = (menu.offset > 0).then_some(("▲ more", popup.top()));
     let below =
         (menu.offset + visible < entries).then_some(("▼ more", popup.bottom().saturating_sub(1)));
@@ -1417,7 +1416,7 @@ impl App {
 
         Self {
             display,
-            theme: Theme::new(),
+            theme: Theme::default(),
             file_path: path,
             document_format: format,
             source: None,
@@ -1483,15 +1482,35 @@ impl App {
     }
 
     /// Apply user configuration loaded from disk. Call once after [`App::new`],
-    /// before the first draw; tests keep the defaults.
+    /// before the first draw; tests keep the defaults. Shows what is wrong with it.
     pub fn set_config(&mut self, config: Config) {
+        let (theme, problem) = config.load_theme();
+        self.set_theme(theme);
+        if let Some(problem) = config.problem.clone().or(problem) {
+            self.status(problem);
+        }
         self.config = config;
+    }
+
+    /// Choose what to draw with. Without color, lines are in plain ASCII, too.
+    pub fn set_theme(&mut self, theme: Theme) {
+        self.line_drawing = !theme.is_mono();
+        self.theme = theme;
+    }
+
+    /// Whether to call [`App::set_light_background`], as the colors depend on it.
+    pub fn needs_background(&self) -> bool {
+        self.theme.needs_background()
     }
 
     /// Choose colors for the background of the terminal, which is taken to be dark
     /// by default.
     pub fn set_light_background(&mut self, is_light: bool) {
-        self.theme.set_light_background(is_light);
+        self.theme.set_background(if is_light {
+            Background::Light
+        } else {
+            Background::Dark
+        });
     }
 
     /// Choose whether to draw the frames of code, the bars of quotes, and the lines
@@ -2623,8 +2642,7 @@ impl App {
         let Some(bar) = &self.find_bar else {
             return;
         };
-        let style = self.theme.menu_style();
-        let hint_style = style.patch(self.theme.menu_disabled_style());
+        let hint_style = self.theme.find_bar_style();
         let hint = if bar.replacing {
             "Enter: replace  ^R: all  ^N/^P: next/prev  Esc: close"
         } else {
@@ -2663,7 +2681,7 @@ impl App {
             let scroll = (caret + 1).saturating_sub(field_area.width);
             frame.render_widget(
                 Paragraph::new(field.text())
-                    .style(style)
+                    .style(self.theme.find_field_style())
                     .scroll((0, scroll)),
                 field_area,
             );
@@ -2989,11 +3007,7 @@ impl App {
             height,
         );
         let popup_style = self.theme.menu_style();
-        let block = Block::default()
-            .title("Code Language")
-            .borders(Borders::ALL)
-            .style(popup_style)
-            .border_style(Style::default().fg(Color::Gray));
+        let block = self.theme.popup_block().title("Code Language");
         let inner = block.inner(popup_area);
         frame.render_widget(Clear, popup_area);
         frame.render_widget(block, popup_area);
@@ -3153,12 +3167,11 @@ impl App {
             Some(Alignment::Center) => "Column: center",
             Some(Alignment::Right) => "Column: right",
         };
-        let block = Block::default()
+        let block = self
+            .theme
+            .popup_block()
             .title(title)
-            .title(Line::from(alignment).right_aligned())
-            .borders(Borders::ALL)
-            .style(popup_style)
-            .border_style(Style::default().fg(Color::Gray));
+            .title(Line::from(alignment).right_aligned());
         let inner = block.inner(popup_area);
         frame.render_widget(Clear, popup_area);
         frame.render_widget(block, popup_area);
@@ -4367,18 +4380,10 @@ impl App {
         let mut drawn = false;
         {
             let buf = frame.buffer_mut();
-            let inline_code_fg = if self.line_drawing {
-                self.theme.inline_code_fg
-            } else {
-                Color::Reset
-            };
             let mut ctx = RatatuiDrawContext::new(buf, area)
-                .with_link_color(self.theme.link_color)
-                .with_inline_code_color(inline_code_fg)
+                .with_styles(self.theme.document_styles())
                 .with_palette(page_bg, default_fg)
                 .with_selection_shown(self.find_bar.is_none())
-                .with_image_background(self.theme.object_bg)
-                .with_structural_style(self.theme.structural_style())
                 .with_line_drawing(self.line_drawing)
                 .with_reveal_codes(self.display.reveal_codes())
                 .with_caret_affinity(self.config.caret_affinity);
@@ -4418,22 +4423,20 @@ impl App {
                 self.display.draw(&mut ctx);
                 drawn = true;
             }
-            if self.line_drawing {
-                let frames = code_frames(&self.display, &ctx);
-                ctx.draw_code_frames(&frames, text_area, self.theme.code_bg);
-            }
+            let frames = code_frames(&self.display, &ctx);
+            ctx.draw_code_frames(&frames, text_area);
             if self.at_table()
                 && !self.has_selection()
                 && let Some((y, _)) = self.display.cursor_content_y(&mut ctx)
             {
                 let top = self.display.y() + y - self.display.scroll_offset();
-                ctx.highlight_table(top, text_area, self.theme.object_bg);
+                ctx.highlight_table(top, text_area);
             }
             if !self.has_selection()
                 && let Some((first, last)) = self.locked_rows_at_cursor()
             {
                 let left = self.display.x() + self.display.horizontal_padding();
-                ctx.highlight_rows(first..=last, left, text_area, self.theme.object_bg);
+                ctx.highlight_rows(first..=last, left, text_area);
             }
             ctx.draw_overflow_markers(text_area);
             cursor_pos = self.display.cursor_screen_position(&mut ctx).or(cursor_pos);
@@ -4705,11 +4708,9 @@ impl App {
         for row in 0..self.last_viewport_height.min(area.height as usize) {
             let y = area.y + row as u16;
             let style = if row >= geometry.knob_start && row < knob_end {
-                self.theme
-                    .scrollbar_knob_style()
-                    .add_modifier(Modifier::REVERSED)
+                self.theme.scrollbar_knob_style()
             } else {
-                self.theme.scrollbar_track_style()
+                Style::default()
             };
             frame.render_widget(
                 Paragraph::new(Line::from(Span::styled(" ", style))),
@@ -4741,11 +4742,7 @@ impl App {
             FileDialogKind::Open => "Open File",
             FileDialogKind::SaveAs => "Save As",
         };
-        let block = Block::default()
-            .title(title)
-            .borders(Borders::ALL)
-            .style(popup_style)
-            .border_style(Style::default().fg(Color::Gray));
+        let block = self.theme.popup_block().title(title);
         let inner = block.inner(popup_area);
         frame.render_widget(block, popup_area);
         if inner.width < 3 || inner.height < 4 {
@@ -4766,7 +4763,7 @@ impl App {
         frame.render_widget(
             Paragraph::new(Line::from(Span::styled(
                 separator,
-                Style::default().fg(Color::DarkGray),
+                self.theme.separator_style(),
             )))
             .style(popup_style),
             Rect::new(inner.x, inner.y + 1, inner.width, 1),
@@ -4811,7 +4808,7 @@ impl App {
         let footer_area = Rect::new(inner.x + 1, inner.y + inner.height - 1, inner.width - 2, 1);
         let footer = if dialog.pending_confirm().is_some() {
             let warning = "File exists — press Enter again to overwrite";
-            Span::styled(warning, Style::default().fg(Color::LightYellow))
+            Span::styled(warning, self.theme.warning_style())
         } else {
             let action = match dialog.kind() {
                 FileDialogKind::Open => "open",
@@ -4858,11 +4855,7 @@ impl App {
             (true, true) => "Edit Image",
             (true, false) => "Insert Image",
         };
-        let block = Block::default()
-            .title(title)
-            .borders(Borders::ALL)
-            .style(popup_style)
-            .border_style(Style::default().fg(Color::Gray));
+        let block = self.theme.popup_block().title(title);
         let inner = block.inner(popup_area);
         frame.render_widget(block, popup_area);
         if inner.width < 10 || inner.height < 5 {
@@ -4919,7 +4912,7 @@ impl App {
         frame.render_widget(
             Paragraph::new(Line::from(Span::styled(
                 separator,
-                Style::default().fg(Color::DarkGray),
+                self.theme.separator_style(),
             )))
             .style(popup_style),
             Rect::new(inner.x, inner.y + 2 + list_rows, inner.width, 1),
@@ -5018,7 +5011,7 @@ impl App {
         }
         let popup_style = self.theme.menu_style();
         let dim = self.theme.menu_disabled_style();
-        let flagged = Style::default().fg(Color::LightRed);
+        let flagged = self.theme.error_style();
 
         let width = SPELL_DIALOG_WIDTH.min(area.width.saturating_sub(4));
         // The word, its context, a rule, the replacement field, a rule, two
@@ -5037,12 +5030,11 @@ impl App {
         );
         frame.render_widget(Clear, popup_area);
         let language = self.spell.as_ref().map_or("", SpellChecker::language);
-        let block = Block::default()
+        let block = self
+            .theme
+            .popup_block()
             .title(format!("Check Spelling — {} remaining", dialog.remaining()))
-            .title(Line::from(language).right_aligned())
-            .borders(Borders::ALL)
-            .style(popup_style)
-            .border_style(Style::default().fg(Color::Gray));
+            .title(Line::from(language).right_aligned());
         let inner = block.inner(popup_area);
         frame.render_widget(block, popup_area);
         if inner.width < 20 || inner.height < 4 {
@@ -5067,7 +5059,7 @@ impl App {
             Span::styled(word.to_string(), flagged.add_modifier(Modifier::UNDERLINED)),
             Span::styled(after.to_string(), dim),
         ]));
-        lines.push(rule_line(inner_width));
+        lines.push(rule_line(inner_width, self.theme.separator_style()));
 
         // The replacement field, scrolled to keep its caret visible.
         const CHANGE_TO: &str = "Change to: ";
@@ -5122,7 +5114,7 @@ impl App {
                 ]));
             }
         }
-        lines.push(rule_line(inner_width));
+        lines.push(rule_line(inner_width, self.theme.separator_style()));
 
         // Two rows of buttons, in a grid whose columns fit the widest label.
         let button_grid = spell_button_grid();
@@ -5209,11 +5201,7 @@ impl App {
             height,
         );
         let popup_style = self.theme.menu_style();
-        let block = Block::default()
-            .title(picker.title)
-            .borders(Borders::ALL)
-            .style(popup_style)
-            .border_style(Style::default().fg(Color::Gray));
+        let block = self.theme.popup_block().title(picker.title);
         let inner = block.inner(popup_area);
         frame.render_widget(Clear, popup_area);
         frame.render_widget(block, popup_area);
@@ -5268,11 +5256,7 @@ impl App {
             height,
         );
         let popup_style = self.theme.menu_style();
-        let block = Block::default()
-            .title("Document Properties")
-            .borders(Borders::ALL)
-            .style(popup_style)
-            .border_style(Style::default().fg(Color::Gray));
+        let block = self.theme.popup_block().title("Document Properties");
         let inner = block.inner(popup_area);
         frame.render_widget(Clear, popup_area);
         frame.render_widget(block, popup_area);
@@ -5334,7 +5318,7 @@ impl App {
         }
 
         let footer = match &dialog.error {
-            Some(error) => Span::styled(&**error, Style::default().fg(Color::LightYellow)),
+            Some(error) => Span::styled(&**error, self.theme.warning_style()),
             None => Span::styled(
                 "Enter: apply   Esc: cancel   Tab: next   Ctrl+D: remove",
                 self.theme.menu_disabled_style(),
@@ -5369,11 +5353,7 @@ impl App {
             height,
         );
         let popup_style = self.theme.menu_style();
-        let block = Block::default()
-            .title(title)
-            .borders(Borders::ALL)
-            .style(popup_style)
-            .border_style(Style::default().fg(Color::Gray));
+        let block = self.theme.popup_block().title(title);
         let inner = block.inner(popup_area);
         frame.render_widget(Clear, popup_area);
         frame.render_widget(block, popup_area);
@@ -5419,11 +5399,7 @@ impl App {
             width,
             height,
         );
-        let block = Block::default()
-            .title(prompt.title)
-            .borders(Borders::ALL)
-            .style(popup_style)
-            .border_style(Style::default().fg(Color::Gray));
+        let block = self.theme.popup_block().title(prompt.title);
         let inner = block.inner(popup_area);
         frame.render_widget(Clear, popup_area);
         frame.render_widget(block, popup_area);
@@ -5572,7 +5548,7 @@ impl App {
                     let line = "─".repeat(separator_width);
                     items.push(ListItem::new(Line::from(Span::styled(
                         line,
-                        Style::default().fg(Color::DarkGray),
+                        self.theme.separator_style(),
                     ))));
                 }
                 Some((label, shortcut, enabled)) => {
@@ -5599,18 +5575,18 @@ impl App {
         let list = List::new(items)
             .highlight_style(highlight_style)
             .style(popup_style)
-            .block(
-                Block::default()
-                    .borders(Borders::ALL)
-                    .style(popup_style)
-                    .border_style(Style::default().fg(Color::Gray)),
-            );
+            .block(self.theme.popup_block());
         frame.render_stateful_widget(list, popup_area, &mut list_state);
         let menu_area = MenuArea {
             popup: popup_area,
             offset: list_state.offset(),
         };
-        draw_scroll_hints(frame, menu_area, rows.len());
+        draw_scroll_hints(
+            frame,
+            menu_area,
+            rows.len(),
+            self.theme.popup_border_style(),
+        );
         Some(menu_area)
     }
 
@@ -5681,7 +5657,7 @@ impl App {
                     let line = "─".repeat(separator_width);
                     items.push(ListItem::new(Line::from(Span::styled(
                         line,
-                        Style::default().fg(Color::DarkGray),
+                        self.theme.separator_style(),
                     ))));
                 }
                 MenuEntry::Item(item) => {
@@ -5715,19 +5691,14 @@ impl App {
         let list = List::new(items)
             .highlight_style(highlight_style)
             .style(popup_style)
-            .block(
-                Block::default()
-                    .title("Format")
-                    .borders(Borders::ALL)
-                    .style(popup_style)
-                    .border_style(Style::default().fg(Color::Gray)),
-            );
+            .block(self.theme.popup_block().title("Format"));
         frame.render_stateful_widget(list, popup_area, &mut state);
         let menu_area = MenuArea {
             popup: popup_area,
             offset: state.offset(),
         };
-        draw_scroll_hints(frame, menu_area, menu.entries().len());
+        let entries = menu.entries().len();
+        draw_scroll_hints(frame, menu_area, entries, self.theme.popup_border_style());
         Some(menu_area)
     }
 
@@ -6725,11 +6696,8 @@ fn mark_selected_blocks(crumbs: &mut Vec<String>, range: &BlockRange) {
 }
 
 /// A dialog's horizontal rule, `width` cells wide.
-fn rule_line(width: usize) -> Line<'static> {
-    Line::from(Span::styled(
-        "─".repeat(width),
-        Style::default().fg(Color::DarkGray),
-    ))
+fn rule_line(width: usize, style: Style) -> Line<'static> {
+    Line::from(Span::styled("─".repeat(width), style))
 }
 
 /// Something to click in the spell-check dialog.

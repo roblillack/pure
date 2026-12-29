@@ -34,8 +34,22 @@ use crate::app::{App, DocumentFormat};
 use crate::config::Config;
 
 const FONT_SIZE: usize = 16;
-const DEFAULT_FG: &str = "#d8d8d8";
-const DEFAULT_BG: &str = "#101010";
+
+/// The colors a terminal has for text that has none.
+#[derive(Clone, Copy)]
+pub struct TerminalColors {
+    pub fg: &'static str,
+    pub bg: &'static str,
+}
+
+impl Default for TerminalColors {
+    fn default() -> Self {
+        Self {
+            fg: "#d8d8d8",
+            bg: "#101010",
+        }
+    }
+}
 
 /// Pixel geometry of one terminal cell in the rendered SVG.
 #[derive(Clone, Copy)]
@@ -120,6 +134,11 @@ impl TestApp {
         test_app
     }
 
+    /// The app, to change its settings. Call [`TestApp::draw`] afterwards.
+    pub fn app_mut(&mut self) -> &mut App {
+        &mut self.app
+    }
+
     /// Render one frame. The main loop redraws after every event, so
     /// [`TestApp::event`] does this automatically.
     pub fn draw(&mut self) {
@@ -195,8 +214,13 @@ impl TestApp {
 
     /// Render the current frame to SVG with custom cell geometry.
     pub fn svg_with(&mut self, metrics: CellMetrics) -> String {
+        self.svg_in(metrics, TerminalColors::default())
+    }
+
+    /// Render the current frame to SVG, like on a terminal with these colors.
+    pub fn svg_in(&mut self, metrics: CellMetrics, colors: TerminalColors) -> String {
         let cursor = self.terminal.get_cursor_position().ok();
-        buffer_to_svg(self.terminal.backend().buffer(), cursor, metrics)
+        buffer_to_svg(self.terminal.backend().buffer(), cursor, metrics, colors)
     }
 }
 
@@ -212,9 +236,9 @@ struct CellStyle {
     strike: bool,
 }
 
-fn cell_style(cell: &Cell) -> CellStyle {
-    let mut fg = css_color(cell.fg, DEFAULT_FG);
-    let mut bg = css_color(cell.bg, DEFAULT_BG);
+fn cell_style(cell: &Cell, colors: TerminalColors) -> CellStyle {
+    let mut fg = css_color(cell.fg, colors.fg);
+    let mut bg = css_color(cell.bg, colors.bg);
     let modifier = cell.modifier;
     if modifier.contains(Modifier::REVERSED) {
         std::mem::swap(&mut fg, &mut bg);
@@ -291,7 +315,12 @@ fn xml_escape(text: &str) -> String {
 /// background `<rect>` (when not the default background) and a `<text>` with
 /// an exact `textLength`, so glyphs stay on the cell grid regardless of the
 /// font the viewer resolves `monospace` to.
-pub fn buffer_to_svg(buffer: &Buffer, cursor: Option<Position>, metrics: CellMetrics) -> String {
+pub fn buffer_to_svg(
+    buffer: &Buffer,
+    cursor: Option<Position>,
+    metrics: CellMetrics,
+    colors: TerminalColors,
+) -> String {
     let CellMetrics {
         width: cell_w,
         height: cell_h,
@@ -308,7 +337,8 @@ pub fn buffer_to_svg(buffer: &Buffer, cursor: Option<Position>, metrics: CellMet
     );
     let _ = writeln!(
         svg,
-        r#"<rect width="100%" height="100%" fill="{DEFAULT_BG}"/>"#
+        r#"<rect width="100%" height="100%" fill="{}"/>"#,
+        colors.bg
     );
 
     for y in 0..area.height {
@@ -316,7 +346,7 @@ pub fn buffer_to_svg(buffer: &Buffer, cursor: Option<Position>, metrics: CellMet
         let mut runs: Vec<(usize, usize, String, CellStyle)> = Vec::new();
         for x in 0..area.width {
             let cell = buffer.cell(Position::new(x, y)).expect("cell in area");
-            let style = cell_style(cell);
+            let style = cell_style(cell, colors);
             match runs.last_mut() {
                 Some((_, cells, text, last_style)) if *last_style == style => {
                     *cells += 1;
@@ -328,7 +358,7 @@ pub fn buffer_to_svg(buffer: &Buffer, cursor: Option<Position>, metrics: CellMet
 
         let row_px = y as usize * cell_h;
         for (start, cells, text, style) in &runs {
-            if style.bg != DEFAULT_BG {
+            if style.bg != colors.bg {
                 let _ = writeln!(
                     svg,
                     r#"<rect x="{}" y="{row_px}" width="{}" height="{cell_h}" fill="{}"/>"#,

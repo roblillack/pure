@@ -1,0 +1,38 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="720" height="480" viewBox="0 0 720 480" font-family="'DejaVu Sans Mono', Menlo, Consolas, monospace" font-size="16px">
+<rect width="100%" height="100%" fill="#101010"/>
+<text x="290" y="75" fill="#d8d8d8" textLength="120" lengthAdjust="spacingAndGlyphs" xml:space="preserve" font-weight="bold">Packing List</text>
+<text x="20" y="155" fill="#d8d8d8" textLength="70" lengthAdjust="spacingAndGlyphs" xml:space="preserve" font-weight="bold">Clothes</text>
+<text x="20" y="175" fill="#d8d8d8" textLength="70" lengthAdjust="spacingAndGlyphs" xml:space="preserve" opacity="0.6">=======</text>
+<rect x="20" y="220" width="50" height="20" fill="#d8d8d8"/>
+<text x="20" y="235" fill="#101010" textLength="50" lengthAdjust="spacingAndGlyphs" xml:space="preserve">Pack </text>
+<rect x="70" y="220" width="40" height="20" fill="#d8d8d8"/>
+<text x="70" y="235" fill="#101010" textLength="40" lengthAdjust="spacingAndGlyphs" xml:space="preserve" opacity="0.6">code</text>
+<rect x="110" y="220" width="20" height="20" fill="#d8d8d8"/>
+<text x="110" y="235" fill="#101010" textLength="20" lengthAdjust="spacingAndGlyphs" xml:space="preserve">, </text>
+<rect x="130" y="220" width="40" height="20" fill="#d8d8d8"/>
+<text x="130" y="235" fill="#101010" textLength="40" lengthAdjust="spacingAndGlyphs" xml:space="preserve" font-weight="bold">bold</text>
+<rect x="170" y="220" width="60" height="20" fill="#d8d8d8"/>
+<text x="170" y="235" fill="#101010" textLength="60" lengthAdjust="spacingAndGlyphs" xml:space="preserve">, and </text>
+<text x="230" y="235" fill="#d8d8d8" textLength="60" lengthAdjust="spacingAndGlyphs" xml:space="preserve" text-decoration="underline">marked</text>
+<rect x="290" y="220" width="10" height="20" fill="#d8d8d8"/>
+<rect x="300" y="220" width="60" height="20" fill="#d8d8d8"/>
+<text x="300" y="235" fill="#101010" textLength="60" lengthAdjust="spacingAndGlyphs" xml:space="preserve" text-decoration="underline">things</text>
+<rect x="360" y="220" width="10" height="20" fill="#d8d8d8"/>
+<text x="360" y="235" fill="#101010" textLength="10" lengthAdjust="spacingAndGlyphs" xml:space="preserve">.</text>
+<text x="20" y="275" fill="#d8d8d8" textLength="10" lengthAdjust="spacingAndGlyphs" xml:space="preserve" opacity="0.6">|</text>
+<text x="30" y="275" fill="#d8d8d8" textLength="690" lengthAdjust="spacingAndGlyphs" xml:space="preserve"> Travel light.                                                       </text>
+<text x="20" y="315" fill="#d8d8d8" textLength="10" lengthAdjust="spacingAndGlyphs" xml:space="preserve" opacity="0.6">[</text>
+<text x="30" y="315" fill="#d8d8d8" textLength="10" lengthAdjust="spacingAndGlyphs" xml:space="preserve" font-weight="bold">✓</text>
+<text x="40" y="315" fill="#d8d8d8" textLength="20" lengthAdjust="spacingAndGlyphs" xml:space="preserve" opacity="0.6">] </text>
+<text x="60" y="315" fill="#d8d8d8" textLength="660" lengthAdjust="spacingAndGlyphs" xml:space="preserve">Socks                                                             </text>
+<text x="20" y="355" fill="#d8d8d8" textLength="670" lengthAdjust="spacingAndGlyphs" xml:space="preserve" opacity="0.6">-- sh -------------------------------------------------------------</text>
+<text x="0" y="375" fill="#d8d8d8" textLength="720" lengthAdjust="spacingAndGlyphs" xml:space="preserve">  ls                                                                    </text>
+<text x="20" y="395" fill="#d8d8d8" textLength="670" lengthAdjust="spacingAndGlyphs" xml:space="preserve" opacity="0.6">-------------------------------------------------------------------</text>
+<rect x="0" y="460" width="50" height="20" fill="#d8d8d8"/>
+<text x="0" y="475" fill="#101010" textLength="50" lengthAdjust="spacingAndGlyphs" xml:space="preserve">13:1 </text>
+<rect x="50" y="460" width="90" height="20" fill="#d8d8d8"/>
+<text x="50" y="475" fill="#101010" textLength="90" lengthAdjust="spacingAndGlyphs" xml:space="preserve" font-weight="bold">test.ftml</text>
+<rect x="140" y="460" width="580" height="20" fill="#d8d8d8"/>
+<text x="140" y="475" fill="#101010" textLength="580" lengthAdjust="spacingAndGlyphs" xml:space="preserve"> Quote, 17 lines, 13 words        F10:Menu ^S:Save ^Q:Quit</text>
+<rect x="40" y="260" width="10" height="20" fill="#ffffff" fill-opacity="0.4"/>
+</svg>

@@ -29,7 +29,7 @@ use tdoc::Document;
 /// Tighter rows than the snapshot default: 18px is DejaVu Sans Mono's
 /// natural line height at 16px, so the box-drawing characters of menu
 /// borders connect cleanly across rows instead of leaving gaps.
-const METRICS: CellMetrics = CellMetrics {
+pub const METRICS: CellMetrics = CellMetrics {
     width: 10,
     height: 18,
     baseline: 14,
@@ -63,11 +63,8 @@ impl Backend {
     pub fn start(columns: u16, rows: u16) -> Self {
         let app = TestApp::with_path(columns, rows, Document::new(), PathBuf::from("demo.md"));
 
-        let mut options = usvg::Options::default();
-        let fontdb = options.fontdb_mut();
-        fontdb.load_system_fonts();
-        fontdb.set_monospace_family("DejaVu Sans Mono");
-        let have_font = fontdb.faces().any(|face| {
+        let options = font_options();
+        let have_font = options.fontdb.faces().any(|face| {
             face.families
                 .iter()
                 .any(|(name, _)| name == "DejaVu Sans Mono")
@@ -171,21 +168,35 @@ impl Backend {
     /// Rasterize the frame on screen, `scale` times the size of its SVG.
     fn render(&mut self, scale: f32) -> tiny_skia::Pixmap {
         let svg = self.app.svg_with(METRICS);
-        let tree = usvg::Tree::from_str(&svg, &self.options).expect("harness SVG parses");
-        let size = tree
-            .size()
-            .to_int_size()
-            .scale_by(scale)
-            .expect("nonzero frame size");
-        let mut pixmap =
-            tiny_skia::Pixmap::new(size.width(), size.height()).expect("nonzero frame size");
-        resvg::render(
-            &tree,
-            tiny_skia::Transform::from_scale(scale, scale),
-            &mut pixmap.as_mut(),
-        );
-        pixmap
+        rasterize(&svg, &self.options, scale)
     }
+}
+
+/// The options to render with the fonts of the system.
+pub fn font_options() -> usvg::Options<'static> {
+    let mut options = usvg::Options::default();
+    let fontdb = options.fontdb_mut();
+    fontdb.load_system_fonts();
+    fontdb.set_monospace_family("DejaVu Sans Mono");
+    options
+}
+
+/// Rasterize an SVG of the test harness, `scale` times its size.
+pub fn rasterize(svg: &str, options: &usvg::Options, scale: f32) -> tiny_skia::Pixmap {
+    let tree = usvg::Tree::from_str(svg, options).expect("harness SVG parses");
+    let size = tree
+        .size()
+        .to_int_size()
+        .scale_by(scale)
+        .expect("nonzero frame size");
+    let mut pixmap =
+        tiny_skia::Pixmap::new(size.width(), size.height()).expect("nonzero frame size");
+    resvg::render(
+        &tree,
+        tiny_skia::Transform::from_scale(scale, scale),
+        &mut pixmap.as_mut(),
+    );
+    pixmap
 }
 
 fn encode_gif(path: &Path, frames: &[RecordedFrame], width: u16, height: u16) -> Result<()> {
