@@ -16,6 +16,9 @@ While pre-1.0, the minor version is bumped for breaking changes.
   picks one of six built-in themes or one of your own: Catppuccin, Dracula, Gruvbox, Nord,
   Solarized, and Tokyo Night.
 - `background` tells Pure whether the terminal is dark or light, instead of asking it.
+- `make && sudo make install` installs Pure for all users, along with its themes. Themes
+  for all users are found in `/usr/local/share/pure/themes`, `/usr/share/pure/themes`, and
+  the other folders in `$XDG_DATA_DIRS`.
 - `theme = "mono"` and `--no-color` turn off colors, like `NO_COLOR`.
 
 ### Changed

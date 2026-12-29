@@ -58,7 +58,7 @@ Some things are represented differently while a document is open:
 | `links.rs` | Completes and checks links to files and headings |
 | `dropped_files.rs` | Tells dropped files from pasted text |
 | `config.rs` | The configuration file |
-| `theme_files.rs` | Finds themes by their name: those of the user, and the built-in ones in `themes/` |
+| `theme_files.rs` | Finds themes by their name: those of the user, those installed for all users, and the built-in ones in `themes/` |
 
 ## Tests
 

@@ -58,8 +58,8 @@ pub struct Config {
     /// stem (`/path/to/en_GB.dic` → `/path/to/en_GB.aff`).
     pub spell_dictionary: Option<PathBuf>,
 
-    /// `default`, `mono` for no color at all, or the name of a theme: a file in
-    /// `~/.config/pure/themes`, or one of those that are part of Pure.
+    /// `default`, `mono` for no color at all, or the name of a theme, see
+    /// [`theme_files`].
     pub theme: String,
 
     /// Which colors of the theme are used: `dark`, `light`, or `auto` to ask the
@@ -77,6 +77,10 @@ pub struct Config {
     /// defaults, so that tests stay away from the files of the user.
     #[serde(skip)]
     pub directory: Option<PathBuf>,
+
+    /// The folders to look for themes in. None for the defaults, like above.
+    #[serde(skip)]
+    pub theme_dirs: Vec<PathBuf>,
 }
 
 impl Default for Config {
@@ -90,6 +94,7 @@ impl Default for Config {
             colors: Table::new(),
             problem: None,
             directory: None,
+            theme_dirs: Vec::new(),
         }
     }
 }
@@ -108,6 +113,7 @@ impl Config {
             _ => Self::default(),
         };
         Self {
+            theme_dirs: theme_files::folders(Self::dir().as_deref()),
             directory: Self::dir(),
             ..config
         }
@@ -151,8 +157,7 @@ impl Config {
     fn find_colors(&self) -> Result<theme::Colors> {
         let mut colors = DEFAULT_COLORS;
         if !matches!(&*self.theme, "default" | MONO) {
-            let folder = self.directory.as_ref().map(|dir| dir.join("themes"));
-            let theme = theme_files::load(&self.theme, folder.as_deref())?;
+            let theme = theme_files::load(&self.theme, &self.theme_dirs)?;
             colors = colors
                 .with(&theme)
                 .with_context(|| format!("invalid theme \"{}\"", self.theme))?;

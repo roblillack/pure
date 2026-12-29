@@ -609,7 +609,7 @@ caret_affinity = false
 
 Pure adapts its colors to the background of the terminal. If it gets that wrong, set **background** to `"dark"` or `"light"`.
 
-**theme** (default: `"default"`) - The colors to use. There are `"catppuccin"`, `"dracula"`, `"gruvbox"`, `"nord"`, `"solarized"`, and `"tokyo-night"`, which look best in a terminal that uses the same theme. You can also put your own into `~/.config/pure/themes/`:
+**theme** (default: `"default"`) - The colors to use. There are `"catppuccin"`, `"dracula"`, `"gruvbox"`, `"nord"`, `"solarized"`, and `"tokyo-night"`, which look best in a terminal that uses the same theme. You can also put your own into `~/.config/pure/themes/`, or into `/usr/local/share/pure/themes/` for all users:
 
 ```toml
 theme = "gruvbox"

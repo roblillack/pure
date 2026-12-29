@@ -173,6 +173,14 @@ cd pure
 cargo install --locked --path .
 ```
 
+Or install it for all users, together with its [themes](docs/themes.md):
+
+```bash
+make && sudo make install
+```
+
+This installs to `/usr/local`, unless you set `PREFIX`.
+
 ### Binary Releases
 
 Pre-built binaries for Linux, macOS, and Windows are available on the [releases page](https://github.com/roblillack/pure/releases).
@@ -321,8 +329,16 @@ background = "auto"
 All of them work on dark and light terminals. See [what they look like](docs/themes.md).
 
 For themes of your own, put a file like `mine.toml` into `~/.config/pure/themes/`, and set
-`theme = "mine"`. It comes before a built-in theme of the same name. The ones in
-[`themes/`](themes) are a good start. A theme can only contain colors.
+`theme = "mine"`. The ones in [`themes/`](themes) are a good start. A theme can only
+contain colors. Pure takes the first one with that name that it finds:
+
+1. your own themes, in `~/.config/pure/themes/`,
+2. those for all users, in `pure/themes/` within each folder of `$XDG_DATA_DIRS`, which
+   are `/usr/local/share` and `/usr/share` if it is not set, or in
+   `%PROGRAMDATA%\pure\themes` on Windows,
+3. those that were installed along with Pure, in `share/pure/themes/` next to the `bin`
+   folder it is in,
+4. the built-in ones.
 
 You can also change single colors in the configuration itself. They come before those of
 the theme, and what is in neither keeps its default:
