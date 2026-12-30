@@ -1,0 +1,45 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="720" height="480" viewBox="0 0 720 480" font-family="'DejaVu Sans Mono', Menlo, Consolas, monospace" font-size="16px">
+<rect width="100%" height="100%" fill="#101010"/>
+<text x="290" y="75" fill="#d8d8d8" textLength="40" lengthAdjust="spacingAndGlyphs" xml:space="preserve" font-weight="bold">Pack</text>
+<rect x="330" y="60" width="30" height="20" fill="#d8d8d8"/>
+<text x="330" y="75" fill="#101010" textLength="30" lengthAdjust="spacingAndGlyphs" xml:space="preserve" font-weight="bold" text-decoration="underline">ing</text>
+<text x="360" y="75" fill="#d8d8d8" textLength="50" lengthAdjust="spacingAndGlyphs" xml:space="preserve" font-weight="bold"> List</text>
+<text x="20" y="155" fill="#d8d8d8" textLength="70" lengthAdjust="spacingAndGlyphs" xml:space="preserve" font-weight="bold">Clothes</text>
+<text x="20" y="175" fill="#d8d8d8" textLength="70" lengthAdjust="spacingAndGlyphs" xml:space="preserve" opacity="0.6">=======</text>
+<text x="0" y="235" fill="#d8d8d8" textLength="70" lengthAdjust="spacingAndGlyphs" xml:space="preserve">  Pack </text>
+<text x="70" y="235" fill="#d8d8d8" textLength="40" lengthAdjust="spacingAndGlyphs" xml:space="preserve" opacity="0.6">code</text>
+<text x="110" y="235" fill="#d8d8d8" textLength="20" lengthAdjust="spacingAndGlyphs" xml:space="preserve">, </text>
+<text x="130" y="235" fill="#d8d8d8" textLength="40" lengthAdjust="spacingAndGlyphs" xml:space="preserve" font-weight="bold">bold</text>
+<text x="170" y="235" fill="#d8d8d8" textLength="60" lengthAdjust="spacingAndGlyphs" xml:space="preserve">, and </text>
+<rect x="230" y="220" width="60" height="20" fill="#d8d8d8"/>
+<text x="230" y="235" fill="#101010" textLength="60" lengthAdjust="spacingAndGlyphs" xml:space="preserve">marked</text>
+<text x="300" y="235" fill="#d8d8d8" textLength="20" lengthAdjust="spacingAndGlyphs" xml:space="preserve" text-decoration="underline">th</text>
+<text x="320" y="235" fill="#d8d8d8" textLength="30" lengthAdjust="spacingAndGlyphs" xml:space="preserve" font-weight="bold" text-decoration="underline">ing</text>
+<text x="350" y="235" fill="#d8d8d8" textLength="10" lengthAdjust="spacingAndGlyphs" xml:space="preserve" text-decoration="underline">s</text>
+<text x="360" y="235" fill="#d8d8d8" textLength="360" lengthAdjust="spacingAndGlyphs" xml:space="preserve">.                                   </text>
+<text x="20" y="275" fill="#d8d8d8" textLength="10" lengthAdjust="spacingAndGlyphs" xml:space="preserve" opacity="0.6">|</text>
+<text x="30" y="275" fill="#d8d8d8" textLength="690" lengthAdjust="spacingAndGlyphs" xml:space="preserve"> Travel light.                                                       </text>
+<text x="20" y="315" fill="#d8d8d8" textLength="10" lengthAdjust="spacingAndGlyphs" xml:space="preserve" opacity="0.6">[</text>
+<text x="30" y="315" fill="#d8d8d8" textLength="10" lengthAdjust="spacingAndGlyphs" xml:space="preserve" font-weight="bold">✓</text>
+<text x="40" y="315" fill="#d8d8d8" textLength="20" lengthAdjust="spacingAndGlyphs" xml:space="preserve" opacity="0.6">] </text>
+<text x="60" y="315" fill="#d8d8d8" textLength="660" lengthAdjust="spacingAndGlyphs" xml:space="preserve">Socks                                                             </text>
+<text x="20" y="355" fill="#d8d8d8" textLength="670" lengthAdjust="spacingAndGlyphs" xml:space="preserve" opacity="0.6">-- sh -------------------------------------------------------------</text>
+<text x="0" y="375" fill="#d8d8d8" textLength="720" lengthAdjust="spacingAndGlyphs" xml:space="preserve">  ls                                                                    </text>
+<text x="20" y="395" fill="#d8d8d8" textLength="670" lengthAdjust="spacingAndGlyphs" xml:space="preserve" opacity="0.6">-------------------------------------------------------------------</text>
+<rect x="0" y="420" width="100" height="20" fill="#d8d8d8"/>
+<text x="0" y="435" fill="#101010" textLength="100" lengthAdjust="spacingAndGlyphs" xml:space="preserve"> Find:    </text>
+<text x="100" y="435" fill="#d8d8d8" textLength="540" lengthAdjust="spacingAndGlyphs" xml:space="preserve">ing                                                   </text>
+<rect x="640" y="420" width="80" height="20" fill="#d8d8d8"/>
+<text x="640" y="435" fill="#101010" textLength="80" lengthAdjust="spacingAndGlyphs" xml:space="preserve"> 1 of 2 </text>
+<rect x="0" y="440" width="100" height="20" fill="#d8d8d8"/>
+<text x="0" y="455" fill="#101010" textLength="100" lengthAdjust="spacingAndGlyphs" xml:space="preserve"> Replace: </text>
+<rect x="220" y="440" width="500" height="20" fill="#d8d8d8"/>
+<text x="220" y="455" fill="#101010" textLength="500" lengthAdjust="spacingAndGlyphs" xml:space="preserve"> ^N/^P: next/previous   Tab: replace   Esc: close </text>
+<rect x="0" y="460" width="40" height="20" fill="#d8d8d8"/>
+<text x="0" y="475" fill="#101010" textLength="40" lengthAdjust="spacingAndGlyphs" xml:space="preserve">4:8 </text>
+<rect x="40" y="460" width="90" height="20" fill="#d8d8d8"/>
+<text x="40" y="475" fill="#101010" textLength="90" lengthAdjust="spacingAndGlyphs" xml:space="preserve" font-weight="bold">test.ftml</text>
+<rect x="130" y="460" width="590" height="20" fill="#d8d8d8"/>
+<text x="130" y="475" fill="#101010" textLength="590" lengthAdjust="spacingAndGlyphs" xml:space="preserve"> Header Lvl 1, 17 lines, 13 words  F10:Menu ^S:Save ^Q:Quit</text>
+<rect x="130" y="420" width="10" height="20" fill="#ffffff" fill-opacity="0.4"/>
+</svg>

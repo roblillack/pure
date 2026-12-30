@@ -72,7 +72,7 @@ Pure provides an intuitive editing experience:
 - **Document Properties**: Edit the title, tags, and other metadata of Markdown (YAML front matter), AsciiDoc, and HTML files
 - **Code Block Languages**: Shown above the code, and edited with Ctrl+K
 - **Crash Recovery**: Unsaved changes are kept in a recovery file, and offered the next time you open the document if Pure or the terminal is gone before you save
-- **Light and Dark Terminals**: Colors adapt to the background of the terminal; set `NO_COLOR` for plain ASCII without colors
+- **Themes**: Colors adapt to the background of the terminal and can be [configured](#colors), with six [themes](docs/themes.md) built in; without color, Pure uses reverse video, bold, and plain ASCII (`NO_COLOR` or `--no-color`)
 - **Reveal Codes**: Press F9 to see the underlying formatting structure (inspired by WordPerfect)
 - **Spell Checking**: Press F7 to walk the document misspelling by misspelling, with suggestions, Replace All, and a personal dictionary — American English is built in, dictionaries for other languages can be downloaded
 - **Menu Bar**: Press F10 (or an Alt accelerator like Alt+F) for a TurboVision-style menu bar
@@ -173,6 +173,14 @@ cd pure
 cargo install --locked --path .
 ```
 
+Or install it for all users, together with its [themes](docs/themes.md):
+
+```bash
+make && sudo make install
+```
+
+This installs to `/usr/local`, unless you set `PREFIX`.
+
 ### Binary Releases
 
 Pre-built binaries for Linux, macOS, and Windows are available on the [releases page](https://github.com/roblillack/pure/releases).
@@ -190,6 +198,9 @@ pure webpage.html
 
 # Don't change elements with contenteditable="false"
 pure --locked-blocks webpage.html
+
+# Use another configuration file
+pure --config work.toml notes.md
 
 # Show all options
 pure --help
@@ -277,10 +288,12 @@ with your package manager. Pure remembers the language of each document. See
 
 Pure reads an optional TOML configuration file on startup, at
 `~/.config/pure/config.toml` on every platform (Linux, macOS, and Windows). If
-`XDG_CONFIG_HOME` is set, that directory is used instead.
+`XDG_CONFIG_HOME` is set, that directory is used instead. `--config <path>` reads another
+file instead, which has to exist. Themes and dictionaries still come from the usual folders.
 
 The file is entirely optional — if it is missing, unreadable, or contains an
-invalid setting, Pure falls back to its defaults and starts normally. Every
+invalid setting, Pure falls back to its defaults and starts normally. The status bar
+shows what is wrong with it. Every
 setting has a default, so you only need to list the ones you want to change.
 
 ```toml
@@ -300,7 +313,81 @@ spell_language = "en_US"
 # Explicit path to the Hunspell .dic file for it, skipping the search above. The matching
 # .aff file is expected beside it under the same stem. Unset by default.
 # spell_dictionary = "/usr/share/hunspell/en_GB.dic"
+
+# "default", "mono" for no color, or the name of a theme, see below.
+theme = "default"
+
+# Which colors of the theme to use: "dark", "light", or "auto" to ask the terminal for
+# its background.
+background = "auto"
 ```
+
+### Colors
+
+| `theme` | |
+| --- | --- |
+| `"default"` | Mostly uses the 16 colors of the terminal, so it follows the palette you have set up there. |
+| `"mono"` | No color, but reverse video, bold, dimmed, and underlined text, and lines in plain ASCII. Always used with `--no-color`, or if [`NO_COLOR`](https://no-color.org) is set. |
+| `"catppuccin"`, `"dracula"`, `"gruvbox"`, `"nord"`, `"solarized"`, `"tokyo-night"` | For terminals that use the same theme. |
+
+All of them work on dark and light terminals. See [what they look like](docs/themes.md).
+
+For themes of your own, put a file like `mine.toml` into `~/.config/pure/themes/`, and set
+`theme = "mine"`. The ones in [`themes/`](themes) are a good start. A theme can only
+contain colors. Pure takes the first one with that name that it finds:
+
+1. your own themes, in `~/.config/pure/themes/`,
+2. those for all users, in `pure/themes/` within each folder of `$XDG_DATA_DIRS`, which
+   are `/usr/local/share` and `/usr/share` if it is not set, or in
+   `%PROGRAMDATA%\pure\themes` on Windows,
+3. those that were installed along with Pure, in `share/pure/themes/` next to the `bin`
+   folder it is in,
+4. the built-in ones.
+
+You can also change single colors in the configuration itself. They come before those of
+the theme, and what is in neither keeps its default:
+
+```toml
+[colors.dark]
+link = "light-cyan"
+highlight_bg = "#fabd2f"
+
+[colors.dark.popup]
+bg = "236"
+```
+
+A color is one of the 16 of the terminal, like `red`, `light-red`, `gray`, or `dark-gray`,
+a number up to `"255"` from its extended palette, `"#rrggbb"`, or `reset` for the text or
+background color of the terminal. Always put it in quotes.
+
+These go in `[colors.dark]` and `[colors.light]`:
+
+| Setting | What it colors |
+| --- | --- |
+| `bar_fg`, `bar_bg`, `bar_accent` | The status bar and the menu bar; the accent is for the file name and the letters that open a menu |
+| `bar_selection_fg`, `bar_selection_bg`, `bar_selection_accent` | The title of the open menu |
+| `selection_fg`, `selection_bg` | Selected text |
+| `highlight_fg`, `highlight_bg` | Highlighted text |
+| `match_fg`, `match_bg`, `current_match_fg`, `current_match_bg` | What was found |
+| `link`, `code` | Links and images, and inline code |
+| `code_bg`, `object_bg` | Behind code blocks, and behind the table or image at the cursor |
+| `marks` | List markers, lines below headings, the bars of quotes, and so on; a dimmed gray on dark terminals if not set |
+| `checkmark` | The ticks in checklists |
+| `note`, `tip`, `important`, `warning`, `caution` | The bars of alerts |
+| `tag_fg`, `tag_bg` | The tags of Reveal Codes |
+| `scrollbar` | The scrollbar |
+
+These go in `[colors.dark.popup]` and `[colors.light.popup]`, for menus, dialogs, and the
+find bar:
+
+| Setting | What it colors |
+| --- | --- |
+| `bg`, `fg`, `border`, `title` | The menu or dialog itself |
+| `separator` | The lines in it |
+| `muted` | Labels, help, and entries that are not available |
+| `error`, `warning` | Misspelled words, and warnings |
+| `selection_fg`, `selection_bg` | The selected entry or button |
+| `selection_muted` | The selected entry if it is not available |
 
 ## Architecture
 

@@ -7,7 +7,7 @@
 
 #[cfg(feature = "recorder")]
 #[path = "recorder.rs"]
-mod backend;
+pub mod backend;
 #[cfg(not(feature = "recorder"))]
 #[path = "player.rs"]
 mod backend;

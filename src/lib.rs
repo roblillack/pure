@@ -23,6 +23,7 @@ pub mod spell;
 pub mod spell_dialog;
 pub mod table_dialog;
 pub mod theme;
+mod theme_files;
 
 #[cfg(any(test, feature = "recorder"))]
 pub mod test_harness;

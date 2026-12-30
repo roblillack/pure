@@ -29,7 +29,7 @@ The loop only draws after an event, or if a tick changed something, such as a st
 
 rutle measures and draws text through the `RenderContext` trait, in pixels. `src/ratatui_draw_context.rs` implements it for a grid of cells: a line is one unit high, and the width of a text is the number of columns it takes. Everything rutle has no notion of is drawn here as well, such as markers for lines that continue past the edge of the window.
 
-`src/theme.rs` picks the colors for light and dark terminals.
+`src/theme.rs` has the style of everything that is drawn, for dark and light terminals and without color. No other module names a color. This matters most without color, as a single one would break reverse video with `NO_COLOR`. The engine only knows colors, so it gets placeholders, which `RatatuiDrawContext` replaces with styles.
 
 ## Loading and Saving
 
@@ -58,6 +58,7 @@ Some things are represented differently while a document is open:
 | `links.rs` | Completes and checks links to files and headings |
 | `dropped_files.rs` | Tells dropped files from pasted text |
 | `config.rs` | The configuration file |
+| `theme_files.rs` | Finds themes by their name: those of the user, those installed for all users, and the built-in ones in `themes/` |
 
 ## Tests
 
@@ -66,4 +67,4 @@ Some things are represented differently while a document is open:
 - `src/snapshot_tests.rs` compares the screen with the SVG files in `src/snapshots`, which can be viewed in a browser. Review changes with `cargo insta review`.
 - `tests/cursor_performance.rs` checks that moving the cursor takes the same time in short and long documents. It measures time, so it only runs when asked to.
 
-`examples/demo` uses the same harness to record the GIF and the screenshots in the README.
+`examples/demo` uses the same harness to record the GIF and the screenshots in the README, and the pictures of the themes in `docs/themes`.

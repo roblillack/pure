@@ -1,0 +1,68 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="720" height="480" viewBox="0 0 720 480" font-family="'DejaVu Sans Mono', Menlo, Consolas, monospace" font-size="16px">
+<rect width="100%" height="100%" fill="#101010"/>
+<text x="0" y="15" fill="#d8d8d8" textLength="250" lengthAdjust="spacingAndGlyphs" xml:space="preserve">                        ┏</text>
+<text x="250" y="15" fill="#d8d8d8" textLength="60" lengthAdjust="spacingAndGlyphs" xml:space="preserve" font-weight="bold">Format</text>
+<text x="310" y="15" fill="#d8d8d8" textLength="410" lengthAdjust="spacingAndGlyphs" xml:space="preserve">━━━━━━━━━━━━━━━┓                         </text>
+<text x="0" y="35" fill="#d8d8d8" textLength="250" lengthAdjust="spacingAndGlyphs" xml:space="preserve">                        ┃</text>
+<text x="250" y="35" fill="#d8d8d8" textLength="140" lengthAdjust="spacingAndGlyphs" xml:space="preserve" font-weight="bold">Paragraph type</text>
+<text x="390" y="35" fill="#d8d8d8" textLength="330" lengthAdjust="spacingAndGlyphs" xml:space="preserve">       ┃                         </text>
+<text x="0" y="55" fill="#d8d8d8" textLength="720" lengthAdjust="spacingAndGlyphs" xml:space="preserve">                        ┃Text              0  ┃                         </text>
+<text x="0" y="75" fill="#d8d8d8" textLength="250" lengthAdjust="spacingAndGlyphs" xml:space="preserve">                        ┃</text>
+<rect x="250" y="60" width="210" height="20" fill="#d8d8d8"/>
+<text x="250" y="75" fill="#101010" textLength="210" lengthAdjust="spacingAndGlyphs" xml:space="preserve">Heading 1         1  </text>
+<text x="460" y="75" fill="#d8d8d8" textLength="260" lengthAdjust="spacingAndGlyphs" xml:space="preserve">┃                         </text>
+<text x="0" y="95" fill="#d8d8d8" textLength="720" lengthAdjust="spacingAndGlyphs" xml:space="preserve">                        ┃Heading 2         2  ┃                         </text>
+<text x="0" y="115" fill="#d8d8d8" textLength="720" lengthAdjust="spacingAndGlyphs" xml:space="preserve">                        ┃Heading 3         3  ┃                         </text>
+<text x="0" y="135" fill="#d8d8d8" textLength="720" lengthAdjust="spacingAndGlyphs" xml:space="preserve">                        ┃Heading 4         4  ┃                         </text>
+<text x="20" y="155" fill="#d8d8d8" textLength="70" lengthAdjust="spacingAndGlyphs" xml:space="preserve" font-weight="bold">Clothes</text>
+<text x="90" y="155" fill="#d8d8d8" textLength="630" lengthAdjust="spacingAndGlyphs" xml:space="preserve">               ┃Heading 5            ┃                         </text>
+<text x="20" y="175" fill="#d8d8d8" textLength="70" lengthAdjust="spacingAndGlyphs" xml:space="preserve" opacity="0.6">=======</text>
+<text x="90" y="175" fill="#d8d8d8" textLength="630" lengthAdjust="spacingAndGlyphs" xml:space="preserve">               ┃Heading 6            ┃                         </text>
+<text x="0" y="195" fill="#d8d8d8" textLength="720" lengthAdjust="spacingAndGlyphs" xml:space="preserve">                        ┃Quote             5  ┃                         </text>
+<text x="0" y="215" fill="#d8d8d8" textLength="720" lengthAdjust="spacingAndGlyphs" xml:space="preserve">                        ┃Code              6  ┃                         </text>
+<text x="0" y="235" fill="#d8d8d8" textLength="70" lengthAdjust="spacingAndGlyphs" xml:space="preserve">  Pack </text>
+<text x="70" y="235" fill="#d8d8d8" textLength="40" lengthAdjust="spacingAndGlyphs" xml:space="preserve" opacity="0.6">code</text>
+<text x="110" y="235" fill="#d8d8d8" textLength="20" lengthAdjust="spacingAndGlyphs" xml:space="preserve">, </text>
+<text x="130" y="235" fill="#d8d8d8" textLength="40" lengthAdjust="spacingAndGlyphs" xml:space="preserve" font-weight="bold">bold</text>
+<text x="170" y="235" fill="#d8d8d8" textLength="60" lengthAdjust="spacingAndGlyphs" xml:space="preserve">, and </text>
+<rect x="230" y="220" width="10" height="20" fill="#d8d8d8"/>
+<text x="230" y="235" fill="#101010" textLength="10" lengthAdjust="spacingAndGlyphs" xml:space="preserve">m</text>
+<text x="240" y="235" fill="#d8d8d8" textLength="480" lengthAdjust="spacingAndGlyphs" xml:space="preserve">┃Numbered List     7  ┃                         </text>
+<text x="0" y="255" fill="#d8d8d8" textLength="720" lengthAdjust="spacingAndGlyphs" xml:space="preserve">                        ┃Bullet List       8  ┃                         </text>
+<text x="20" y="275" fill="#d8d8d8" textLength="10" lengthAdjust="spacingAndGlyphs" xml:space="preserve" opacity="0.6">|</text>
+<text x="30" y="275" fill="#d8d8d8" textLength="690" lengthAdjust="spacingAndGlyphs" xml:space="preserve"> Travel light.       ┃Checklist         9  ┃                         </text>
+<text x="0" y="295" fill="#d8d8d8" textLength="720" lengthAdjust="spacingAndGlyphs" xml:space="preserve">                        ┃Definition List      ┃                         </text>
+<text x="20" y="315" fill="#d8d8d8" textLength="10" lengthAdjust="spacingAndGlyphs" xml:space="preserve" opacity="0.6">[</text>
+<text x="30" y="315" fill="#d8d8d8" textLength="10" lengthAdjust="spacingAndGlyphs" xml:space="preserve" font-weight="bold">✓</text>
+<text x="40" y="315" fill="#d8d8d8" textLength="20" lengthAdjust="spacingAndGlyphs" xml:space="preserve" opacity="0.6">] </text>
+<text x="60" y="315" fill="#d8d8d8" textLength="660" lengthAdjust="spacingAndGlyphs" xml:space="preserve">Socks             ┃Alert...          a  ┃                         </text>
+<text x="0" y="335" fill="#d8d8d8" textLength="250" lengthAdjust="spacingAndGlyphs" xml:space="preserve">                        ┃</text>
+<text x="250" y="335" fill="#d8d8d8" textLength="190" lengthAdjust="spacingAndGlyphs" xml:space="preserve" opacity="0.6">───────────────────</text>
+<text x="440" y="335" fill="#d8d8d8" textLength="280" lengthAdjust="spacingAndGlyphs" xml:space="preserve">  ┃                         </text>
+<text x="20" y="355" fill="#d8d8d8" textLength="220" lengthAdjust="spacingAndGlyphs" xml:space="preserve" opacity="0.6">-- sh ----------------</text>
+<text x="240" y="355" fill="#d8d8d8" textLength="10" lengthAdjust="spacingAndGlyphs" xml:space="preserve">┃</text>
+<text x="250" y="355" fill="#d8d8d8" textLength="70" lengthAdjust="spacingAndGlyphs" xml:space="preserve" font-weight="bold">Nesting</text>
+<text x="320" y="355" fill="#d8d8d8" textLength="150" lengthAdjust="spacingAndGlyphs" xml:space="preserve">              ┃</text>
+<text x="470" y="355" fill="#d8d8d8" textLength="220" lengthAdjust="spacingAndGlyphs" xml:space="preserve" opacity="0.6">----------------------</text>
+<text x="0" y="375" fill="#d8d8d8" textLength="720" lengthAdjust="spacingAndGlyphs" xml:space="preserve">  ls                    ┃Nest…             &gt;  ┃                         </text>
+<text x="20" y="395" fill="#d8d8d8" textLength="220" lengthAdjust="spacingAndGlyphs" xml:space="preserve" opacity="0.6">----------------------</text>
+<text x="240" y="395" fill="#d8d8d8" textLength="230" lengthAdjust="spacingAndGlyphs" xml:space="preserve">┃Select Outer      ,  ┃</text>
+<text x="470" y="395" fill="#d8d8d8" textLength="220" lengthAdjust="spacingAndGlyphs" xml:space="preserve" opacity="0.6">----------------------</text>
+<text x="0" y="415" fill="#d8d8d8" textLength="250" lengthAdjust="spacingAndGlyphs" xml:space="preserve">                        ┃</text>
+<text x="250" y="415" fill="#d8d8d8" textLength="190" lengthAdjust="spacingAndGlyphs" xml:space="preserve" opacity="0.6">───────────────────</text>
+<text x="440" y="415" fill="#d8d8d8" textLength="280" lengthAdjust="spacingAndGlyphs" xml:space="preserve">  ┃                         </text>
+<text x="0" y="435" fill="#d8d8d8" textLength="250" lengthAdjust="spacingAndGlyphs" xml:space="preserve">                        ┃</text>
+<text x="250" y="435" fill="#d8d8d8" textLength="120" lengthAdjust="spacingAndGlyphs" xml:space="preserve" font-weight="bold">Inline style</text>
+<text x="370" y="435" fill="#d8d8d8" textLength="350" lengthAdjust="spacingAndGlyphs" xml:space="preserve">         ┃                         </text>
+<text x="0" y="455" fill="#d8d8d8" textLength="720" lengthAdjust="spacingAndGlyphs" xml:space="preserve">                        ┃Bold              b  ┃                         </text>
+<rect x="0" y="460" width="40" height="20" fill="#d8d8d8"/>
+<text x="0" y="475" fill="#101010" textLength="40" lengthAdjust="spacingAndGlyphs" xml:space="preserve">4:1 </text>
+<rect x="40" y="460" width="90" height="20" fill="#d8d8d8"/>
+<text x="40" y="475" fill="#101010" textLength="90" lengthAdjust="spacingAndGlyphs" xml:space="preserve" font-weight="bold">test.ftml</text>
+<rect x="130" y="460" width="110" height="20" fill="#d8d8d8"/>
+<text x="130" y="475" fill="#101010" textLength="110" lengthAdjust="spacingAndGlyphs" xml:space="preserve"> Header Lvl</text>
+<text x="240" y="475" fill="#d8d8d8" textLength="230" lengthAdjust="spacingAndGlyphs" xml:space="preserve">┗━━━━━━━━━━━━━━━▼ more┛</text>
+<rect x="470" y="460" width="250" height="20" fill="#d8d8d8"/>
+<text x="470" y="475" fill="#101010" textLength="250" lengthAdjust="spacingAndGlyphs" xml:space="preserve"> F10:Menu ^S:Save ^Q:Quit</text>
+<rect x="290" y="60" width="10" height="20" fill="#ffffff" fill-opacity="0.4"/>
+</svg>

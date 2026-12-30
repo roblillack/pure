@@ -1,0 +1,42 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="720" height="480" viewBox="0 0 720 480" font-family="'DejaVu Sans Mono', Menlo, Consolas, monospace" font-size="16px">
+<rect width="100%" height="100%" fill="#101010"/>
+<text x="290" y="75" fill="#d8d8d8" textLength="120" lengthAdjust="spacingAndGlyphs" xml:space="preserve" font-weight="bold">Packing List</text>
+<text x="20" y="155" fill="#d8d8d8" textLength="70" lengthAdjust="spacingAndGlyphs" xml:space="preserve" font-weight="bold">Clothes</text>
+<text x="20" y="175" fill="#d8d8d8" textLength="40" lengthAdjust="spacingAndGlyphs" xml:space="preserve" opacity="0.6">====</text>
+<text x="60" y="175" fill="#d8d8d8" textLength="10" lengthAdjust="spacingAndGlyphs" xml:space="preserve">┏</text>
+<text x="70" y="175" fill="#d8d8d8" textLength="110" lengthAdjust="spacingAndGlyphs" xml:space="preserve" font-weight="bold">Insert Link</text>
+<text x="180" y="175" fill="#d8d8d8" textLength="540" lengthAdjust="spacingAndGlyphs" xml:space="preserve">━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓      </text>
+<text x="0" y="195" fill="#d8d8d8" textLength="70" lengthAdjust="spacingAndGlyphs" xml:space="preserve">      ┃</text>
+<text x="70" y="195" fill="#d8d8d8" textLength="50" lengthAdjust="spacingAndGlyphs" xml:space="preserve" opacity="0.6">Text:</text>
+<text x="120" y="195" fill="#d8d8d8" textLength="600" lengthAdjust="spacingAndGlyphs" xml:space="preserve">                                                     ┃      </text>
+<text x="0" y="215" fill="#d8d8d8" textLength="70" lengthAdjust="spacingAndGlyphs" xml:space="preserve">      ┃</text>
+<text x="70" y="215" fill="#d8d8d8" textLength="40" lengthAdjust="spacingAndGlyphs" xml:space="preserve" opacity="0.6">URL:</text>
+<text x="110" y="215" fill="#d8d8d8" textLength="610" lengthAdjust="spacingAndGlyphs" xml:space="preserve">                                                      ┃      </text>
+<text x="0" y="235" fill="#d8d8d8" textLength="70" lengthAdjust="spacingAndGlyphs" xml:space="preserve">  Pack┃</text>
+<text x="70" y="235" fill="#d8d8d8" textLength="580" lengthAdjust="spacingAndGlyphs" xml:space="preserve" opacity="0.6">──────────────────────────────────────────────────────────</text>
+<text x="650" y="235" fill="#d8d8d8" textLength="70" lengthAdjust="spacingAndGlyphs" xml:space="preserve">┃      </text>
+<text x="0" y="255" fill="#d8d8d8" textLength="70" lengthAdjust="spacingAndGlyphs" xml:space="preserve">      ┃</text>
+<text x="70" y="255" fill="#d8d8d8" textLength="80" lengthAdjust="spacingAndGlyphs" xml:space="preserve" opacity="0.6">[ Open ]</text>
+<rect x="460" y="240" width="100" height="20" fill="#d8d8d8"/>
+<text x="460" y="255" fill="#101010" textLength="100" lengthAdjust="spacingAndGlyphs" xml:space="preserve">[ Cancel ]</text>
+<text x="560" y="255" fill="#d8d8d8" textLength="160" lengthAdjust="spacingAndGlyphs" xml:space="preserve"> [ Save ]┃      </text>
+<text x="20" y="275" fill="#d8d8d8" textLength="10" lengthAdjust="spacingAndGlyphs" xml:space="preserve" opacity="0.6">|</text>
+<text x="30" y="275" fill="#d8d8d8" textLength="40" lengthAdjust="spacingAndGlyphs" xml:space="preserve"> Tr┃</text>
+<text x="70" y="275" fill="#d8d8d8" textLength="430" lengthAdjust="spacingAndGlyphs" xml:space="preserve" opacity="0.6">Space: activate   Enter: save   Esc: cancel</text>
+<text x="500" y="275" fill="#d8d8d8" textLength="220" lengthAdjust="spacingAndGlyphs" xml:space="preserve">               ┃      </text>
+<text x="0" y="295" fill="#d8d8d8" textLength="720" lengthAdjust="spacingAndGlyphs" xml:space="preserve">      ┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛      </text>
+<text x="20" y="315" fill="#d8d8d8" textLength="10" lengthAdjust="spacingAndGlyphs" xml:space="preserve" opacity="0.6">[</text>
+<text x="30" y="315" fill="#d8d8d8" textLength="10" lengthAdjust="spacingAndGlyphs" xml:space="preserve" font-weight="bold">✓</text>
+<text x="40" y="315" fill="#d8d8d8" textLength="20" lengthAdjust="spacingAndGlyphs" xml:space="preserve" opacity="0.6">] </text>
+<text x="60" y="315" fill="#d8d8d8" textLength="660" lengthAdjust="spacingAndGlyphs" xml:space="preserve">Socks                                                             </text>
+<text x="20" y="355" fill="#d8d8d8" textLength="670" lengthAdjust="spacingAndGlyphs" xml:space="preserve" opacity="0.6">-- sh -------------------------------------------------------------</text>
+<text x="0" y="375" fill="#d8d8d8" textLength="720" lengthAdjust="spacingAndGlyphs" xml:space="preserve">  ls                                                                    </text>
+<text x="20" y="395" fill="#d8d8d8" textLength="670" lengthAdjust="spacingAndGlyphs" xml:space="preserve" opacity="0.6">-------------------------------------------------------------------</text>
+<rect x="0" y="460" width="40" height="20" fill="#d8d8d8"/>
+<text x="0" y="475" fill="#101010" textLength="40" lengthAdjust="spacingAndGlyphs" xml:space="preserve">4:1 </text>
+<rect x="40" y="460" width="90" height="20" fill="#d8d8d8"/>
+<text x="40" y="475" fill="#101010" textLength="90" lengthAdjust="spacingAndGlyphs" xml:space="preserve" font-weight="bold">test.ftml</text>
+<rect x="130" y="460" width="590" height="20" fill="#d8d8d8"/>
+<text x="130" y="475" fill="#101010" textLength="590" lengthAdjust="spacingAndGlyphs" xml:space="preserve"> Header Lvl 1, 17 lines, 13 words  F10:Menu ^S:Save ^Q:Quit</text>
+<rect x="460" y="240" width="10" height="20" fill="#ffffff" fill-opacity="0.4"/>
+</svg>

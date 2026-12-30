@@ -14,7 +14,7 @@
 //! This lets Pure render and drive the *shared* editor in a real terminal buffer,
 //! which is what the integration test exercises.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap};
 use std::ops::RangeInclusive;
 
 use ratatui::buffer::{Buffer, Cell};
@@ -26,6 +26,7 @@ use unicode_segmentation::UnicodeSegmentation;
 use unicode_width::UnicodeWidthStr;
 
 use crate::images;
+use crate::theme::DocumentStyles;
 
 /// A [`Theme`] with terminal-cell metrics: one row per line and no oversized
 /// pixel padding. Colors are inherited from [`Theme::default`].
@@ -48,10 +49,8 @@ pub fn terminal_theme() -> Theme {
         // the viewport edge before scrolling (the GUI's pixel margin is far too
         // large at one-cell line heights).
         cursor_scroll_margin: 1,
-        // Selected text is white on an ANSI light-blue fill, the way classic
-        // Pure drew it (see `TERMINAL_SELECTION`).
         selection_color: TERMINAL_SELECTION,
-        // Quote bars share the gray of the other structural marks.
+        // All colors are placeholders for the styles of the theme.
         quote_bar_color: TERMINAL_QUOTE_BAR,
         alert_colors: Some(TERMINAL_ALERTS),
         footnote_color: Some(TERMINAL_GRAY),
@@ -95,11 +94,10 @@ pub fn terminal_theme() -> Theme {
         // fences, not an indent.
         code_block_indent: 0,
         // Render checkboxes as `[✓] `/`[ ] ` text, the way classic Pure did,
-        // with the tick in green (the brackets stay structural-gray).
+        // with a color for the tick (the brackets stay structural-gray).
         checkbox_text: true,
         checkmark_color: TERMINAL_GREEN,
-        // Links are themed ANSI blue and keep their own weight (bold links stay
-        // bold), matching classic Pure.
+        // Links keep their own weight (bold links stay bold), matching classic Pure.
         link_color: TERMINAL_BLUE,
         // HTML tags and the like are not part of the text.
         raw_color: TERMINAL_GRAY,
@@ -118,16 +116,13 @@ pub fn terminal_theme() -> Theme {
         // same structural gray as the other marks.
         horizontal_rule_as_text: true,
         horizontal_rule_color: TERMINAL_GRAY,
-        // Reveal-codes tags: black text on an ANSI-gray fill (classic Pure's
-        // `reveal_tag_style`). Only drawn while reveal codes is on. A cell grid
+        // Reveal-codes tags. Only drawn while reveal codes is on. A cell grid
         // cannot draw rutle's pointed WordPerfect-style tag boxes, so keep the
         // bracketed `[Bold>` / `<Bold]` text form.
         reveal_tag_text: true,
         reveal_tag_fg: TERMINAL_REVEAL_FG,
         reveal_tag_bg: TERMINAL_REVEAL_BG,
-        // Highlighted text is black on ANSI light-yellow, like classic Pure.
         highlight_color: TERMINAL_HIGHLIGHT,
-        // The same colors as in `tdoc`'s pager.
         search_highlight_color: TERMINAL_MATCH,
         search_current_highlight_color: TERMINAL_CURRENT_MATCH,
         ..Theme::default()
@@ -163,10 +158,10 @@ pub fn terminal_theme() -> Theme {
     t
 }
 
-/// Sentinel `structural_color` / `quote_bar_color`: the cell backend renders it
-/// in the style set with [`RatatuiDrawContext::with_structural_style`], an ANSI gray
-/// that suits the background of the terminal, rather than a fixed RGB. The low
-/// alpha byte keeps it from colliding with any real `0xRRGGBBFF` theme color.
+// The engine only knows colors, so these stand for the styles in [`DocumentStyles`]. The
+// low alpha byte keeps them from colliding with any real `0xRRGGBBFF` color.
+
+/// [`DocumentStyles::marks`].
 pub const TERMINAL_GRAY: u32 = 0x80808001;
 
 /// Like [`TERMINAL_GRAY`], but only for quote bars, to tell them from text.
@@ -176,63 +171,81 @@ pub const TERMINAL_QUOTE_BAR: u32 = 0x80808002;
 /// code, and the markers of list items, to tell them from text.
 pub const TERMINAL_STRUCTURAL: u32 = 0x80808003;
 
-/// Sentinel `selection_color`: the cell backend fills selected cells with
-/// ratatui's themed [`Color::LightBlue`] and forces their glyphs to
-/// [`Color::White`], matching classic Pure (whose selection was white-on-light-
-/// blue, `selection_fg`/`selection_bg`). The low alpha byte keeps it from
-/// colliding with any real `0xRRGGBBFF` theme color.
+/// [`DocumentStyles::selection`].
 pub const TERMINAL_SELECTION: u32 = 0xB4D5FE01;
 
-/// Sentinel checkmark color: the cell backend renders it as ratatui's themed
-/// [`Color::Green`] (an ANSI color), matching classic Pure's green check glyph.
+/// [`DocumentStyles::checkmark`].
 pub const TERMINAL_GREEN: u32 = 0x00800001;
 
-/// Sentinel link color: the cell backend renders it in the color set with
-/// [`RatatuiDrawContext::with_link_color`], an ANSI blue that suits the background
-/// of the terminal, rather than a fixed RGB.
+/// [`DocumentStyles::link`].
 pub const TERMINAL_BLUE: u32 = 0x0000FF01;
 
-/// Sentinel color of code, both inline and in blocks: rendered in the color set with
-/// [`RatatuiDrawContext::with_inline_code_color`], or the default one in blocks.
+/// The color of code, both inline and in blocks: [`DocumentStyles::code`]. Blocks lose it
+/// in [`RatatuiDrawContext::draw_code_frames`].
 pub const TERMINAL_CODE: u32 = 0x0000FF02;
 
-/// Sentinel reveal-tag foreground: rendered as ratatui's [`Color::Black`],
-/// matching classic Pure's `reveal_tag_style` (black text). A plain black RGB
-/// would otherwise collapse to the terminal default foreground, so use a
-/// distinct sentinel that maps explicitly to ANSI black. The low alpha byte
-/// keeps it clear of any real `0xRRGGBBFF` theme color.
+/// The text and the background of [`DocumentStyles::tag`].
 pub const TERMINAL_REVEAL_FG: u32 = 0x00000001;
-
-/// Sentinel reveal-tag background: rendered as ratatui's themed [`Color::Gray`]
-/// (ANSI), matching classic Pure's `reveal_tag_style` (gray fill). Unlike
-/// [`TERMINAL_GRAY`] it adds no DIM — the tag fill is solid.
 pub const TERMINAL_REVEAL_BG: u32 = 0xE5E5E501;
 
-/// Sentinel highlight background: the cell backend fills highlighted text with
-/// ratatui's themed [`Color::LightYellow`] and forces its glyphs to
-/// [`Color::Black`], matching classic Pure (black-on-yellow `<mark>`). The low
-/// alpha byte keeps it clear of any real `0xRRGGBBFF` theme color.
+/// [`DocumentStyles::highlight`].
 pub const TERMINAL_HIGHLIGHT: u32 = 0xFFFF0001;
 
-/// Sentinel background of the places that match the search term: rendered as
-/// [`Color::LightCyan`] with [`Color::Black`] glyphs.
+/// The places that match the search term: [`DocumentStyles::found`].
 pub const TERMINAL_MATCH: u32 = 0x00FFFF01;
 
-/// Sentinel background of the match that is selected while searching: rendered as
-/// [`Color::LightYellow`] with bold [`Color::Black`] glyphs.
+/// The match that is selected while searching: [`DocumentStyles::current_match`].
 pub const TERMINAL_CURRENT_MATCH: u32 = 0xFFFF0002;
 
-/// Sentinel colors of the kinds of alerts: rendered as [`ALERT_COLORS`].
+/// The kinds of alerts: [`DocumentStyles::alerts`].
 pub const TERMINAL_ALERTS: [u32; 5] = [0x0000FF03, 0x00FF0003, 0xFF00FF03, 0xFFFF0003, 0xFF000003];
 
-/// The same colors as in `tdoc`.
-const ALERT_COLORS: [Color; 5] = [
-    Color::Blue,
-    Color::Green,
-    Color::Magenta,
-    Color::Yellow,
-    Color::Red,
-];
+/// What is behind the text in a cell.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Fill {
+    Selection,
+    /// The selection, and something else that is filled behind it.
+    SelectedMark,
+    Highlight,
+    Tag,
+    Match,
+    CurrentMatch,
+}
+
+impl Fill {
+    fn of(color: u32) -> Option<Self> {
+        Some(match color {
+            TERMINAL_SELECTION => Self::Selection,
+            TERMINAL_HIGHLIGHT => Self::Highlight,
+            TERMINAL_REVEAL_BG => Self::Tag,
+            TERMINAL_MATCH => Self::Match,
+            TERMINAL_CURRENT_MATCH => Self::CurrentMatch,
+            _ => return None,
+        })
+    }
+
+    /// What it becomes on top of `below`.
+    fn over(self, below: Option<Self>) -> Self {
+        match (below, self) {
+            // Selected text can be highlighted already. The tags of images are drawn after
+            // the selection, which they can be a part of, unlike those of styles.
+            (Some(Self::Highlight | Self::Tag | Self::SelectedMark), Self::Selection)
+            | (Some(Self::Selection | Self::SelectedMark), Self::Tag) => Self::SelectedMark,
+            _ => self,
+        }
+    }
+
+    fn style(self, styles: &DocumentStyles) -> Style {
+        match self {
+            Self::Selection => styles.selection,
+            Self::SelectedMark => styles.selected_mark,
+            Self::Highlight => styles.highlight,
+            Self::Tag => styles.tag,
+            Self::Match => styles.found,
+            Self::CurrentMatch => styles.current_match,
+        }
+    }
+}
 
 fn is_structural(color: u32) -> bool {
     matches!(
@@ -296,20 +309,15 @@ pub struct RatatuiDrawContext<'a> {
     /// Whether an image is being drawn, and how many have been so far.
     in_image: bool,
     image_count: usize,
-    /// The background of the current image.
-    image_bg: Color,
-    /// The style of everything drawn in [`TERMINAL_GRAY`].
-    structural_style: Style,
+    styles: DocumentStyles,
+    /// What has been filled so far, except with the page background.
+    fills: HashMap<Position, Fill>,
     /// Whether to show images with tags instead of an icon.
     reveal_codes: bool,
     /// Whether to use line characters instead of `-`, `=`, and `|`.
     line_drawing: bool,
     /// Whether the active font is the one for code.
     code_font: bool,
-    /// The color of links and images.
-    link_fg: Color,
-    /// The color of inline code.
-    inline_code_fg: Color,
     /// The cells with text in [`TERMINAL_CODE`].
     code_cells: Vec<Position>,
     /// Where text in the font for code starts, by row.
@@ -361,36 +369,26 @@ impl<'a> RatatuiDrawContext<'a> {
             images: ImagesInView::default(),
             in_image: false,
             image_count: 0,
-            image_bg: Color::Reset,
-            structural_style: crate::theme::Theme::default().structural_style(),
+            styles: crate::theme::Theme::default().document_styles(),
+            fills: HashMap::new(),
             reveal_codes: false,
             line_drawing: false,
             code_font: false,
-            link_fg: crate::theme::Theme::default().link_color,
-            inline_code_fg: Color::Reset,
             code_cells: Vec::new(),
             code_rows: BTreeMap::new(),
             fences: BTreeMap::new(),
         }
     }
 
-    /// Set whether to use line characters instead of `-`, `=`, and `|`. The frames
-    /// of code have to be drawn with [`Self::draw_code_frames`] then.
+    /// Set whether to use line characters instead of `-`, `=`, and `|`.
     pub fn with_line_drawing(mut self, enabled: bool) -> Self {
         self.line_drawing = enabled;
         self
     }
 
-    /// Set the color of links and images.
-    pub fn with_link_color(mut self, color: Color) -> Self {
-        self.link_fg = color;
-        self
-    }
-
-    /// Set the color of inline code. Code blocks get it, too, until
-    /// [`Self::draw_code_frames`] is called.
-    pub fn with_inline_code_color(mut self, color: Color) -> Self {
-        self.inline_code_fg = color;
+    /// Set what the document looks like.
+    pub fn with_styles(mut self, styles: DocumentStyles) -> Self {
+        self.styles = styles;
         self
     }
 
@@ -404,9 +402,11 @@ impl<'a> RatatuiDrawContext<'a> {
         rows
     }
 
-    /// Draw lines above and below code blocks, and fill them. Call after drawing the document.
-    pub fn draw_code_frames(&mut self, frames: &[CodeFrame], area: Rect, background: Color) {
+    /// Tell code blocks from inline code, and draw lines above and below them and fill
+    /// them, unless they are in plain ASCII. Call after drawing the document.
+    pub fn draw_code_frames(&mut self, frames: &[CodeFrame], area: Rect) {
         let mut fences = std::mem::take(&mut self.fences);
+        let code_block = self.styles.code_block;
         for &CodeFrame { first, last, right } in frames {
             let (top, bottom) = (first - 1, last + 1);
             let upper = fences.remove(&top);
@@ -417,7 +417,10 @@ impl<'a> RatatuiDrawContext<'a> {
                 (None, Some((x, _)), _) | (None, None, Some((x, _))) => *x,
                 (None, None, None) => continue,
             };
-            self.reset_code_color(first, last);
+            self.reset_code_style(first, last);
+            if !self.line_drawing {
+                continue;
+            }
             // The bars of quotes only reach from the first to the last line of code.
             for (from, to) in [(first, top), (last, bottom)] {
                 for x in 0..left {
@@ -443,7 +446,7 @@ impl<'a> RatatuiDrawContext<'a> {
                     if let Some(cell) = self.cell_in(area, x, y)
                         && cell.bg == Color::Reset
                     {
-                        cell.set_bg(background);
+                        cell.set_style(code_block);
                     }
                 }
             }
@@ -464,7 +467,10 @@ impl<'a> RatatuiDrawContext<'a> {
             let is_code = |y: &i32| self.code_rows.contains_key(y);
             let above = (1..).map(|n| y - n).take_while(is_code).count() as i32;
             let below = (1..).map(|n| y + n).take_while(is_code).count() as i32;
-            self.reset_code_color(y - above, y + below);
+            self.reset_code_style(y - above, y + below);
+            if !self.line_drawing {
+                continue;
+            }
             let line = fence.replace('-', "─");
             for (x, grapheme) in (x..).zip(line.graphemes(true)) {
                 self.put_frame(area, x, y, grapheme);
@@ -472,15 +478,20 @@ impl<'a> RatatuiDrawContext<'a> {
         }
     }
 
-    /// Give the text of a code block the default color. Only inline code has its own.
-    fn reset_code_color(&mut self, first: i32, last: i32) {
+    /// Make the text of a code block look like any other. Only inline code has a style.
+    fn reset_code_style(&mut self, first: i32, last: i32) {
         let origin = self.area.y as i32;
         for position in &self.code_cells {
-            if (first..=last).contains(&(position.y as i32 - origin))
-                && let Some(cell) = self.buf.cell_mut(*position)
-                && cell.fg == self.inline_code_fg
-            {
-                cell.set_fg(Color::Reset);
+            if !(first..=last).contains(&(position.y as i32 - origin)) {
+                continue;
+            }
+            let fill = self.fills.get(position);
+            let has_color = fill.is_some_and(|fill| fill.style(&self.styles).fg.is_some());
+            if let Some(cell) = self.buf.cell_mut(*position) {
+                cell.modifier.remove(self.styles.code.add_modifier);
+                if !has_color {
+                    cell.set_fg(Color::Reset);
+                }
             }
         }
     }
@@ -495,7 +506,7 @@ impl<'a> RatatuiDrawContext<'a> {
     }
 
     fn put_frame(&mut self, area: Rect, x: i32, y: i32, symbol: &str) {
-        let style = self.structural_style;
+        let style = self.styles.marks;
         if let Some(cell) = self.cell_in(area, x, y) {
             cell.set_symbol(symbol).set_style(style);
         }
@@ -511,18 +522,6 @@ impl<'a> RatatuiDrawContext<'a> {
     /// The tag to show instead of a part of an image.
     fn image_tag(&self, text: &str) -> Option<&'static str> {
         images::reveal_tag(text).filter(|_| self.reveal_codes)
-    }
-
-    /// Set the background of the image the cursor is in.
-    pub fn with_image_background(mut self, color: Color) -> Self {
-        self.image_bg = color;
-        self
-    }
-
-    /// Set the style of structural marks, like the lines below headings.
-    pub fn with_structural_style(mut self, style: Style) -> Self {
-        self.structural_style = style;
-        self
     }
 
     /// Call before drawing the document.
@@ -564,6 +563,7 @@ impl<'a> RatatuiDrawContext<'a> {
         self.code_rows.clear();
         self.code_cells.clear();
         self.fences.clear();
+        self.fills.clear();
         for position in area.positions() {
             if let Some(cell) = self.buf.cell_mut(position) {
                 cell.reset();
@@ -571,9 +571,9 @@ impl<'a> RatatuiDrawContext<'a> {
         }
     }
 
-    /// Give the table with its top border in the row `top` a background, except where
-    /// it has one already.
-    pub fn highlight_table(&mut self, top: i32, area: Rect, color: Color) {
+    /// Mark the table with its top border in the row `top` as the one the cursor is on,
+    /// except where it has a background already.
+    pub fn highlight_table(&mut self, top: i32, area: Rect) {
         let Some(&[left, _, right, bottom]) = self.tables.iter().find(|table| table[1] == top)
         else {
             return;
@@ -586,20 +586,15 @@ impl<'a> RatatuiDrawContext<'a> {
                 && let Some(cell) = self.buf.cell_mut(position)
                 && cell.bg == Color::Reset
             {
-                cell.set_bg(color);
+                cell.set_style(self.styles.object);
             }
         }
     }
 
-    /// Give `rows` a background from the column `left` to the end of the longest one,
-    /// except where there is one already.
-    pub fn highlight_rows(
-        &mut self,
-        rows: RangeInclusive<i32>,
-        left: i32,
-        area: Rect,
-        color: Color,
-    ) {
+    /// Mark `rows` as what the cursor is on, from the column `left` to the end of the
+    /// longest one, except where there is a background already.
+    pub fn highlight_rows(&mut self, rows: RangeInclusive<i32>, left: i32, area: Rect) {
+        let object = self.styles.object;
         let first = (*rows.start()).max(0);
         let last = (*rows.end()).min(self.area.height as i32 - 1);
         let width = self.area.width as i32;
@@ -617,7 +612,7 @@ impl<'a> RatatuiDrawContext<'a> {
                 if let Some(cell) = self.cell_in(area, x, y)
                     && cell.bg == Color::Reset
                 {
-                    cell.set_bg(color);
+                    cell.set_style(object);
                 }
             }
         }
@@ -649,27 +644,22 @@ impl<'a> RatatuiDrawContext<'a> {
         self
     }
 
-    /// Foreground color for the active draw color, mapping the theme default to
-    /// the terminal's default foreground.
-    fn fg(&self) -> Color {
-        if is_structural(self.color) {
-            self.structural_style.fg.unwrap_or(Color::Reset)
-        } else if self.color == TERMINAL_GREEN {
-            Color::Green
-        } else if self.color == TERMINAL_CODE {
-            self.inline_code_fg
-        } else if self.color == TERMINAL_BLUE {
-            self.link_fg
-        } else if self.color == TERMINAL_REVEAL_FG {
-            Color::Black
-        } else if self.color == TERMINAL_REVEAL_BG {
-            Color::Gray
-        } else if self.color == self.default_fg {
-            Color::Reset
-        } else if let Some(kind) = TERMINAL_ALERTS.iter().position(|&c| c == self.color) {
-            ALERT_COLORS[kind]
-        } else {
-            to_color(self.color)
+    /// The style for the active draw color. The default color of the engine is the one of
+    /// the terminal.
+    fn style(&self) -> Style {
+        let styles = &self.styles;
+        match self.color {
+            color if is_structural(color) => styles.marks,
+            TERMINAL_GREEN => styles.checkmark,
+            TERMINAL_CODE => styles.code,
+            TERMINAL_BLUE => styles.link,
+            // The background has the style.
+            TERMINAL_REVEAL_FG => Style::new(),
+            color => match TERMINAL_ALERTS.iter().position(|&alert| alert == color) {
+                Some(kind) => styles.alerts[kind],
+                None if color == self.default_fg || styles.mono => Style::new(),
+                None => Style::new().fg(to_color(color)),
+            },
         }
     }
 
@@ -703,67 +693,64 @@ impl<'a> RatatuiDrawContext<'a> {
         {
             return;
         }
-        let mut modifier = self.modifier | self.deco;
-        if is_structural(self.color) {
-            modifier |= self.structural_style.add_modifier;
+        let position = Position::new(col as u16, row as u16);
+        if bg_only {
+            self.fill(position);
+            return;
         }
-        let is_page_bg = self.color == self.page_bg;
-        let is_tag = matches!(self.color, TERMINAL_REVEAL_FG | TERMINAL_REVEAL_BG);
-        let fg = if self.in_image && !is_tag {
-            self.link_fg
-        } else {
-            self.fg()
+        let Some(symbol) = symbol else {
+            return;
         };
-        let image_bg = (self.in_image && self.images.current == Some(self.image_count))
-            .then_some(self.image_bg);
-        if let Some(cell) = self.buf.cell_mut((col as u16, row as u16)) {
-            if bg_only && self.color == TERMINAL_REVEAL_BG && cell.bg == Color::LightBlue {
-                // Tags of images can be selected, unlike those of styles.
-            } else if bg_only {
-                // The page background is the terminal default — leave it unpainted
-                // so the editor adopts the user's terminal colors. Other fills
-                // (selection, highlight, table header) are drawn explicitly. The
-                // selection fill uses the themed ANSI light blue, not a fixed RGB.
-                cell.set_bg(if is_page_bg {
-                    Color::Reset
-                } else if self.color == TERMINAL_SELECTION {
-                    Color::LightBlue
-                } else if self.color == TERMINAL_REVEAL_BG {
-                    Color::Gray
-                } else if self.color == TERMINAL_HIGHLIGHT || self.color == TERMINAL_CURRENT_MATCH {
-                    Color::LightYellow
-                } else if self.color == TERMINAL_MATCH {
-                    Color::LightCyan
-                } else {
-                    to_color(self.color)
-                });
-                // The glyph drawn over it keeps this.
-                if self.color == TERMINAL_CURRENT_MATCH {
-                    cell.modifier.insert(Modifier::BOLD);
-                    self.current_match_drawn = true;
-                }
-            } else if let Some(sym) = symbol {
-                if self.color == TERMINAL_CODE {
-                    self.code_cells.push(Position::new(col as u16, row as u16));
-                }
-                if let Some(color) = image_bg.filter(|_| cell.bg == Color::Reset) {
-                    cell.set_bg(color);
-                }
-                // Glyphs drawn over the selection fill (painted just before, in
-                // the same run) are forced white, matching classic Pure's
-                // white-on-light-blue selection; over a highlight or match
-                // fill they're forced black (black-on-yellow `<mark>`).
-                let fg = if cell.bg == Color::LightBlue {
-                    Color::White
-                } else if matches!(cell.bg, Color::LightYellow | Color::LightCyan) {
-                    Color::Black
-                } else {
-                    fg
-                };
-                cell.set_symbol(sym);
-                cell.set_style(Style::default().fg(fg).add_modifier(modifier));
-            }
+        if self.color == TERMINAL_CODE {
+            self.code_cells.push(position);
         }
+        let is_tag = self.color == TERMINAL_REVEAL_FG;
+        let mut style = if self.in_image && !is_tag {
+            self.styles.link
+        } else {
+            self.style()
+        };
+        style = style.add_modifier(self.modifier | self.deco);
+        match self.fills.get(&position) {
+            // The text has to suit what is behind it.
+            Some(fill) => style.fg = fill.style(&self.styles).fg.or(style.fg),
+            None if self.in_image && self.images.current == Some(self.image_count) => {
+                style = style.patch(self.styles.object);
+            }
+            None => {}
+        }
+        if let Some(cell) = self.buf.cell_mut(position) {
+            // Without a color, it is the default one, and not the one of what was there.
+            style.fg = style.fg.or(Some(Color::Reset));
+            cell.set_symbol(symbol).set_style(style);
+        }
+    }
+
+    /// Fill a cell with the active draw color. The text that is drawn over it keeps the
+    /// background and the modifiers.
+    fn fill(&mut self, position: Position) {
+        let Some(cell) = self.buf.cell_mut(position) else {
+            return;
+        };
+        let below = self.fills.remove(&position);
+        if let Some(below) = below {
+            cell.modifier.remove(below.style(&self.styles).add_modifier);
+        }
+        let Some(fill) = Fill::of(self.color) else {
+            // The background of the page is the one of the terminal.
+            cell.set_bg(if self.color == self.page_bg || self.styles.mono {
+                Color::Reset
+            } else {
+                to_color(self.color)
+            });
+            return;
+        };
+        let fill = fill.over(below);
+        let style = fill.style(&self.styles);
+        cell.set_bg(style.bg.unwrap_or(Color::Reset));
+        cell.modifier.insert(style.add_modifier);
+        self.fills.insert(position, fill);
+        self.current_match_drawn |= fill == Fill::CurrentMatch;
     }
 
     /// The bars of quotes only reach from the first to the last line of text in a table,
@@ -796,7 +783,7 @@ impl<'a> RatatuiDrawContext<'a> {
         {
             return;
         }
-        let fg = self.fg();
+        let fg = self.style().fg.unwrap_or(Color::Reset);
         let modifier = self.modifier;
         if let Some(cell) = self.buf.cell_mut((col as u16, row as u16)) {
             let combined = add | box_mask(cell.symbol());
@@ -881,12 +868,13 @@ impl DrawContext for RatatuiDrawContext<'_> {
 
     fn draw_text(&mut self, text: &str, x: i32, y: i32) {
         let mut line = String::new();
+        let is_fence = self.color == TERMINAL_STRUCTURAL && self.code_font;
+        if is_fence {
+            self.fences.insert(y, (x, text.to_string()));
+        }
         let text = match self.color {
             _ if !self.line_drawing => text,
-            TERMINAL_STRUCTURAL if self.code_font => {
-                self.fences.insert(y, (x, text.to_string()));
-                return;
-            }
+            _ if is_fence => return,
             TERMINAL_STRUCTURAL if text.chars().all(|c| c == '=' || c == '-') => {
                 line.extend(text.chars().map(|c| if c == '=' { '═' } else { '─' }));
                 &line
@@ -899,7 +887,7 @@ impl DrawContext for RatatuiDrawContext<'_> {
         }
         // The font doesn't change for the bars of quotes and alerts.
         let is_bar = is_structural(self.color) || TERMINAL_ALERTS.contains(&self.color);
-        if self.line_drawing && self.code_font && !is_bar {
+        if self.code_font && !is_bar {
             let start = self.code_rows.entry(y).or_insert(x);
             *start = x.min(*start);
         }
