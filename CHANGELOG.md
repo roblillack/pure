@@ -19,6 +19,7 @@ While pre-1.0, the minor version is bumped for breaking changes.
 - `make && sudo make install` installs Pure for all users, along with its themes. Themes
   for all users are found in `/usr/local/share/pure/themes`, `/usr/share/pure/themes`, and
   the other folders in `$XDG_DATA_DIRS`.
+- `--config` reads another configuration file.
 - `theme = "mono"` and `--no-color` turn off colors, like `NO_COLOR`.
 
 ### Changed

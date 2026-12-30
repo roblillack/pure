@@ -199,6 +199,9 @@ pure webpage.html
 # Don't change elements with contenteditable="false"
 pure --locked-blocks webpage.html
 
+# Use another configuration file
+pure --config work.toml notes.md
+
 # Show all options
 pure --help
 ```
@@ -285,7 +288,8 @@ with your package manager. Pure remembers the language of each document. See
 
 Pure reads an optional TOML configuration file on startup, at
 `~/.config/pure/config.toml` on every platform (Linux, macOS, and Windows). If
-`XDG_CONFIG_HOME` is set, that directory is used instead.
+`XDG_CONFIG_HOME` is set, that directory is used instead. `--config <path>` reads another
+file instead, which has to exist. Themes and dictionaries still come from the usual folders.
 
 The file is entirely optional — if it is missing, unreadable, or contains an
 invalid setting, Pure falls back to its defaults and starts normally. The status bar

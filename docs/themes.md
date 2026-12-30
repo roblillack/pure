@@ -6,6 +6,12 @@ Put the name of a theme in `~/.config/pure/config.toml` to use it:
 theme = "gruvbox"
 ```
 
+To try one first, use its file as the configuration for once:
+
+```bash
+pure --config themes/gruvbox.toml notes.md
+```
+
 The text and the background of documents are those of your terminal, so use the same theme
 there. Every theme works on both dark and light terminals, and Pure picks the right colors,
 or those for the `background` you configure. Some colors differ a little from the original

@@ -9,7 +9,7 @@
 //! back to the defaults, so Pure always starts. What is wrong with it is shown in
 //! the status bar.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::{env, fs, io};
 
 use anyhow::{Context, Result};
@@ -105,28 +105,43 @@ impl Config {
     /// never stop the editor from opening.
     pub fn load() -> Self {
         let config = match Self::path().map(fs::read_to_string) {
-            Some(Ok(source)) => Self::parse(&source),
+            Some(Ok(source)) => Self::parse(&source, "config.toml"),
             Some(Err(error)) if error.kind() != io::ErrorKind::NotFound => Self {
                 problem: Some(format!("Can't read config.toml: {error}")),
                 ..Self::default()
             },
             _ => Self::default(),
         };
+        config.with_user_dirs()
+    }
+
+    /// Load the config from the file at `path` instead. As it was asked for, it has to be
+    /// there; mistakes in it are treated like those in the usual one. Themes and
+    /// dictionaries stay where they are.
+    pub fn load_from(path: &Path) -> Result<Self> {
+        let source = fs::read_to_string(path)
+            .with_context(|| format!("can't read the configuration file {}", path.display()))?;
+        let name = path.file_name().unwrap_or(path.as_os_str());
+        Ok(Self::parse(&source, &name.to_string_lossy()).with_user_dirs())
+    }
+
+    fn with_user_dirs(self) -> Self {
         Self {
             theme_dirs: theme_files::folders(Self::dir().as_deref()),
             directory: Self::dir(),
-            ..config
+            ..self
         }
     }
 
-    fn parse(source: &str) -> Self {
+    /// `name` is what to call the file when something is wrong with it.
+    fn parse(source: &str, name: &str) -> Self {
         toml::from_str(source).unwrap_or_else(|error: toml::de::Error| {
             let start = error.span().map_or(0, |span| span.start);
             let before = source.get(..start).unwrap_or_default();
             let line = before.matches('\n').count() + 1;
             let message = single_line(error.message());
             Self {
-                problem: Some(format!("config.toml, line {line}: {message}")),
+                problem: Some(format!("{name}, line {line}: {message}")),
                 ..Self::default()
             }
         })
@@ -205,14 +220,14 @@ fn single_line(message: &str) -> String {
 
 #[cfg(test)]
 mod tests {
-    use std::env;
+    use std::{env, fs};
 
     use ratatui::style::Color;
 
     use super::Config;
 
     fn link_color(source: &str) -> (Option<Color>, Option<String>) {
-        let config = Config::parse(source);
+        let config = Config::parse(source, "config.toml");
         assert_eq!(config.problem, None, "{source}");
         let (theme, problem) = config.load_theme();
         (theme.document_styles().link.fg, problem)
@@ -265,11 +280,30 @@ mod tests {
             ("background = \"black\"", "line 1: unknown variant"),
             ("theme = ", "line 1"),
         ] {
-            let config = Config::parse(source);
+            let config = Config::parse(source, "config.toml");
             assert!(config.caret_affinity);
             let problem = config.problem.expect(source);
             assert!(problem.contains(part), "{problem}");
         }
+    }
+
+    #[test]
+    fn another_file_can_be_loaded_but_has_to_exist() {
+        let folder = env::temp_dir().join(format!("pure-config-{}", std::process::id()));
+        fs::create_dir_all(&folder).unwrap();
+        let path = folder.join("work.toml");
+        let error = Config::load_from(&path).unwrap_err();
+        assert!(error.to_string().contains("work.toml"), "{error}");
+
+        fs::write(&path, "theme = \"nord\"").unwrap();
+        let config = Config::load_from(&path).unwrap();
+        assert_eq!(config.theme, "nord");
+        assert_eq!(config.directory, Config::dir());
+
+        fs::write(&path, "theme = 1").unwrap();
+        let problem = Config::load_from(&path).unwrap().problem.unwrap();
+        assert!(problem.starts_with("work.toml, line 1: "), "{problem}");
+        fs::remove_dir_all(&folder).ok();
     }
 
     #[test]

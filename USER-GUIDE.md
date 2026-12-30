@@ -591,7 +591,7 @@ For inline code within a paragraph (like variable names), use the inline code st
 
 **Purpose:** Change how Pure behaves.
 
-Pure reads its settings from `~/.config/pure/config.toml` when it starts, on all platforms. If `XDG_CONFIG_HOME` is set, that directory is used instead of `~/.config`. The file is optional. If it is missing or contains an invalid setting, Pure uses the defaults, and shows what is wrong in the status bar.
+Pure reads its settings from `~/.config/pure/config.toml` when it starts, on all platforms. If `XDG_CONFIG_HOME` is set, that directory is used instead of `~/.config`. Start Pure with `--config <path>` to read another file instead, which has to exist. The usual file is optional. If it is missing, Pure uses the defaults. It also does if the file contains an invalid setting, and shows what is wrong in the status bar.
 
 #### Settings:
 

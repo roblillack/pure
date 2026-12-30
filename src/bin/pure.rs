@@ -38,6 +38,8 @@ format: .ftml, .md, .adoc, .html, or .gmi. Without FILE, starts an untitled
 Markdown document.
 
 Options:
+      --config <PATH>  Read this configuration file instead of
+                       ~/.config/pure/config.toml
       --locked-blocks  Keep elements of HTML files with the attribute
                        contenteditable=\"false\" as they are
       --no-color       Use reverse video, bold, and plain ASCII instead of colors
@@ -50,6 +52,7 @@ Options:
 enum Command {
     Edit {
         path: Option<PathBuf>,
+        config: Option<PathBuf>,
         locked_blocks: bool,
         no_color: bool,
     },
@@ -59,14 +62,25 @@ enum Command {
 
 fn parse_args(args: impl IntoIterator<Item = OsString>) -> Result<Command> {
     let mut path = None;
+    let mut config = None;
     let mut options = true;
     let mut locked_blocks = false;
     let mut no_color = false;
-    for arg in args {
+    let mut args = args.into_iter();
+    while let Some(arg) = args.next() {
         match arg.to_str() {
             Some("--") if options => options = false,
             Some("-h" | "--help") if options => return Ok(Command::Help),
             Some("-V" | "--version") if options => return Ok(Command::Version),
+            Some("--config") if options => {
+                let value = args
+                    .next()
+                    .filter(|value| {
+                        !value.is_empty() && !value.as_encoded_bytes().starts_with(b"-")
+                    })
+                    .context("--config needs the path of a configuration file")?;
+                config = Some(PathBuf::from(value));
+            }
             Some("--locked-blocks") if options => locked_blocks = true,
             Some("--no-color") if options => no_color = true,
             Some(option) if options && option.starts_with('-') => {
@@ -78,6 +92,7 @@ fn parse_args(args: impl IntoIterator<Item = OsString>) -> Result<Command> {
     }
     Ok(Command::Edit {
         path,
+        config,
         locked_blocks,
         no_color,
     })
@@ -87,9 +102,16 @@ fn main() -> Result<()> {
     match parse_args(env::args_os().skip(1))? {
         Command::Edit {
             path,
+            config,
             locked_blocks,
             no_color,
-        } => run(path, locked_blocks, no_color),
+        } => {
+            let config = match config {
+                Some(path) => Config::load_from(&path)?,
+                None => Config::load(),
+            };
+            run(path, config, locked_blocks, no_color)
+        }
         Command::Help => {
             print!("{HELP}");
             Ok(())
@@ -101,7 +123,12 @@ fn main() -> Result<()> {
     }
 }
 
-fn run(path: Option<PathBuf>, locked_blocks: bool, no_color: bool) -> Result<()> {
+fn run(
+    path: Option<PathBuf>,
+    mut config: Config,
+    locked_blocks: bool,
+    no_color: bool,
+) -> Result<()> {
     // Without a path, start with an untitled document; saving it asks for a name
     // through the Save As dialog.
     let loaded = match &path {
@@ -112,7 +139,6 @@ fn run(path: Option<PathBuf>, locked_blocks: bool, no_color: bool) -> Result<()>
     app.set_locked_blocks(locked_blocks);
     app.set_source(loaded.source);
     app.set_file_content(loaded.content);
-    let mut config = Config::load();
     // With `NO_COLOR`, crossterm leaves out all colors in any case.
     if no_color || Colored::ansi_color_disabled_memoized() {
         config.theme = config::MONO.to_string();
@@ -234,11 +260,13 @@ mod tests {
     fn arguments_select_what_to_do() {
         let edit = |path: &str| Command::Edit {
             path: Some(PathBuf::from(path)),
+            config: None,
             locked_blocks: false,
             no_color: false,
         };
         let untitled = Command::Edit {
             path: None,
+            config: None,
             locked_blocks: false,
             no_color: false,
         };
@@ -257,6 +285,7 @@ mod tests {
     fn blocks_are_only_locked_on_request() {
         let edit = |locked_blocks| Command::Edit {
             path: Some(PathBuf::from("a.html")),
+            config: None,
             locked_blocks,
             no_color: false,
         };
@@ -270,10 +299,30 @@ mod tests {
     fn color_can_be_turned_off() {
         let expected = Command::Edit {
             path: None,
+            config: None,
             locked_blocks: false,
             no_color: true,
         };
         assert_eq!(parse(&["--no-color"]).unwrap(), expected);
+    }
+
+    #[test]
+    fn another_configuration_file_can_be_named() {
+        let expected = Command::Edit {
+            path: Some(PathBuf::from("a.md")),
+            config: Some(PathBuf::from("work.toml")),
+            locked_blocks: false,
+            no_color: false,
+        };
+        for args in [
+            ["--config", "work.toml", "a.md"],
+            ["a.md", "--config", "work.toml"],
+        ] {
+            assert_eq!(parse(&args).unwrap(), expected);
+        }
+        assert!(parse(&["--config"]).is_err());
+        assert!(parse(&["--config", ""]).is_err());
+        assert!(parse(&["--config", "--no-color"]).is_err());
     }
 
     #[test]
